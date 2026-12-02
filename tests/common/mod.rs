@@ -103,7 +103,11 @@ pub fn configure() -> ApplicationBuilder {
                 web.append(inertia::middleware(Pages));
             });
         })
-        .with_envs([("DB_CONNECTION", "postgres"), ("SESSION_DRIVER", "memory")])
+        .with_envs([
+            ("DB_CONNECTION", "postgres"),
+            ("MAIL_MAILER", "log"),
+            ("SESSION_DRIVER", "memory"),
+        ])
         .refresh_database()
 }
 
