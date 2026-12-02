@@ -33,8 +33,8 @@ impl KeptForSelf {
         }
     }
 
-    /// The kept permissions the request's user holds right now. None for a super admin, who holds
-    /// everything whatever the roles say.
+    /// The kept permissions the request's user holds right now. Empty for a guest and for a super
+    /// admin, who holds everything whatever the roles say.
     pub(crate) async fn held(&self, request: &Request) -> laravel::Result<Vec<Permission>> {
         let Some(actor) = self.actor else {
             return Ok(Vec::new());

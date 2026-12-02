@@ -1,5 +1,5 @@
-import { Form as InertiaForm, Head, Link, router } from '@inertiajs/react';
-import { useState } from 'react';
+import { Form as InertiaForm, Head, Link, router, setLayoutProps, usePage } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
 
 import { useTranslation } from '../../../i18n';
 
@@ -27,6 +27,18 @@ const button =
 export default function Form({ role, granted, groups, action, back }: FormProps) {
     const t = useTranslation();
     const title = role ? t('permissions.roles.edit', { name: role.name }) : t('permissions.roles.new');
+    const page = usePage<{ errors: Partial<Record<string, string>> }>();
+    const roles = t('permissions.roles.title');
+    const deleteError = page.props.errors.permissions;
+
+    useEffect(() => {
+        setLayoutProps({
+            breadcrumbs: [
+                { title: roles, href: back },
+                { title, href: page.url },
+            ],
+        });
+    }, [roles, back, title, page.url]);
 
     return (
         <>
@@ -77,7 +89,10 @@ export default function Form({ role, granted, groups, action, back }: FormProps)
                                         </div>
                                     </fieldset>
                                 ))}
-                                {errors.permissions && <p className="text-sm text-destructive">{errors.permissions}</p>}
+                                {/* Deleting goes past the form, so its error arrives only with the page... */}
+                                {(errors.permissions ?? deleteError) && (
+                                    <p className="text-sm text-destructive">{errors.permissions ?? deleteError}</p>
+                                )}
                             </div>
 
                             <div className="flex flex-wrap items-center gap-3">
