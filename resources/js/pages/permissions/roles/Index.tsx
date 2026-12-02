@@ -2,10 +2,11 @@ import { Link, setLayoutProps, usePage } from '@inertiajs/react';
 import { useEffect } from 'react';
 
 import { useTranslation } from '../../../i18n';
-import { buttons, PageHeader } from '../../../layout';
+import { Badge, buttons, PageHeader } from '../../../layout';
 
 interface ListedRole {
     name: string;
+    is_system: boolean;
     permissions: number;
     href: string;
 }
@@ -58,12 +59,15 @@ export default function Index({ roles, create }: IndexProps) {
                                 >
                                     <td className="px-4 py-3">
                                         {/* The link covers the whole row, so any cell opens the role... */}
-                                        <Link
-                                            href={role.href}
-                                            className="font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50"
-                                        >
-                                            {role.name}
-                                        </Link>
+                                        <div className="flex items-center gap-2">
+                                            <Link
+                                                href={role.href}
+                                                className="font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50"
+                                            >
+                                                {role.name}
+                                            </Link>
+                                            {role.is_system && <Badge>{t('permissions.roles.system')}</Badge>}
+                                        </div>
                                     </td>
                                     <td className="px-4 py-3 text-right whitespace-nowrap text-muted-foreground">
                                         {t(

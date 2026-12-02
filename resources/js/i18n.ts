@@ -24,6 +24,11 @@ export const messages: Record<string, Record<string, string>> = {
         'permissions.roles.created': 'Role created.',
         'permissions.roles.saved': 'Role saved.',
         'permissions.roles.deleted': 'Role deleted.',
+        'permissions.roles.back': 'Back',
+        'permissions.roles.system': 'System',
+        'permissions.roles.system_hint':
+            'A system role always holds every permission, including those of new modules. It cannot be renamed, changed or deleted.',
+        'permissions.roles.system_locked': 'The system role cannot be changed.',
         'permissions.users.roles': 'Roles',
         'permissions.users.roles_hint': 'Each role brings its permissions along.',
         'permissions.users.no_roles': 'There are no roles yet.',
@@ -51,6 +56,11 @@ export const messages: Record<string, Record<string, string>> = {
         'permissions.roles.created': 'Rolle angelegt.',
         'permissions.roles.saved': 'Rolle gespeichert.',
         'permissions.roles.deleted': 'Rolle gelöscht.',
+        'permissions.roles.back': 'Zurück',
+        'permissions.roles.system': 'System',
+        'permissions.roles.system_hint':
+            'Eine Systemrolle hat immer alle Rechte, auch die neuer Module. Sie kann nicht umbenannt, geändert oder gelöscht werden.',
+        'permissions.roles.system_locked': 'Die Systemrolle kann nicht geändert werden.',
         'permissions.users.roles': 'Rollen',
         'permissions.users.roles_hint': 'Jede Rolle bringt ihre Rechte mit.',
         'permissions.users.no_roles': 'Es gibt noch keine Rollen.',

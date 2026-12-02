@@ -1,6 +1,6 @@
 mod common;
 
-use common::{DELETE_CONTACTS, User, VIEW_CONTACTS};
+use common::{DELETE_CONTACTS, MANAGE_ROLES, User, VIEW_CONTACTS};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel_rust_permissions::{HasPermissions, Role};
@@ -175,6 +175,39 @@ async fn the_roles_of_many_users_come_by_user_and_sorted(_app: Application) -> l
     assert_eq!(names(ada.id), ["Admins", "Support"]);
     assert_eq!(names(bob.id), ["Support"]);
     assert!(!roles.contains_key(&nobody.id));
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn a_system_role_holds_the_whole_catalog_without_entries_of_its_own(_app: Application) -> laravel::Result<()> {
+    let administrator = create!(Role {
+        name: "Administrator",
+        is_system: true
+    })
+    .await?;
+    let sales = create!(Role { name: "Sales" }).await?;
+    sales.grant(&VIEW_CONTACTS).await?;
+    let ada = User::named("Ada").await?;
+    let bob = User::named("Bob").await?;
+
+    ada.assign_role(&administrator).await?;
+    bob.assign_role(&sales).await?;
+
+    assert_eq!(administrator.permissions().await?, Vec::<String>::new());
+    assert!(
+        ada.has_all_permissions(&[VIEW_CONTACTS, DELETE_CONTACTS, MANAGE_ROLES])
+            .await?
+    );
+    assert_eq!(
+        ada.permissions().await?.into_iter().collect::<Vec<_>>(),
+        ["admin.roles.manage", "crm.contacts.delete", "crm.contacts.view"]
+    );
+    assert!(!bob.has_permission(&DELETE_CONTACTS).await?);
+
+    ada.remove_role(&administrator).await?;
+
+    assert!(!ada.has_permission(&VIEW_CONTACTS).await?);
 
     Ok(())
 }

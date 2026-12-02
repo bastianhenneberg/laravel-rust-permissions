@@ -45,6 +45,14 @@ impl Catalog {
             .copied()
     }
 
+    /// The names of every declared permission, in the order the interface lists them.
+    pub(crate) fn names(&self) -> impl Iterator<Item = &'static str> + '_ {
+        self.groups
+            .iter()
+            .flat_map(|group| group.permissions)
+            .map(|permission| permission.name)
+    }
+
     /// The declared permissions with these names, as a form submits them under `permissions`.
     ///
     /// # Errors

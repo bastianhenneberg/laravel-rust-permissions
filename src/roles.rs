@@ -1,8 +1,10 @@
 //! The pages for managing roles: `index`, `create`, `store`, `edit`, `update` and `destroy`.
 //!
-//! After a change, the page it leads to gets `flash.toast`: `{ "type": "success", "message": … }`.
-//! The message is a key of the package's own wording, `laravel-rust-permissions/i18n`, such as
-//! `permissions.roles.saved`, for the application to translate and show.
+//! After a change, the page it leads to gets `flash.toast`: `{ "type": "success", "message": … }`,
+//! or `"error"` with `permissions.roles.system_locked` when a [system role](crate::Role::is_system)
+//! was to be changed or deleted. The message is a key of the package's own wording,
+//! `laravel-rust-permissions/i18n`, such as `permissions.roles.saved`, for the application to
+//! translate and show.
 #![expect(
     clippy::missing_errors_doc,
     reason = "route handlers: their errors become HTTP responses, not something a caller handles"
@@ -58,15 +60,28 @@ fn confirm(message: &'static str) -> laravel::Result<()> {
     )
 }
 
+fn refuse_system_role() -> laravel::Result<Redirect> {
+    inertia::flash(
+        "toast",
+        Toast {
+            r#type: "error",
+            message: "permissions.roles.system_locked",
+        },
+    )?;
+
+    Ok(redirect!(index))
+}
+
 #[derive(Serialize)]
 struct Listed {
     name: String,
+    is_system: bool,
     permissions: usize,
     href: String,
 }
 
 /// `GET /roles`: every role with how many permissions it grants.
-pub async fn index() -> laravel::Result<Page> {
+pub async fn index(catalog: Inject<Catalog>) -> laravel::Result<Page> {
     let mut granted: HashMap<i64, usize> = HashMap::new();
 
     for role_id in RolePermission::query().pluck(RolePermission::role_id).await? {
@@ -77,7 +92,12 @@ pub async fn index() -> laravel::Result<Page> {
 
     for role in Role::query().order_by(Role::name).get().await? {
         roles.push(Listed {
-            permissions: granted.get(&role.id).copied().unwrap_or_default(),
+            permissions: if role.is_system {
+                catalog.names().count()
+            } else {
+                granted.get(&role.id).copied().unwrap_or_default()
+            },
+            is_system: role.is_system,
             href: route!(edit, &role)?,
             name: role.name,
         });
@@ -114,9 +134,13 @@ pub async fn store(catalog: Inject<Catalog>, Valid(form): Valid<NewRole>) -> lar
     Ok(redirect!(index))
 }
 
-/// `GET /roles/{role}/edit`: the form for an existing role.
+/// `GET /roles/{role}/edit`: the form for an existing role, locked for a system role.
 pub async fn edit(catalog: Inject<Catalog>, role: Role) -> laravel::Result<Page> {
-    let granted = role.permissions().await?;
+    let granted = if role.is_system {
+        catalog.names().map(str::to_owned).collect()
+    } else {
+        role.permissions().await?
+    };
 
     Ok(inertia::render(
         "permissions/roles/Form",
@@ -131,12 +155,17 @@ pub async fn edit(catalog: Inject<Catalog>, role: Role) -> laravel::Result<Page>
 }
 
 /// `PUT /roles/{role}`: rename the role and replace its permissions. Undone when it would take a
-/// [kept permission](crate::PermissionsServiceProvider::keep_for_self) from the person saving it.
+/// [kept permission](crate::PermissionsServiceProvider::keep_for_self) from the person saving it,
+/// refused for a system role.
 pub async fn update(
     catalog: Inject<Catalog>,
     mut role: Role,
     input: ValidRequest<ChangedRole>,
 ) -> laravel::Result<Redirect> {
+    if role.is_system {
+        return refuse_system_role();
+    }
+
     let (form, request) = input.into_parts();
     let kept = laravel::resolve::<KeptForSelf>().await?;
     let permissions = catalog.permissions(&form.permissions.unwrap_or_default())?;
@@ -157,8 +186,12 @@ pub async fn update(
 
 /// `DELETE /roles/{role}`: delete the role; its holders lose what it granted. Undone when it would
 /// take a [kept permission](crate::PermissionsServiceProvider::keep_for_self) from the person
-/// deleting it.
+/// deleting it, refused for a system role.
 pub async fn destroy(role: Role, request: Request) -> laravel::Result<Redirect> {
+    if role.is_system {
+        return refuse_system_role();
+    }
+
     let kept = laravel::resolve::<KeptForSelf>().await?;
 
     db::transaction(async |_| {

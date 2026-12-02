@@ -55,6 +55,15 @@ export const buttons = {
     danger: `${button} text-destructive hover:bg-destructive/10`,
 };
 
+// The application's secondary badge...
+export function Badge({ children }: { children: ReactNode }) {
+    return (
+        <span className="inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-full border border-transparent bg-secondary px-2 py-0.5 text-xs font-medium whitespace-nowrap text-secondary-foreground">
+            {children}
+        </span>
+    );
+}
+
 // The application's checkbox, drawn over a native input so the surrounding form still submits it...
 export function Checkbox(props: Omit<ComponentProps<'input'>, 'type' | 'className'>) {
     return (

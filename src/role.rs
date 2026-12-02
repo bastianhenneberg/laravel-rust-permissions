@@ -14,6 +14,13 @@ pub struct Role {
     pub id: i64,
     /// The unique name people see.
     pub name: String,
+    /// A system role, such as an application's "Administrator", grants every permission of the
+    /// [`Catalog`](crate::Catalog), read from the code on each request, so permissions of new modules
+    /// come with it. The role pages show it locked: it can't be renamed, changed or deleted there,
+    /// but is given to users like any other. Only the application marks a role as a system role,
+    /// when it creates it; its own permission entries are ignored.
+    #[default]
+    pub is_system: bool,
     /// When the role was created.
     pub created_at: Timestamp,
     /// When the role last changed.
@@ -116,7 +123,8 @@ impl Role {
         Ok(by_user)
     }
 
-    /// The names of the role's permissions, sorted.
+    /// The names of the permissions stored for the role, sorted. A [system role](Self::is_system)
+    /// grants the whole catalog instead.
     ///
     /// # Errors
     ///

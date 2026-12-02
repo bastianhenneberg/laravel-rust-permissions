@@ -258,3 +258,118 @@ async fn a_kept_permission_held_another_way_or_by_a_super_admin_may_go(app: Appl
 
     Ok(())
 }
+
+async fn administrator() -> laravel::Result<Role> {
+    create!(Role {
+        name: "Administrator",
+        is_system: true
+    })
+    .await
+}
+
+#[laravel::test(app = common::create)]
+async fn the_list_marks_a_system_role_and_counts_the_whole_catalog(app: Application) -> laravel::Result<()> {
+    administrator().await?;
+    create!(Role { name: "Sales" }).await?;
+
+    app.get("/admin/roles")
+        .acting_as(&manager().await?)
+        .await
+        .assert_inertia()
+        .has_count("roles", 2)
+        .first("roles", |role| {
+            role.equals("name", "Administrator")
+                .equals("is_system", true)
+                .equals("permissions", 3)
+                .etc()
+        })
+        .equals("roles.1.is_system", false)
+        .equals("roles.1.permissions", 0);
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn the_form_shows_a_system_role_with_every_permission(app: Application) -> laravel::Result<()> {
+    let administrator = administrator().await?;
+
+    app.get(format!("/admin/roles/{}/edit", administrator.id))
+        .acting_as(&manager().await?)
+        .await
+        .assert_inertia()
+        .component("permissions/roles/Form")
+        .equals("role.is_system", true)
+        .equals(
+            "granted",
+            json!(["crm.contacts.view", "crm.contacts.delete", "admin.roles.manage"]),
+        );
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn a_system_role_is_neither_changed_nor_deleted(app: Application) -> laravel::Result<()> {
+    let administrator = administrator().await?;
+    let manager = manager().await?;
+    let path = format!("/admin/roles/{}", administrator.id);
+
+    app.put(&path)
+        .acting_as(&manager)
+        .form([("name", "Renamed"), ("permissions[]", "crm.contacts.view")])
+        .follow_redirects()
+        .await
+        .assert_inertia()
+        .component("permissions/roles/Index")
+        .flash(
+            "toast",
+            json!({ "type": "error", "message": "permissions.roles.system_locked" }),
+        );
+
+    app.delete(&path)
+        .acting_as(&manager)
+        .follow_redirects()
+        .await
+        .assert_inertia()
+        .component("permissions/roles/Index")
+        .flash(
+            "toast",
+            json!({ "type": "error", "message": "permissions.roles.system_locked" }),
+        );
+
+    app.put(&path)
+        .acting_as(&manager)
+        .form([("name", "")])
+        .await
+        .assert_invalid(&["name"]);
+
+    let administrator = Role::find_or_fail(administrator.id).await?;
+    assert_eq!(administrator.name, "Administrator");
+    assert!(administrator.is_system);
+    assert_eq!(administrator.permissions().await?, Vec::<String>::new());
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn only_users_who_may_manage_roles_reach_a_system_role(app: Application) -> laravel::Result<()> {
+    let administrator = administrator().await?;
+    let path = format!("/admin/roles/{}", administrator.id);
+    let bob = User::named("Bob").await?;
+
+    app.put(&path).form([("name", "Renamed")]).await.assert_unauthorized();
+    app.delete(&path).await.assert_unauthorized();
+    app.put(&path)
+        .acting_as(&bob)
+        .form([("name", "Renamed")])
+        .await
+        .assert_forbidden();
+    app.delete(&path).acting_as(&bob).await.assert_forbidden();
+
+    app.assert_database_has(
+        "roles",
+        json!({ "id": administrator.id, "name": "Administrator", "is_system": true }),
+    )
+    .await;
+
+    Ok(())
+}

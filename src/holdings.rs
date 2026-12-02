@@ -3,8 +3,9 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use crate::role::RolePermission;
-use crate::user::{UserPermission, UserRole};
+use laravel::db::{self, col};
+
+use crate::Catalog;
 
 pub(crate) type Held = Arc<BTreeSet<String>>;
 
@@ -40,19 +41,45 @@ fn lock(remembered: &Remembered) -> std::sync::MutexGuard<'_, HashMap<i64, Held>
     remembered.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+// One query for every way a permission arrives: through roles, directly, and the whole catalog
+// through a system role, flagged by the second column...
 async fn load(user_id: i64) -> laravel::Result<BTreeSet<String>> {
-    let roles = UserRole::query()
-        .filter(UserRole::user_id.eq(user_id))
-        .select_column(UserRole::role_id);
+    let roles = db::table("user_roles")
+        .select(["role_id"])
+        .filter(col("user_id").eq(user_id));
 
-    let through_roles = RolePermission::query()
-        .filter(RolePermission::role_id.is_in(roles))
-        .pluck(RolePermission::permission)
-        .await?;
-    let direct = UserPermission::query()
-        .filter(UserPermission::user_id.eq(user_id))
-        .pluck(UserPermission::permission)
-        .await?;
+    let rows: Vec<(String, bool)> = db::union_all([
+        db::table("role_permissions")
+            .select(["permission"])
+            .add_select([db::raw!("false").alias("everything")])
+            .filter(col("role_id").is_in(roles.clone())),
+        db::table("user_permissions")
+            .select(["permission"])
+            .add_select([db::raw!("false").alias("everything")])
+            .filter(col("user_id").eq(user_id)),
+        db::table("roles")
+            .select(["name"])
+            .add_select([db::raw!("true").alias("everything")])
+            .filter(col("is_system").eq(true) & col("id").is_in(roles)),
+    ])
+    .get()
+    .await?;
 
-    Ok(through_roles.into_iter().chain(direct).collect())
+    let mut held = BTreeSet::new();
+    let mut everything = false;
+
+    for (permission, through_system_role) in rows {
+        if through_system_role {
+            everything = true;
+        } else {
+            held.insert(permission);
+        }
+    }
+
+    if everything {
+        let catalog = laravel::resolve::<Catalog>().await?;
+        held.extend(catalog.names().map(str::to_owned));
+    }
+
+    Ok(held)
 }

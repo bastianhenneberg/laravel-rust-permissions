@@ -40,7 +40,11 @@ impl Access {
             .await?
             .into_iter()
             .map(|role| RoleChoice {
-                permissions: granted.remove(&role.id).unwrap_or_default(),
+                permissions: if role.is_system {
+                    catalog.names().map(str::to_owned).collect()
+                } else {
+                    granted.remove(&role.id).unwrap_or_default()
+                },
                 id: role.id,
                 name: role.name,
             })

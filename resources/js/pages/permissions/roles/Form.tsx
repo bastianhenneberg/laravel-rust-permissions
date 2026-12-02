@@ -2,7 +2,7 @@ import { Form as InertiaForm, Link, router, setLayoutProps, usePage } from '@ine
 import { useEffect, useState } from 'react';
 
 import { useTranslation } from '../../../i18n';
-import { buttons, Checkbox, Footer, PageHeader, Section } from '../../../layout';
+import { Badge, buttons, Checkbox, Footer, PageHeader, Section } from '../../../layout';
 
 interface Permission {
     name: string;
@@ -15,7 +15,7 @@ interface PermissionGroup {
 }
 
 interface FormProps {
-    role: { id: number; name: string } | null;
+    role: { id: number; name: string; is_system: boolean } | null;
     granted: string[];
     groups: PermissionGroup[];
     action: string;
@@ -28,6 +28,7 @@ export default function Form({ role, granted, groups, action, back }: FormProps)
     const page = usePage<{ errors: Partial<Record<string, string>> }>();
     const roles = t('permissions.roles.title');
     const deleteError = page.props.errors.permissions;
+    const locked = role?.is_system ?? false;
 
     useEffect(() => {
         setLayoutProps({
@@ -40,14 +41,14 @@ export default function Form({ role, granted, groups, action, back }: FormProps)
 
     return (
         <>
-            <PageHeader title={title} />
+            <PageHeader title={title} actions={locked && <Badge>{t('permissions.roles.system')}</Badge>} />
 
             <InertiaForm action={action} method={role ? 'put' : 'post'} className="flex flex-col gap-8">
                 {({ errors, processing }) => (
                     <>
                         <Section
                             title={t('permissions.roles.details')}
-                            description={t('permissions.roles.details_hint')}
+                            description={t(locked ? 'permissions.roles.system_hint' : 'permissions.roles.details_hint')}
                         >
                             <div className="flex flex-col gap-3">
                                 <label htmlFor="name" className="text-sm leading-snug font-medium">
@@ -57,10 +58,11 @@ export default function Form({ role, granted, groups, action, back }: FormProps)
                                     id="name"
                                     name="name"
                                     required
+                                    disabled={locked}
                                     autoFocus={!role}
                                     defaultValue={role?.name}
                                     aria-invalid={errors.name ? true : undefined}
-                                    className="h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive dark:bg-input/30"
+                                    className="h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive dark:bg-input/30"
                                 />
                                 {errors.name && (
                                     <p role="alert" className="text-sm text-destructive">
@@ -87,6 +89,7 @@ export default function Form({ role, granted, groups, action, back }: FormProps)
                                                     name="permissions[]"
                                                     value={permission.name}
                                                     defaultChecked={granted.includes(permission.name)}
+                                                    disabled={locked}
                                                 />
                                                 {t(permission.label)}
                                             </label>
@@ -103,13 +106,21 @@ export default function Form({ role, granted, groups, action, back }: FormProps)
                         </Section>
 
                         <Footer>
-                            {role && <DeleteRole action={action} />}
-                            <Link href={back} className={buttons.outline}>
-                                {t('permissions.roles.cancel')}
-                            </Link>
-                            <button type="submit" disabled={processing} className={buttons.primary}>
-                                {t('permissions.roles.save')}
-                            </button>
+                            {locked ? (
+                                <Link href={back} className={buttons.outline}>
+                                    {t('permissions.roles.back')}
+                                </Link>
+                            ) : (
+                                <>
+                                    {role && <DeleteRole action={action} />}
+                                    <Link href={back} className={buttons.outline}>
+                                        {t('permissions.roles.cancel')}
+                                    </Link>
+                                    <button type="submit" disabled={processing} className={buttons.primary}>
+                                        {t('permissions.roles.save')}
+                                    </button>
+                                </>
+                            )}
                         </Footer>
                     </>
                 )}
