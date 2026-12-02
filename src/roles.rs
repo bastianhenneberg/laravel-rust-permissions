@@ -13,7 +13,7 @@
 use std::collections::HashMap;
 
 use laravel::container::Inject;
-use laravel::db;
+use laravel::db::{self, col};
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
@@ -21,7 +21,6 @@ use laravel::validation::ValidRequest;
 use serde::Serialize;
 
 use crate::kept::KeptForSelf;
-use crate::role::RolePermission;
 use crate::{Catalog, Role};
 
 /// A new role's name and permissions, as the form submits them.
@@ -76,24 +75,27 @@ fn refuse_system_role() -> laravel::Result<Redirect> {
 struct Listed {
     name: String,
     is_system: bool,
-    permissions: usize,
+    permissions: i64,
     href: String,
 }
 
 /// `GET /roles`: every role with how many permissions it grants.
 pub async fn index(catalog: Inject<Catalog>) -> laravel::Result<Page> {
-    let mut granted: HashMap<i64, usize> = HashMap::new();
-
-    for role_id in RolePermission::query().pluck(RolePermission::role_id).await? {
-        *granted.entry(role_id).or_default() += 1;
-    }
+    let granted: HashMap<i64, i64> = db::table("role_permissions")
+        .select(("role_id", col("id").count()))
+        .group_by(["role_id"])
+        .get::<(i64, i64)>()
+        .await?
+        .into_iter()
+        .collect();
+    let everything = i64::try_from(catalog.names().count())?;
 
     let mut roles = Vec::new();
 
     for role in Role::query().order_by(Role::name).get().await? {
         roles.push(Listed {
             permissions: if role.is_system {
-                catalog.names().count()
+                everything
             } else {
                 granted.get(&role.id).copied().unwrap_or_default()
             },
