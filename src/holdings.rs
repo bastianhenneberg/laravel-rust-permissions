@@ -3,7 +3,8 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use crate::{RolePermission, UserPermission, UserRole};
+use crate::role::RolePermission;
+use crate::user::{UserPermission, UserRole};
 
 pub(crate) type Held = Arc<BTreeSet<String>>;
 

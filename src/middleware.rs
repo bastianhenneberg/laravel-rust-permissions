@@ -15,6 +15,8 @@ pub struct RequirePermission<U> {
 }
 
 impl<U> RequirePermission<U> {
+    /// Exactly this permission.
+    #[must_use]
     pub fn new(permission: Permission) -> Self {
         Self::any([permission])
     }

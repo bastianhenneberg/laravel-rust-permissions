@@ -7,21 +7,26 @@ use laravel::model::{create, model};
 use crate::{Permission, Role, holdings};
 
 #[model]
-pub struct UserRole {
-    pub id: i64,
-    pub user_id: i64,
-    pub role_id: i64,
+pub(crate) struct UserRole {
+    pub(crate) id: i64,
+    pub(crate) user_id: i64,
+    pub(crate) role_id: i64,
 }
 
 #[model]
-pub struct UserPermission {
-    pub id: i64,
-    pub user_id: i64,
-    pub permission: String,
+pub(crate) struct UserPermission {
+    pub(crate) id: i64,
+    pub(crate) user_id: i64,
+    pub(crate) permission: String,
 }
 
 /// Implemented by the application's user model to hold roles and permissions.
+///
+/// Every method that reads remembers the user's permissions for the rest of the request, and every
+/// method that writes forgets them again, so a change is seen right away. Reading methods fail when
+/// the database can't be read, writing methods when it can't be written.
 pub trait HasPermissions: Sync {
+    /// The user's key in the `users` table.
     fn permission_holder_id(&self) -> i64;
 
     /// A super admin holds every permission, whatever their roles say.
@@ -29,10 +34,12 @@ pub trait HasPermissions: Sync {
         false
     }
 
+    /// Whether the user holds the permission.
     fn has_permission(&self, permission: &Permission) -> impl Future<Output = laravel::Result<bool>> + Send {
         self.has_any_permission(std::slice::from_ref(permission))
     }
 
+    /// Whether the user holds at least one of the permissions.
     fn has_any_permission(&self, permissions: &[Permission]) -> impl Future<Output = laravel::Result<bool>> + Send {
         async move {
             if self.is_super_admin() {
@@ -45,6 +52,7 @@ pub trait HasPermissions: Sync {
         }
     }
 
+    /// Whether the user holds every one of the permissions.
     fn has_all_permissions(&self, permissions: &[Permission]) -> impl Future<Output = laravel::Result<bool>> + Send {
         async move {
             if self.is_super_admin() {
@@ -62,6 +70,7 @@ pub trait HasPermissions: Sync {
         async move { Ok(holdings::of(self.permission_holder_id()).await?.as_ref().clone()) }
     }
 
+    /// The user's roles, sorted by name.
     fn roles(&self) -> impl Future<Output = laravel::Result<Vec<Role>>> + Send {
         async move {
             let roles = UserRole::query()
@@ -76,6 +85,7 @@ pub trait HasPermissions: Sync {
         }
     }
 
+    /// Give the user a role. Assigning twice keeps one entry.
     fn assign_role(&self, role: &Role) -> impl Future<Output = laravel::Result<()>> + Send {
         async move {
             let user_id = self.permission_holder_id();
@@ -95,6 +105,7 @@ pub trait HasPermissions: Sync {
         }
     }
 
+    /// Take a role from the user.
     fn remove_role(&self, role: &Role) -> impl Future<Output = laravel::Result<()>> + Send {
         async move {
             let user_id = self.permission_holder_id();
@@ -134,6 +145,7 @@ pub trait HasPermissions: Sync {
         }
     }
 
+    /// Give the user a permission directly, besides their roles. Giving twice keeps one entry.
     fn give_permission(&self, permission: &Permission) -> impl Future<Output = laravel::Result<()>> + Send {
         async move {
             let user_id = self.permission_holder_id();
@@ -153,6 +165,7 @@ pub trait HasPermissions: Sync {
         }
     }
 
+    /// Take a directly given permission from the user. Their roles stay untouched.
     fn revoke_permission(&self, permission: &Permission) -> impl Future<Output = laravel::Result<()>> + Send {
         async move {
             let user_id = self.permission_holder_id();

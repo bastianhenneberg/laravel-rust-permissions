@@ -4,22 +4,32 @@ use laravel::time::Timestamp;
 
 use crate::{Permission, holdings};
 
+/// A named bundle of permissions, such as "Sales", that users are given.
 #[model]
 pub struct Role {
+    /// The role's key.
     pub id: i64,
+    /// The unique name people see.
     pub name: String,
+    /// When the role was created.
     pub created_at: Timestamp,
+    /// When the role last changed.
     pub updated_at: Timestamp,
 }
 
 #[model]
-pub struct RolePermission {
-    pub id: i64,
-    pub role_id: i64,
-    pub permission: String,
+pub(crate) struct RolePermission {
+    pub(crate) id: i64,
+    pub(crate) role_id: i64,
+    pub(crate) permission: String,
 }
 
 impl Role {
+    /// Give the role a permission, and so everyone who holds the role. Granting twice keeps one entry.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database can't be written.
     pub async fn grant(&self, permission: &Permission) -> laravel::Result<()> {
         RolePermission::first_or_create(
             RolePermission::role_id.eq(self.id) & RolePermission::permission.eq(permission.name),
@@ -35,6 +45,11 @@ impl Role {
         Ok(())
     }
 
+    /// Take a permission from the role, and so from everyone who holds it only through this role.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database can't be written.
     pub async fn revoke(&self, permission: &Permission) -> laravel::Result<()> {
         RolePermission::query()
             .filter(RolePermission::role_id.eq(self.id) & RolePermission::permission.eq(permission.name))
@@ -47,6 +62,10 @@ impl Role {
     }
 
     /// Replace the role's permissions with exactly these, all or nothing.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database can't be written; the role then keeps its previous permissions.
     pub async fn sync_permissions(&self, permissions: &[Permission]) -> laravel::Result<()> {
         db::transaction(async |_| {
             RolePermission::query()
@@ -67,6 +86,11 @@ impl Role {
         Ok(())
     }
 
+    /// The names of the role's permissions, sorted.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database can't be read.
     pub async fn permissions(&self) -> laravel::Result<Vec<String>> {
         RolePermission::query()
             .filter(RolePermission::role_id.eq(self.id))

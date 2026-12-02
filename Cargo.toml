@@ -7,6 +7,9 @@ publish = false
 description = "Roles and permissions for Laravel for Rust applications."
 license = "MIT"
 
+[lints]
+workspace = true
+
 [dependencies]
 laravel-rust = { version = "0.1", default-features = false, features = ["database"] }
 serde = { version = "1", features = ["derive"] }
