@@ -1,12 +1,17 @@
 use laravel::auth::{Authenticatable, RememberToken};
 use laravel::foundation::ApplicationBuilder;
 use laravel::hash::PasswordHash;
+use laravel::inertia;
 use laravel::model::{self, create, model};
 use laravel::testing::prelude::*;
-use laravel_rust_permissions::{HasPermissions, Permission, PermissionsServiceProvider, RequirePermission};
+use laravel::view::Html;
+use laravel_rust_permissions::{
+    Catalog, HasPermissions, Permission, PermissionGroup, PermissionsServiceProvider, RequirePermission,
+};
 
 pub const VIEW_CONTACTS: Permission = Permission::new("crm.contacts.view", "View contacts");
 pub const DELETE_CONTACTS: Permission = Permission::new("crm.contacts.delete", "Delete contacts");
+pub const MANAGE_ROLES: Permission = Permission::new("admin.roles.manage", "Manage roles");
 
 #[model]
 #[derive(Authenticatable)]
@@ -42,6 +47,18 @@ impl User {
     }
 }
 
+pub struct Pages;
+
+impl inertia::Middleware for Pages {
+    fn root_view(&self, page: &inertia::RootPage<'_>) -> laravel::Result<Html> {
+        Ok(Html::raw(format!(
+            "<html><head>{}</head><body>{}</body></html>",
+            page.head(),
+            page.body()
+        )))
+    }
+}
+
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
@@ -50,7 +67,16 @@ pub fn configure() -> ApplicationBuilder {
             auth.session::<model::Users<User>>();
         })
         .with_providers(|providers| {
-            providers.add(PermissionsServiceProvider);
+            providers.add(PermissionsServiceProvider::new(Catalog::new([
+                PermissionGroup {
+                    label: "CRM",
+                    permissions: &[VIEW_CONTACTS, DELETE_CONTACTS],
+                },
+                PermissionGroup {
+                    label: "Administration",
+                    permissions: &[MANAGE_ROLES],
+                },
+            ])));
         })
         .with_routing(|routing, _| {
             routing.web(|route| {
@@ -63,6 +89,15 @@ pub fn configure() -> ApplicationBuilder {
                 route
                     .get("/contacts/both", async || "both")
                     .middleware(RequirePermission::<User>::all([VIEW_CONTACTS, DELETE_CONTACTS]));
+                route
+                    .prefix("/admin")
+                    .middleware(RequirePermission::<User>::new(MANAGE_ROLES))
+                    .group(laravel_rust_permissions::routes);
+            });
+        })
+        .with_middleware(|middleware, _| {
+            middleware.web(|web| {
+                web.append(inertia::middleware(Pages));
             });
         })
         .with_envs([("DB_CONNECTION", "postgres"), ("SESSION_DRIVER", "memory")])

@@ -4,26 +4,50 @@
 //! permissions through their roles and directly.
 #![warn(missing_docs, clippy::missing_errors_doc, clippy::must_use_candidate)]
 
+mod catalog;
 mod holdings;
 mod middleware;
 mod role;
+pub mod roles;
 mod user;
 
 use laravel::container::Registrar;
 use laravel::foundation::ServiceProvider;
+use laravel::routing::{Router, resource};
 use serde::Serialize;
 
+pub use catalog::{Catalog, PermissionGroup};
 pub use middleware::RequirePermission;
 pub use role::Role;
 pub use user::HasPermissions;
 
-/// Registers the package's tables; add it in the app's `with_providers`.
-pub struct PermissionsServiceProvider;
+/// Registers the package's tables and the application's [`Catalog`]; add it in the app's `with_providers`.
+pub struct PermissionsServiceProvider {
+    catalog: Catalog,
+}
+
+impl PermissionsServiceProvider {
+    /// The provider for an application that declares these permissions.
+    #[must_use]
+    pub fn new(catalog: Catalog) -> Self {
+        Self { catalog }
+    }
+}
 
 impl ServiceProvider for PermissionsServiceProvider {
     fn register(&self, app: &mut Registrar) {
         app.migrations().add(laravel::db::migrations!("database/migrations"));
+        app.instance(self.catalog.clone());
     }
+}
+
+/// The pages for managing roles under `/roles`. Mount them in a group that checks who may use them:
+///
+/// ```ignore
+/// route.prefix("/admin").middleware(RequirePermission::<User>::new(MANAGE_ROLES)).group(laravel_rust_permissions::routes);
+/// ```
+pub fn routes(route: &mut Router) {
+    resource!(roles);
 }
 
 /// A permission as declared in code, such as `crm.contacts.view`.

@@ -11,8 +11,8 @@ license = "MIT"
 workspace = true
 
 [dependencies]
-laravel-rust = { version = "0.1", default-features = false, features = ["database"] }
+laravel-rust = { version = "0.1", default-features = false, features = ["database", "inertia"] }
 serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
-laravel-rust = { version = "0.1", default-features = false, features = ["database", "database-postgres"] }
+laravel-rust = { version = "0.1", default-features = false, features = ["database", "database-postgres", "inertia"] }

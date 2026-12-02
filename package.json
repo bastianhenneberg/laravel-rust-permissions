@@ -1,0 +1,14 @@
+{
+    "name": "laravel-rust-permissions",
+    "version": "0.1.0",
+    "private": true,
+    "description": "Pages for managing the roles of laravel-rust-permissions.",
+    "type": "module",
+    "exports": {
+        "./pages/*": "./resources/js/pages/*.tsx"
+    },
+    "peerDependencies": {
+        "@inertiajs/react": "^3.0.0",
+        "react": "^19.0.0"
+    }
+}

@@ -1,0 +1,168 @@
+mod common;
+
+use common::{DELETE_CONTACTS, MANAGE_ROLES, User, VIEW_CONTACTS};
+use laravel::model::create;
+use laravel::testing::prelude::*;
+use laravel_rust_permissions::{HasPermissions, Role};
+
+async fn manager() -> laravel::Result<User> {
+    let user = User::named("Ada").await?;
+    user.give_permission(&MANAGE_ROLES).await?;
+
+    Ok(user)
+}
+
+#[laravel::test(app = common::create)]
+async fn the_list_shows_every_role_with_its_permission_count(app: Application) -> laravel::Result<()> {
+    let sales = create!(Role { name: "Sales" }).await?;
+    sales.sync_permissions(&[VIEW_CONTACTS, DELETE_CONTACTS]).await?;
+    create!(Role { name: "Accounting" }).await?;
+
+    app.get("/admin/roles")
+        .acting_as(&manager().await?)
+        .await
+        .assert_inertia()
+        .component("permissions/roles/Index")
+        .has_count("roles", 2)
+        .first("roles", |role| {
+            role.equals("name", "Accounting").equals("permissions", 0).etc()
+        })
+        .equals("roles.1.name", "Sales")
+        .equals("roles.1.permissions", 2)
+        .satisfies("roles.1.href", |href: String| {
+            href.ends_with(&format!("/admin/roles/{}/edit", sales.id))
+        });
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn only_users_who_may_manage_roles_get_in(app: Application) -> laravel::Result<()> {
+    app.get("/admin/roles").await.assert_unauthorized();
+
+    app.get("/admin/roles")
+        .acting_as(&User::named("Bob").await?)
+        .await
+        .assert_forbidden();
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn the_form_shows_the_declared_permissions_by_group(app: Application) -> laravel::Result<()> {
+    let sales = create!(Role { name: "Sales" }).await?;
+    sales.grant(&VIEW_CONTACTS).await?;
+
+    app.get(format!("/admin/roles/{}/edit", sales.id))
+        .acting_as(&manager().await?)
+        .await
+        .assert_inertia()
+        .component("permissions/roles/Form")
+        .equals("role.name", "Sales")
+        .satisfies("action", |action: String| {
+            action.ends_with(&format!("/admin/roles/{}", sales.id))
+        })
+        .equals("granted", json!(["crm.contacts.view"]))
+        .has_count("groups", 2)
+        .equals("groups.0.label", "CRM")
+        .equals("groups.0.permissions.1.name", "crm.contacts.delete");
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn a_role_is_created_with_its_permissions(app: Application) -> laravel::Result<()> {
+    app.post("/admin/roles")
+        .acting_as(&manager().await?)
+        .form([
+            ("name", "Sales"),
+            ("permissions[]", "crm.contacts.view"),
+            ("permissions[]", "crm.contacts.delete"),
+        ])
+        .await
+        .assert_redirect_to("/admin/roles");
+
+    let sales = Role::query().filter(Role::name.eq("Sales")).first_or_fail().await?;
+
+    assert_eq!(sales.permissions().await?, ["crm.contacts.delete", "crm.contacts.view"]);
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn a_role_is_renamed_and_its_permissions_replaced(app: Application) -> laravel::Result<()> {
+    let sales = create!(Role { name: "Sales" }).await?;
+    sales.sync_permissions(&[VIEW_CONTACTS, DELETE_CONTACTS]).await?;
+
+    app.put(format!("/admin/roles/{}", sales.id))
+        .acting_as(&manager().await?)
+        .form([("name", "Field sales"), ("permissions[]", "crm.contacts.view")])
+        .await
+        .assert_redirect_to("/admin/roles");
+
+    let sales = Role::find_or_fail(sales.id).await?;
+
+    assert_eq!(sales.name, "Field sales");
+    assert_eq!(sales.permissions().await?, ["crm.contacts.view"]);
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn a_role_keeps_its_name_and_unticking_everything_clears_it(app: Application) -> laravel::Result<()> {
+    let sales = create!(Role { name: "Sales" }).await?;
+    sales.grant(&VIEW_CONTACTS).await?;
+
+    app.put(format!("/admin/roles/{}", sales.id))
+        .acting_as(&manager().await?)
+        .form([("name", "Sales")])
+        .await
+        .assert_redirect_to("/admin/roles");
+
+    assert_eq!(
+        Role::find_or_fail(sales.id).await?.permissions().await?,
+        Vec::<String>::new()
+    );
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn names_must_be_unique_and_permissions_declared(app: Application) -> laravel::Result<()> {
+    create!(Role { name: "Sales" }).await?;
+    let manager = manager().await?;
+
+    app.post("/admin/roles")
+        .acting_as(&manager)
+        .form([("name", "Sales")])
+        .await
+        .assert_invalid(&["name"]);
+
+    app.post("/admin/roles")
+        .acting_as(&manager)
+        .form([("name", "Support"), ("permissions[]", "crm.contacts.export")])
+        .await
+        .assert_invalid(&["permissions"]);
+
+    assert_eq!(Role::query().count().await?, 1);
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn deleting_a_role_takes_its_permissions_from_its_holders(app: Application) -> laravel::Result<()> {
+    let sales = create!(Role { name: "Sales" }).await?;
+    sales.grant(&VIEW_CONTACTS).await?;
+    let bob = User::named("Bob").await?;
+    bob.assign_role(&sales).await?;
+
+    app.delete(format!("/admin/roles/{}", sales.id))
+        .acting_as(&manager().await?)
+        .await
+        .assert_redirect_to("/admin/roles");
+
+    app.assert_model_missing(&sales).await;
+    assert!(!bob.has_permission(&VIEW_CONTACTS).await?);
+
+    Ok(())
+}
