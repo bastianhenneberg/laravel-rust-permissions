@@ -11,7 +11,7 @@ pub struct Catalog {
 /// Permissions that belong together, usually those of one module.
 #[derive(Debug, Clone, Copy, Serialize)]
 pub struct PermissionGroup {
-    /// The heading people see, such as "CRM".
+    /// The heading people see, such as "CRM", or the key of its translation.
     pub label: &'static str,
     /// The group's permissions, in the order the interface lists them.
     pub permissions: &'static [Permission],

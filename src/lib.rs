@@ -55,7 +55,7 @@ pub fn routes(route: &mut Router) {
 pub struct Permission {
     /// The stable key stored in the database, such as `crm.contacts.view`.
     pub name: &'static str,
-    /// What people read in the interface, such as "View contacts".
+    /// What people read in the interface, such as "View contacts", or the key of its translation.
     pub label: &'static str,
 }
 

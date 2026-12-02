@@ -1,6 +1,8 @@
 import { Form as InertiaForm, Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { useTranslation } from '../../../i18n';
+
 interface Permission {
     name: string;
     label: string;
@@ -23,7 +25,8 @@ const button =
     'inline-flex h-9 items-center justify-center rounded-md px-4 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50';
 
 export default function Form({ role, granted, groups, action, back }: FormProps) {
-    const title = role ? `Rolle „${role.name}“` : 'Neue Rolle';
+    const t = useTranslation();
+    const title = role ? t('permissions.roles.edit', { name: role.name }) : t('permissions.roles.new');
 
     return (
         <>
@@ -36,7 +39,7 @@ export default function Form({ role, granted, groups, action, back }: FormProps)
                         <>
                             <div className="grid gap-2">
                                 <label htmlFor="name" className="text-sm font-medium">
-                                    Name
+                                    {t('permissions.roles.name')}
                                 </label>
                                 <input
                                     id="name"
@@ -51,10 +54,10 @@ export default function Form({ role, granted, groups, action, back }: FormProps)
                             </div>
 
                             <div className="grid gap-4">
-                                <h2 className="text-sm font-medium">Rechte</h2>
+                                <h2 className="text-sm font-medium">{t('permissions.roles.permissions')}</h2>
                                 {groups.map((group) => (
                                     <fieldset key={group.label} className="rounded-xl border p-4">
-                                        <legend className="px-1 text-sm font-semibold">{group.label}</legend>
+                                        <legend className="px-1 text-sm font-semibold">{t(group.label)}</legend>
                                         <div className="grid gap-2 sm:grid-cols-2">
                                             {group.permissions.map((permission) => (
                                                 <label
@@ -68,7 +71,7 @@ export default function Form({ role, granted, groups, action, back }: FormProps)
                                                         defaultChecked={granted.includes(permission.name)}
                                                         className="size-4 accent-primary"
                                                     />
-                                                    {permission.label}
+                                                    {t(permission.label)}
                                                 </label>
                                             ))}
                                         </div>
@@ -83,10 +86,10 @@ export default function Form({ role, granted, groups, action, back }: FormProps)
                                     disabled={processing}
                                     className={`${button} bg-primary text-primary-foreground shadow-xs hover:bg-primary/90`}
                                 >
-                                    Speichern
+                                    {t('permissions.roles.save')}
                                 </button>
                                 <Link href={back} className={`${button} border shadow-xs hover:bg-accent`}>
-                                    Abbrechen
+                                    {t('permissions.roles.cancel')}
                                 </Link>
                                 {role && <DeleteRole action={action} />}
                             </div>
@@ -100,6 +103,7 @@ export default function Form({ role, granted, groups, action, back }: FormProps)
 
 // A second click confirms, so no browser dialog interrupts the page...
 function DeleteRole({ action }: { action: string }) {
+    const t = useTranslation();
     const [asking, setAsking] = useState(false);
 
     return (
@@ -109,7 +113,7 @@ function DeleteRole({ action }: { action: string }) {
             onBlur={() => setAsking(false)}
             className={`${button} ml-auto text-destructive hover:bg-destructive/10`}
         >
-            {asking ? 'Wirklich löschen?' : 'Rolle löschen'}
+            {asking ? t('permissions.roles.confirm_delete') : t('permissions.roles.delete')}
         </button>
     );
 }

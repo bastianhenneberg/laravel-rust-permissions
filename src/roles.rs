@@ -36,6 +36,9 @@ pub struct ChangedRole {
     permissions: Option<Vec<String>>,
 }
 
+/// The error when the form names a permission the application doesn't declare. Translate it by this text.
+pub const UNDECLARED: &str = "The selected permission does not exist.";
+
 #[derive(Serialize)]
 struct Listed {
     name: String,
@@ -135,7 +138,7 @@ fn declared(catalog: &Catalog, names: &[String]) -> laravel::Result<Vec<Permissi
 
     for name in names {
         let Some(permission) = catalog.find(name) else {
-            invalid!(permissions => "Dieses Recht gibt es nicht.");
+            invalid!(permissions => UNDECLARED);
         };
 
         permissions.push(permission);
