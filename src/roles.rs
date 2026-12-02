@@ -10,11 +10,10 @@ use laravel::container::Inject;
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
-use laravel::validation::invalid;
 use serde::Serialize;
 
 use crate::role::RolePermission;
-use crate::{Catalog, Permission, Role};
+use crate::{Catalog, Role};
 
 /// A new role's name and permissions, as the form submits them.
 #[laravel::input]
@@ -35,9 +34,6 @@ pub struct ChangedRole {
     #[validate(distinct)]
     permissions: Option<Vec<String>>,
 }
-
-/// The error when the form names a permission the application doesn't declare. Translate it by this text.
-pub const UNDECLARED: &str = "The selected permission does not exist.";
 
 #[derive(Serialize)]
 struct Listed {
@@ -86,7 +82,7 @@ pub async fn create(catalog: Inject<Catalog>) -> laravel::Result<Page> {
 
 /// `POST /roles`: create the role with the chosen permissions.
 pub async fn store(catalog: Inject<Catalog>, Valid(form): Valid<NewRole>) -> laravel::Result<Redirect> {
-    let permissions = declared(&catalog, &form.permissions.unwrap_or_default())?;
+    let permissions = catalog.permissions(&form.permissions.unwrap_or_default())?;
     let role = create!(Role { name: form.name }).await?;
 
     role.sync_permissions(&permissions).await?;
@@ -116,7 +112,7 @@ pub async fn update(
     mut role: Role,
     Valid(form): Valid<ChangedRole>,
 ) -> laravel::Result<Redirect> {
-    let permissions = declared(&catalog, &form.permissions.unwrap_or_default())?;
+    let permissions = catalog.permissions(&form.permissions.unwrap_or_default())?;
 
     update!(role { name: form.name }).await?;
     role.sync_permissions(&permissions).await?;
@@ -130,19 +126,4 @@ pub async fn destroy(role: Role) -> laravel::Result<Redirect> {
     crate::holdings::forget_everyone().await;
 
     Ok(redirect!(index))
-}
-
-// A permission that is no longer declared in code can't be granted from the form...
-fn declared(catalog: &Catalog, names: &[String]) -> laravel::Result<Vec<Permission>> {
-    let mut permissions = Vec::with_capacity(names.len());
-
-    for name in names {
-        let Some(permission) = catalog.find(name) else {
-            invalid!(permissions => UNDECLARED);
-        };
-
-        permissions.push(permission);
-    }
-
-    Ok(permissions)
 }

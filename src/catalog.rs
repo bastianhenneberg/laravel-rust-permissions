@@ -1,6 +1,10 @@
+use laravel::validation::invalid;
 use serde::Serialize;
 
 use crate::Permission;
+
+/// The error when a form names a permission the application doesn't declare. Translate it by this text.
+pub const UNDECLARED: &str = "The selected permission does not exist.";
 
 /// Every permission the application declares, grouped the way the interface shows them.
 #[derive(Debug, Clone, Default)]
@@ -39,5 +43,24 @@ impl Catalog {
             .flat_map(|group| group.permissions)
             .find(|permission| permission.name == name)
             .copied()
+    }
+
+    /// The declared permissions with these names, as a form submits them under `permissions`.
+    ///
+    /// # Errors
+    ///
+    /// A validation error on `permissions` when a name isn't declared, such as one removed from the code.
+    pub fn permissions(&self, names: &[String]) -> laravel::Result<Vec<Permission>> {
+        let mut permissions = Vec::with_capacity(names.len());
+
+        for name in names {
+            let Some(permission) = self.find(name) else {
+                invalid!(permissions => UNDECLARED);
+            };
+
+            permissions.push(permission);
+        }
+
+        Ok(permissions)
     }
 }

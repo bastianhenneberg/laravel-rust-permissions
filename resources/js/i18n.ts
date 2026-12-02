@@ -18,6 +18,11 @@ const messages: Record<string, Record<string, string>> = {
         'permissions.roles.cancel': 'Cancel',
         'permissions.roles.delete': 'Delete role',
         'permissions.roles.confirm_delete': 'Really delete?',
+        'permissions.users.roles': 'Roles',
+        'permissions.users.no_roles': 'There are no roles yet.',
+        'permissions.users.direct': 'Additional permissions',
+        'permissions.users.direct_hint': 'Given to this user only, on top of their roles.',
+        'permissions.users.through_role': 'through a role',
     },
     de: {
         'permissions.roles.title': 'Rollen',
@@ -33,6 +38,11 @@ const messages: Record<string, Record<string, string>> = {
         'permissions.roles.cancel': 'Abbrechen',
         'permissions.roles.delete': 'Rolle löschen',
         'permissions.roles.confirm_delete': 'Wirklich löschen?',
+        'permissions.users.roles': 'Rollen',
+        'permissions.users.no_roles': 'Es gibt noch keine Rollen.',
+        'permissions.users.direct': 'Zusätzliche Rechte',
+        'permissions.users.direct_hint': 'Nur für diesen Benutzer, zusätzlich zu seinen Rollen.',
+        'permissions.users.through_role': 'über Rolle',
     },
 };
 

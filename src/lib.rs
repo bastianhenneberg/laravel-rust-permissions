@@ -4,6 +4,7 @@
 //! permissions through their roles and directly.
 #![warn(missing_docs, clippy::missing_errors_doc, clippy::must_use_candidate)]
 
+mod access;
 mod catalog;
 mod holdings;
 mod middleware;
@@ -16,7 +17,8 @@ use laravel::foundation::ServiceProvider;
 use laravel::routing::{Router, resource};
 use serde::Serialize;
 
-pub use catalog::{Catalog, PermissionGroup};
+pub use access::Access;
+pub use catalog::{Catalog, PermissionGroup, UNDECLARED};
 pub use middleware::RequirePermission;
 pub use role::Role;
 pub use user::HasPermissions;

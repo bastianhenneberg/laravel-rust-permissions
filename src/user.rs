@@ -70,6 +70,17 @@ pub trait HasPermissions: Sync {
         async move { Ok(holdings::of(self.permission_holder_id()).await?.as_ref().clone()) }
     }
 
+    /// The names of the permissions given to the user directly, without those of their roles, sorted.
+    fn direct_permissions(&self) -> impl Future<Output = laravel::Result<Vec<String>>> + Send {
+        async move {
+            UserPermission::query()
+                .filter(UserPermission::user_id.eq(self.permission_holder_id()))
+                .order_by(UserPermission::permission)
+                .pluck(UserPermission::permission)
+                .await
+        }
+    }
+
     /// The user's roles, sorted by name.
     fn roles(&self) -> impl Future<Output = laravel::Result<Vec<Role>>> + Send {
         async move {
