@@ -1,7 +1,10 @@
+use std::collections::HashMap;
+
 use laravel::db;
 use laravel::model::{create, model};
 use laravel::time::Timestamp;
 
+use crate::user::UserRole;
 use crate::{Permission, holdings};
 
 /// A named bundle of permissions, such as "Sales", that users are given.
@@ -84,6 +87,33 @@ impl Role {
         holdings::forget_everyone().await;
 
         Ok(())
+    }
+
+    /// The roles of each of these users by the user's key, each list sorted by name; a user without
+    /// roles has no entry. Two queries however many users, for a list of users with their roles.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database can't be read.
+    pub async fn of_users(user_ids: &[i64]) -> laravel::Result<HashMap<i64, Vec<Self>>> {
+        let held = UserRole::query()
+            .filter(UserRole::user_id.is_in(user_ids.to_vec()))
+            .get()
+            .await?;
+        let roles = Self::query()
+            .filter(Self::id.is_in(held.iter().map(|pair| pair.role_id).collect::<Vec<_>>()))
+            .order_by(Self::name)
+            .get()
+            .await?;
+
+        let mut by_user: HashMap<i64, Vec<Self>> = HashMap::new();
+        for role in roles {
+            for pair in held.iter().filter(|pair| pair.role_id == role.id) {
+                by_user.entry(pair.user_id).or_default().push(role.clone());
+            }
+        }
+
+        Ok(by_user)
     }
 
     /// The names of the role's permissions, sorted.

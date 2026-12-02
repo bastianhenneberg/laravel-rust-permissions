@@ -78,8 +78,7 @@ export function UserAccess({ access, errors }: UserAccessProps) {
                                         key={permission.name}
                                         className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-accent has-disabled:cursor-default has-disabled:hover:bg-transparent"
                                     >
-                                        {/* Granted through a role: shown as held, but not given a second time. The key
-                                            starts the box afresh when a role is ticked or unticked... */}
+                                        {/* A new key when a role starts or stops granting it, so the box drops a stale state... */}
                                         <input
                                             key={String(inherited)}
                                             type="checkbox"

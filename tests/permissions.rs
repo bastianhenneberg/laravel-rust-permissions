@@ -157,3 +157,24 @@ async fn has_all_needs_every_permission(_app: Application) -> laravel::Result<()
 
     Ok(())
 }
+
+#[laravel::test(app = common::create)]
+async fn the_roles_of_many_users_come_by_user_and_sorted(_app: Application) -> laravel::Result<()> {
+    let ada = User::named("Ada").await?;
+    let bob = User::named("Bob").await?;
+    let nobody = User::named("Nobody").await?;
+    let support = create!(Role { name: "Support" }).await?;
+    let admins = create!(Role { name: "Admins" }).await?;
+    ada.assign_role(&support).await?;
+    ada.assign_role(&admins).await?;
+    bob.assign_role(&support).await?;
+
+    let roles = Role::of_users(&[ada.id, bob.id, nobody.id]).await?;
+    let names = |id: i64| roles[&id].iter().map(|role| role.name.as_str()).collect::<Vec<_>>();
+
+    assert_eq!(names(ada.id), ["Admins", "Support"]);
+    assert_eq!(names(bob.id), ["Support"]);
+    assert!(!roles.contains_key(&nobody.id));
+
+    Ok(())
+}
