@@ -3,6 +3,8 @@
 //! Permissions are declared in code, roles live in the database. A user holds
 //! permissions through their roles and directly.
 
+mod holdings;
+mod middleware;
 mod role;
 mod user;
 
@@ -10,6 +12,7 @@ use laravel::container::Registrar;
 use laravel::foundation::ServiceProvider;
 use serde::Serialize;
 
+pub use middleware::RequirePermission;
 pub use role::{Role, RolePermission};
 pub use user::{HasPermissions, UserPermission, UserRole};
 

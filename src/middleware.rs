@@ -1,0 +1,59 @@
+use std::marker::PhantomData;
+
+use laravel::auth::{Authenticatable, Authenticate};
+use laravel::http::{Middleware, Next, Request, Response};
+
+use crate::{HasPermissions, Permission};
+
+/// Lets a request through only when the user holds the required permissions, otherwise 403.
+///
+/// A guest gets the same answer as from `Authenticate`: a redirect to the login page, or a 401.
+pub struct RequirePermission<U> {
+    permissions: Vec<Permission>,
+    needs_all: bool,
+    user: PhantomData<fn() -> U>,
+}
+
+impl<U> RequirePermission<U> {
+    pub fn new(permission: Permission) -> Self {
+        Self::any([permission])
+    }
+
+    /// At least one of the permissions.
+    pub fn any(permissions: impl IntoIterator<Item = Permission>) -> Self {
+        Self {
+            permissions: permissions.into_iter().collect(),
+            needs_all: false,
+            user: PhantomData,
+        }
+    }
+
+    /// Every one of the permissions.
+    pub fn all(permissions: impl IntoIterator<Item = Permission>) -> Self {
+        Self {
+            needs_all: true,
+            ..Self::any(permissions)
+        }
+    }
+}
+
+impl<U> Middleware for RequirePermission<U>
+where
+    U: Authenticatable + HasPermissions + Send + 'static,
+{
+    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+        let Some(user) = request.user::<U>().await? else {
+            return Authenticate.handle(request, next).await;
+        };
+
+        let allowed = if self.needs_all {
+            user.has_all_permissions(&self.permissions).await?
+        } else {
+            user.has_any_permission(&self.permissions).await?
+        };
+
+        laravel::abort_unless(allowed, 403)?;
+
+        Ok(next.run(request).await)
+    }
+}

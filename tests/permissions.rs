@@ -1,12 +1,9 @@
 mod common;
 
-use common::User;
+use common::{DELETE_CONTACTS, User, VIEW_CONTACTS};
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use laravel_rust_permissions::{HasPermissions, Permission, Role};
-
-const VIEW_CONTACTS: Permission = Permission::new("crm.contacts.view", "View contacts");
-const DELETE_CONTACTS: Permission = Permission::new("crm.contacts.delete", "Delete contacts");
+use laravel_rust_permissions::{HasPermissions, Role};
 
 #[laravel::test(app = common::create)]
 async fn a_user_without_roles_holds_no_permission(_app: Application) -> laravel::Result<()> {
@@ -101,11 +98,62 @@ async fn granting_twice_keeps_a_single_entry(_app: Application) -> laravel::Resu
 async fn a_super_admin_holds_every_permission(_app: Application) -> laravel::Result<()> {
     let admin = create!(User {
         name: "Root",
+        password: "secret",
         is_super_admin: true
     })
     .await?;
 
     assert!(admin.has_permission(&DELETE_CONTACTS).await?);
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn a_change_within_the_request_is_seen_right_away(_app: Application) -> laravel::Result<()> {
+    let user = User::named("Ada").await?;
+    let sales = create!(Role { name: "Sales" }).await?;
+    user.assign_role(&sales).await?;
+
+    assert!(!user.has_permission(&VIEW_CONTACTS).await?);
+
+    sales.grant(&VIEW_CONTACTS).await?;
+    assert!(user.has_permission(&VIEW_CONTACTS).await?);
+
+    user.remove_role(&sales).await?;
+    assert!(!user.has_permission(&VIEW_CONTACTS).await?);
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn syncing_replaces_exactly(_app: Application) -> laravel::Result<()> {
+    let user = User::named("Ada").await?;
+    let sales = create!(Role { name: "Sales" }).await?;
+    let support = create!(Role { name: "Support" }).await?;
+    sales.grant(&VIEW_CONTACTS).await?;
+
+    sales.sync_permissions(&[DELETE_CONTACTS]).await?;
+    user.sync_roles(&[sales.clone(), support.clone()]).await?;
+    user.sync_roles(&[support.clone(), support]).await?;
+    user.sync_permissions(&[VIEW_CONTACTS, VIEW_CONTACTS]).await?;
+
+    assert_eq!(sales.permissions().await?, ["crm.contacts.delete"]);
+    assert_eq!(user.roles().await?.len(), 1);
+    assert_eq!(
+        user.permissions().await?.into_iter().collect::<Vec<_>>(),
+        ["crm.contacts.view"]
+    );
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn has_all_needs_every_permission(_app: Application) -> laravel::Result<()> {
+    let user = User::named("Ada").await?;
+    user.give_permission(&VIEW_CONTACTS).await?;
+
+    assert!(user.has_any_permission(&[VIEW_CONTACTS, DELETE_CONTACTS]).await?);
+    assert!(!user.has_all_permissions(&[VIEW_CONTACTS, DELETE_CONTACTS]).await?);
 
     Ok(())
 }
