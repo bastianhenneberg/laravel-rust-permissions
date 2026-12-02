@@ -7,11 +7,14 @@
 use std::collections::HashMap;
 
 use laravel::container::Inject;
+use laravel::db;
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
+use laravel::validation::ValidRequest;
 use serde::Serialize;
 
+use crate::kept::KeptForSelf;
 use crate::role::RolePermission;
 use crate::{Catalog, Role};
 
@@ -106,24 +109,45 @@ pub async fn edit(catalog: Inject<Catalog>, role: Role) -> laravel::Result<Page>
     ))
 }
 
-/// `PUT /roles/{role}`: rename the role and replace its permissions.
+/// `PUT /roles/{role}`: rename the role and replace its permissions. Undone when it would take a
+/// [kept permission](crate::PermissionsServiceProvider::keep_for_self) from the person saving it.
 pub async fn update(
     catalog: Inject<Catalog>,
     mut role: Role,
-    Valid(form): Valid<ChangedRole>,
+    input: ValidRequest<ChangedRole>,
 ) -> laravel::Result<Redirect> {
+    let (form, request) = input.into_parts();
+    let kept = laravel::resolve::<KeptForSelf>().await?;
     let permissions = catalog.permissions(&form.permissions.unwrap_or_default())?;
 
-    update!(role { name: form.name }).await?;
-    role.sync_permissions(&permissions).await?;
+    db::transaction(async |_| {
+        let held = kept.held(&request).await?;
+
+        update!(role { name: form.name }).await?;
+        role.sync_permissions(&permissions).await?;
+
+        kept.ensure_still_held(&request, &held).await
+    })
+    .await?;
 
     Ok(redirect!(index))
 }
 
-/// `DELETE /roles/{role}`: delete the role; its holders lose what it granted.
-pub async fn destroy(role: Role) -> laravel::Result<Redirect> {
-    role.delete().await?;
-    crate::holdings::forget_everyone().await;
+/// `DELETE /roles/{role}`: delete the role; its holders lose what it granted. Undone when it would
+/// take a [kept permission](crate::PermissionsServiceProvider::keep_for_self) from the person
+/// deleting it.
+pub async fn destroy(role: Role, request: Request) -> laravel::Result<Redirect> {
+    let kept = laravel::resolve::<KeptForSelf>().await?;
+
+    db::transaction(async |_| {
+        let held = kept.held(&request).await?;
+
+        role.delete().await?;
+        crate::holdings::forget_everyone().await;
+
+        kept.ensure_still_held(&request, &held).await
+    })
+    .await?;
 
     Ok(redirect!(index))
 }

@@ -67,16 +67,19 @@ pub fn configure() -> ApplicationBuilder {
             auth.session::<model::Users<User>>();
         })
         .with_providers(|providers| {
-            providers.add(PermissionsServiceProvider::new(Catalog::new([
-                PermissionGroup {
-                    label: "CRM",
-                    permissions: &[VIEW_CONTACTS, DELETE_CONTACTS],
-                },
-                PermissionGroup {
-                    label: "Administration",
-                    permissions: &[MANAGE_ROLES],
-                },
-            ])));
+            providers.add(
+                PermissionsServiceProvider::new(Catalog::new([
+                    PermissionGroup {
+                        label: "CRM",
+                        permissions: &[VIEW_CONTACTS, DELETE_CONTACTS],
+                    },
+                    PermissionGroup {
+                        label: "Administration",
+                        permissions: &[MANAGE_ROLES],
+                    },
+                ]))
+                .keep_for_self::<User>([MANAGE_ROLES]),
+            );
         })
         .with_routing(|routing, _| {
             routing.web(|route| {

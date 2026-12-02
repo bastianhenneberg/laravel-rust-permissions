@@ -3,7 +3,7 @@ mod common;
 use common::{DELETE_CONTACTS, MANAGE_ROLES, User, VIEW_CONTACTS};
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use laravel_rust_permissions::{HasPermissions, Role};
+use laravel_rust_permissions::{HasPermissions, KEPT_FOR_SELF, Role};
 
 async fn manager() -> laravel::Result<User> {
     let user = User::named("Ada").await?;
@@ -163,6 +163,70 @@ async fn deleting_a_role_takes_its_permissions_from_its_holders(app: Application
 
     app.assert_model_missing(&sales).await;
     assert!(!bob.has_permission(&VIEW_CONTACTS).await?);
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn nobody_takes_a_kept_permission_from_themselves_through_a_role(app: Application) -> laravel::Result<()> {
+    let admins = create!(Role { name: "Admins" }).await?;
+    admins.sync_permissions(&[MANAGE_ROLES, VIEW_CONTACTS]).await?;
+    let ada = User::named("Ada").await?;
+    ada.assign_role(&admins).await?;
+
+    app.put(format!("/admin/roles/{}", admins.id))
+        .acting_as(&ada)
+        .form([("name", "Renamed"), ("permissions[]", "crm.contacts.view")])
+        .await
+        .assert_invalid_messages(&[("permissions", KEPT_FOR_SELF)]);
+
+    app.delete(format!("/admin/roles/{}", admins.id))
+        .acting_as(&ada)
+        .await
+        .assert_invalid_messages(&[("permissions", KEPT_FOR_SELF)]);
+
+    // Both are undone whole, the name included...
+    let admins = Role::find_or_fail(admins.id).await?;
+    assert_eq!(admins.name, "Admins");
+    assert_eq!(admins.permissions().await?, ["admin.roles.manage", "crm.contacts.view"]);
+    assert!(ada.has_permission(&MANAGE_ROLES).await?);
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn a_kept_permission_held_another_way_or_by_a_super_admin_may_go(app: Application) -> laravel::Result<()> {
+    let admins = create!(Role { name: "Admins" }).await?;
+    admins.grant(&MANAGE_ROLES).await?;
+    let ada = User::named("Ada").await?;
+    ada.assign_role(&admins).await?;
+    ada.give_permission(&MANAGE_ROLES).await?;
+
+    app.put(format!("/admin/roles/{}", admins.id))
+        .acting_as(&ada)
+        .form([("name", "Admins")])
+        .await
+        .assert_redirect_to("/admin/roles");
+
+    assert_eq!(
+        Role::find_or_fail(admins.id).await?.permissions().await?,
+        Vec::<String>::new()
+    );
+
+    let root = create!(User {
+        name: "Root",
+        password: "secret",
+        is_super_admin: true
+    })
+    .await?;
+    root.assign_role(&admins).await?;
+
+    app.delete(format!("/admin/roles/{}", admins.id))
+        .acting_as(&root)
+        .await
+        .assert_redirect_to("/admin/roles");
+
+    app.assert_model_missing(&admins).await;
 
     Ok(())
 }

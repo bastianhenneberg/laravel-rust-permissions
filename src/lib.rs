@@ -7,11 +7,13 @@
 mod access;
 mod catalog;
 mod holdings;
+mod kept;
 mod middleware;
 mod role;
 pub mod roles;
 mod user;
 
+use laravel::auth::Authenticatable;
 use laravel::container::Registrar;
 use laravel::foundation::ServiceProvider;
 use laravel::routing::{Router, resource};
@@ -19,6 +21,7 @@ use serde::Serialize;
 
 pub use access::Access;
 pub use catalog::{Catalog, PermissionGroup, UNDECLARED};
+pub use kept::KEPT_FOR_SELF;
 pub use middleware::RequirePermission;
 pub use role::Role;
 pub use user::HasPermissions;
@@ -26,13 +29,33 @@ pub use user::HasPermissions;
 /// Registers the package's tables and the application's [`Catalog`]; add it in the app's `with_providers`.
 pub struct PermissionsServiceProvider {
     catalog: Catalog,
+    kept: kept::KeptForSelf,
 }
 
 impl PermissionsServiceProvider {
     /// The provider for an application that declares these permissions.
     #[must_use]
     pub fn new(catalog: Catalog) -> Self {
-        Self { catalog }
+        Self {
+            catalog,
+            kept: kept::KeptForSelf::default(),
+        }
+    }
+
+    /// Permissions that nobody can take from themselves through the role pages, such as the one
+    /// to manage roles: saving or deleting a role that would do it is undone, with [`KEPT_FOR_SELF`]
+    /// as the error on `permissions`. `U` is the application's user type. A super admin is exempt.
+    ///
+    /// ```ignore
+    /// PermissionsServiceProvider::new(catalog).keep_for_self::<User>([MANAGE_USERS, MANAGE_ROLES])
+    /// ```
+    #[must_use]
+    pub fn keep_for_self<U>(mut self, permissions: impl IntoIterator<Item = Permission>) -> Self
+    where
+        U: Authenticatable + HasPermissions + Send + 'static,
+    {
+        self.kept = kept::KeptForSelf::new::<U>(permissions.into_iter().collect());
+        self
     }
 }
 
@@ -40,6 +63,7 @@ impl ServiceProvider for PermissionsServiceProvider {
     fn register(&self, app: &mut Registrar) {
         app.migrations().add(laravel::db::migrations!("database/migrations"));
         app.instance(self.catalog.clone());
+        app.instance(self.kept.clone());
     }
 }
 
