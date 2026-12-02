@@ -1,7 +1,8 @@
-import { Head, Link, setLayoutProps, usePage } from '@inertiajs/react';
+import { Link, setLayoutProps, usePage } from '@inertiajs/react';
 import { useEffect } from 'react';
 
 import { useTranslation } from '../../../i18n';
+import { buttons, PageHeader } from '../../../layout';
 
 interface ListedRole {
     name: string;
@@ -25,47 +26,59 @@ export default function Index({ roles, create }: IndexProps) {
 
     return (
         <>
-            <Head title={title} />
-            <div className="flex flex-1 flex-col gap-6 p-4">
-                <div className="flex items-center justify-between gap-4">
-                    <h1 className="text-xl font-semibold">{title}</h1>
-                    <Link
-                        href={create}
-                        className="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground shadow-xs transition-colors outline-none hover:bg-primary/90 focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                    >
+            <PageHeader
+                title={title}
+                actions={
+                    <Link href={create} className={buttons.primary}>
                         {t('permissions.roles.new')}
                     </Link>
-                </div>
+                }
+            />
 
-                {roles.length === 0 ? (
-                    <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
-                        {t('permissions.roles.empty')}
-                    </p>
-                ) : (
-                    <ul className="divide-y rounded-xl border">
-                        {roles.map((role) => (
-                            <li key={role.href}>
-                                <Link
-                                    href={role.href}
-                                    className="flex items-center justify-between gap-4 px-4 py-3 transition-colors outline-none hover:bg-accent focus-visible:bg-accent"
+            {roles.length === 0 ? (
+                <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
+                    {t('permissions.roles.empty')}
+                </p>
+            ) : (
+                <div className="overflow-x-auto rounded-xl border">
+                    <table className="w-full text-sm">
+                        <thead>
+                            <tr className="border-b">
+                                <th className="h-10 px-4 text-left font-medium">{t('permissions.roles.name')}</th>
+                                <th className="h-10 px-4 text-right font-medium">
+                                    {t('permissions.roles.permissions')}
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {roles.map((role) => (
+                                <tr
+                                    key={role.href}
+                                    className="relative border-b transition-colors last:border-0 hover:bg-muted/50"
                                 >
-                                    <span className="font-medium">{role.name}</span>
-                                    <span className="text-sm text-muted-foreground">
+                                    <td className="px-4 py-3">
+                                        {/* The link covers the whole row, so any cell opens the role... */}
+                                        <Link
+                                            href={role.href}
+                                            className="font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50"
+                                        >
+                                            {role.name}
+                                        </Link>
+                                    </td>
+                                    <td className="px-4 py-3 text-right whitespace-nowrap text-muted-foreground">
                                         {t(
                                             role.permissions === 1
                                                 ? 'permissions.roles.count_one'
                                                 : 'permissions.roles.count_other',
-                                            {
-                                                count: role.permissions,
-                                            },
+                                            { count: role.permissions },
                                         )}
-                                    </span>
-                                </Link>
-                            </li>
-                        ))}
-                    </ul>
-                )}
-            </div>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            )}
         </>
     );
 }

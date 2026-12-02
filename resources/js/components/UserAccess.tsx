@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { useTranslation } from '../i18n';
+import { Section } from '../layout';
 
 interface Permission {
     name: string;
@@ -19,8 +20,8 @@ interface UserAccessProps {
     errors: Partial<Record<'roles' | 'permissions', string>>;
 }
 
-// The roles and direct permissions of one user, as fields named roles[] and permissions[] for the
-// surrounding form...
+// The roles and direct permissions of one user, as two form sections with fields named roles[] and
+// permissions[] for the surrounding form...
 export function UserAccess({ access, errors }: UserAccessProps) {
     const t = useTranslation();
     const [assigned, setAssigned] = useState(access.assigned);
@@ -33,9 +34,8 @@ export function UserAccess({ access, errors }: UserAccessProps) {
         setAssigned((current) => (checked ? [...current, id] : current.filter((other) => other !== id)));
 
     return (
-        <div className="grid gap-6">
-            <fieldset className="grid gap-2">
-                <legend className="mb-2 text-sm font-medium">{t('permissions.users.roles')}</legend>
+        <>
+            <Section title={t('permissions.users.roles')} description={t('permissions.users.roles_hint')}>
                 {access.roles.length === 0 ? (
                     <p className="text-sm text-muted-foreground">{t('permissions.users.no_roles')}</p>
                 ) : (
@@ -59,13 +59,9 @@ export function UserAccess({ access, errors }: UserAccessProps) {
                     </div>
                 )}
                 {errors.roles && <p className="text-sm text-destructive">{errors.roles}</p>}
-            </fieldset>
+            </Section>
 
-            <div className="grid gap-4">
-                <div>
-                    <h3 className="text-sm font-medium">{t('permissions.users.direct')}</h3>
-                    <p className="text-sm text-muted-foreground">{t('permissions.users.direct_hint')}</p>
-                </div>
+            <Section title={t('permissions.users.direct')} description={t('permissions.users.direct_hint')}>
                 {access.groups.map((group) => (
                     <fieldset key={group.label} className="rounded-xl border p-4">
                         <legend className="px-1 text-sm font-semibold">{t(group.label)}</legend>
@@ -104,7 +100,7 @@ export function UserAccess({ access, errors }: UserAccessProps) {
                     </fieldset>
                 ))}
                 {errors.permissions && <p className="text-sm text-destructive">{errors.permissions}</p>}
-            </div>
-        </div>
+            </Section>
+        </>
     );
 }
