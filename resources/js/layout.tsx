@@ -1,8 +1,9 @@
 import { Head } from '@inertiajs/react';
 import { type ReactNode, useId } from 'react';
 
-// Shaped like the page header and form sections of the application around these pages, with the
-// same classes, so the package pages look like the rest of it without importing from it...
+// A deliberate copy: the application's page header, form section and buttons, class for class. The
+// package may not import from the application it runs in, yet its pages should look like the rest
+// of it, so a change to those application parts belongs here too...
 
 export function PageHeader({ title, actions }: { title: string; actions?: ReactNode }) {
     return (

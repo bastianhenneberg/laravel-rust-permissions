@@ -58,7 +58,11 @@ export function UserAccess({ access, errors }: UserAccessProps) {
                         ))}
                     </div>
                 )}
-                {errors.roles && <p className="text-sm text-destructive">{errors.roles}</p>}
+                {errors.roles && (
+                    <p role="alert" className="text-sm text-destructive">
+                        {errors.roles}
+                    </p>
+                )}
             </Section>
 
             <Section title={t('permissions.users.direct')} description={t('permissions.users.direct_hint')}>
@@ -99,7 +103,11 @@ export function UserAccess({ access, errors }: UserAccessProps) {
                         </div>
                     </fieldset>
                 ))}
-                {errors.permissions && <p className="text-sm text-destructive">{errors.permissions}</p>}
+                {errors.permissions && (
+                    <p role="alert" className="text-sm text-destructive">
+                        {errors.permissions}
+                    </p>
+                )}
             </Section>
         </>
     );

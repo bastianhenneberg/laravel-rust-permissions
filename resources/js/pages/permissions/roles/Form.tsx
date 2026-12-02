@@ -62,7 +62,11 @@ export default function Form({ role, granted, groups, action, back }: FormProps)
                                     aria-invalid={errors.name ? true : undefined}
                                     className="h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive dark:bg-input/30"
                                 />
-                                {errors.name && <p className="text-sm text-destructive">{errors.name}</p>}
+                                {errors.name && (
+                                    <p role="alert" className="text-sm text-destructive">
+                                        {errors.name}
+                                    </p>
+                                )}
                             </div>
                         </Section>
 
@@ -94,7 +98,9 @@ export default function Form({ role, granted, groups, action, back }: FormProps)
                             ))}
                             {/* Deleting goes past the form, so its error arrives only with the page... */}
                             {(errors.permissions ?? deleteError) && (
-                                <p className="text-sm text-destructive">{errors.permissions ?? deleteError}</p>
+                                <p role="alert" className="text-sm text-destructive">
+                                    {errors.permissions ?? deleteError}
+                                </p>
                             )}
                         </Section>
 
