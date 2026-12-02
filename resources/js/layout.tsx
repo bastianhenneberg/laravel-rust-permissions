@@ -1,5 +1,5 @@
 import { Head } from '@inertiajs/react';
-import { type ReactNode, useId } from 'react';
+import { type ComponentProps, type ReactNode, useId } from 'react';
 
 // A deliberate copy: the application's page header, form section and buttons, class for class. The
 // package may not import from the application it runs in, yet its pages should look like the rest
@@ -54,3 +54,28 @@ export const buttons = {
     outline: `${button} border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50`,
     danger: `${button} text-destructive hover:bg-destructive/10`,
 };
+
+// The application's checkbox, drawn over a native input so the surrounding form still submits it...
+export function Checkbox(props: Omit<ComponentProps<'input'>, 'type' | 'className'>) {
+    return (
+        <span className="relative grid size-4 shrink-0 place-items-center has-disabled:opacity-50">
+            <input
+                type="checkbox"
+                {...props}
+                className="peer size-4 appearance-none rounded-[4px] border border-input shadow-xs transition-shadow outline-none checked:border-primary checked:bg-primary focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed dark:bg-input/30 dark:checked:bg-primary"
+            />
+            <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+                className="pointer-events-none absolute size-3.5 text-primary-foreground opacity-0 peer-checked:opacity-100"
+            >
+                <path d="M20 6 9 17l-5-5" />
+            </svg>
+        </span>
+    );
+}

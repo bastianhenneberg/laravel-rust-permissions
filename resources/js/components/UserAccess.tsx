@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import { useTranslation } from '../i18n';
-import { Section } from '../layout';
+import { Checkbox, Section } from '../layout';
 
 interface Permission {
     name: string;
@@ -43,15 +43,13 @@ export function UserAccess({ access, errors }: UserAccessProps) {
                         {access.roles.map((role) => (
                             <label
                                 key={role.id}
-                                className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-accent"
+                                className="flex cursor-pointer items-center gap-3 -mx-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent"
                             >
-                                <input
-                                    type="checkbox"
+                                <Checkbox
                                     name="roles[]"
                                     value={role.id}
                                     checked={assigned.includes(role.id)}
                                     onChange={(event) => toggle(role.id, event.target.checked)}
-                                    className="size-4 accent-primary"
                                 />
                                 {role.name}
                             </label>
@@ -76,18 +74,16 @@ export function UserAccess({ access, errors }: UserAccessProps) {
                                 return (
                                     <label
                                         key={permission.name}
-                                        className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-accent has-disabled:cursor-default has-disabled:hover:bg-transparent"
+                                        className="flex cursor-pointer items-center gap-3 -mx-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent has-disabled:cursor-default has-disabled:hover:bg-transparent"
                                     >
                                         {/* A new key when a role starts or stops granting it, so the box drops a stale state... */}
-                                        <input
+                                        <Checkbox
                                             key={String(inherited)}
-                                            type="checkbox"
                                             name={inherited ? undefined : 'permissions[]'}
                                             value={permission.name}
                                             disabled={inherited}
                                             checked={inherited || undefined}
                                             defaultChecked={access.direct.includes(permission.name)}
-                                            className="size-4 accent-primary"
                                         />
                                         <span>
                                             {t(permission.label)}

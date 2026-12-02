@@ -2,7 +2,7 @@ import { Form as InertiaForm, Link, router, setLayoutProps, usePage } from '@ine
 import { useEffect, useState } from 'react';
 
 import { useTranslation } from '../../../i18n';
-import { buttons, Footer, PageHeader, Section } from '../../../layout';
+import { buttons, Checkbox, Footer, PageHeader, Section } from '../../../layout';
 
 interface Permission {
     name: string;
@@ -81,14 +81,12 @@ export default function Form({ role, granted, groups, action, back }: FormProps)
                                         {group.permissions.map((permission) => (
                                             <label
                                                 key={permission.name}
-                                                className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-accent"
+                                                className="flex cursor-pointer items-center gap-3 -mx-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent"
                                             >
-                                                <input
-                                                    type="checkbox"
+                                                <Checkbox
                                                     name="permissions[]"
                                                     value={permission.name}
                                                     defaultChecked={granted.includes(permission.name)}
-                                                    className="size-4 accent-primary"
                                                 />
                                                 {t(permission.label)}
                                             </label>
