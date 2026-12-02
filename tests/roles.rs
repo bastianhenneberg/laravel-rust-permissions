@@ -79,8 +79,14 @@ async fn a_role_is_created_with_its_permissions(app: Application) -> laravel::Re
             ("permissions[]", "crm.contacts.view"),
             ("permissions[]", "crm.contacts.delete"),
         ])
+        .follow_redirects()
         .await
-        .assert_redirect_to("/admin/roles");
+        .assert_inertia()
+        .component("permissions/roles/Index")
+        .flash(
+            "toast",
+            json!({ "type": "success", "message": "permissions.roles.created" }),
+        );
 
     let sales = Role::query().filter(Role::name.eq("Sales")).first_or_fail().await?;
 
@@ -97,8 +103,14 @@ async fn a_role_is_renamed_and_its_permissions_replaced(app: Application) -> lar
     app.put(format!("/admin/roles/{}", sales.id))
         .acting_as(&manager().await?)
         .form([("name", "Field sales"), ("permissions[]", "crm.contacts.view")])
+        .follow_redirects()
         .await
-        .assert_redirect_to("/admin/roles");
+        .assert_inertia()
+        .component("permissions/roles/Index")
+        .flash(
+            "toast",
+            json!({ "type": "success", "message": "permissions.roles.saved" }),
+        );
 
     let sales = Role::find_or_fail(sales.id).await?;
 
@@ -158,8 +170,14 @@ async fn deleting_a_role_takes_its_permissions_from_its_holders(app: Application
 
     app.delete(format!("/admin/roles/{}", sales.id))
         .acting_as(&manager().await?)
+        .follow_redirects()
         .await
-        .assert_redirect_to("/admin/roles");
+        .assert_inertia()
+        .component("permissions/roles/Index")
+        .flash(
+            "toast",
+            json!({ "type": "success", "message": "permissions.roles.deleted" }),
+        );
 
     app.assert_model_missing(&sales).await;
     assert!(!bob.has_permission(&VIEW_CONTACTS).await?);
@@ -184,6 +202,16 @@ async fn nobody_takes_a_kept_permission_from_themselves_through_a_role(app: Appl
         .acting_as(&ada)
         .await
         .assert_invalid_messages(&[("permissions", KEPT_FOR_SELF)]);
+
+    // An undone change confirms nothing...
+    app.delete(format!("/admin/roles/{}", admins.id))
+        .acting_as(&ada)
+        .from(&format!("/admin/roles/{}/edit", admins.id))
+        .follow_redirects()
+        .await
+        .assert_inertia()
+        .component("permissions/roles/Form")
+        .missing_flash("toast");
 
     // Both are undone whole, the name included...
     let admins = Role::find_or_fail(admins.id).await?;

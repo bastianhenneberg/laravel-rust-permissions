@@ -1,4 +1,8 @@
 //! The pages for managing roles: `index`, `create`, `store`, `edit`, `update` and `destroy`.
+//!
+//! After a change, the page it leads to gets `flash.toast`: `{ "type": "success", "message": … }`.
+//! The message is a key of the package's own wording, `laravel-rust-permissions/i18n`, such as
+//! `permissions.roles.saved`, for the application to translate and show.
 #![expect(
     clippy::missing_errors_doc,
     reason = "route handlers: their errors become HTTP responses, not something a caller handles"
@@ -36,6 +40,22 @@ pub struct ChangedRole {
     name: String,
     #[validate(distinct)]
     permissions: Option<Vec<String>>,
+}
+
+#[derive(Serialize)]
+struct Toast {
+    r#type: &'static str,
+    message: &'static str,
+}
+
+fn confirm(message: &'static str) -> laravel::Result<()> {
+    inertia::flash(
+        "toast",
+        Toast {
+            r#type: "success",
+            message,
+        },
+    )
 }
 
 #[derive(Serialize)]
@@ -89,6 +109,7 @@ pub async fn store(catalog: Inject<Catalog>, Valid(form): Valid<NewRole>) -> lar
     let role = create!(Role { name: form.name }).await?;
 
     role.sync_permissions(&permissions).await?;
+    confirm("permissions.roles.created")?;
 
     Ok(redirect!(index))
 }
@@ -129,6 +150,7 @@ pub async fn update(
         kept.ensure_still_held(&request, &held).await
     })
     .await?;
+    confirm("permissions.roles.saved")?;
 
     Ok(redirect!(index))
 }
@@ -148,6 +170,7 @@ pub async fn destroy(role: Role, request: Request) -> laravel::Result<Redirect> 
         kept.ensure_still_held(&request, &held).await
     })
     .await?;
+    confirm("permissions.roles.deleted")?;
 
     Ok(redirect!(index))
 }

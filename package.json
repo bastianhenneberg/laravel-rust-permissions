@@ -6,7 +6,8 @@
     "type": "module",
     "exports": {
         "./pages/*": "./resources/js/pages/*.tsx",
-        "./components/*": "./resources/js/components/*.tsx"
+        "./components/*": "./resources/js/components/*.tsx",
+        "./i18n": "./resources/js/i18n.ts"
     },
     "peerDependencies": {
         "@inertiajs/react": "^3.0.0",

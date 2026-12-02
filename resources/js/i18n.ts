@@ -4,7 +4,7 @@ type Translations = { [key: string]: string | Translations };
 
 // The package's own wording. An application overrides any of it under the same key in the
 // translations it shares with every page, and labels of its own permissions are looked up there...
-const messages: Record<string, Record<string, string>> = {
+export const messages: Record<string, Record<string, string>> = {
     en: {
         'permissions.roles.title': 'Roles',
         'permissions.roles.new': 'New role',
@@ -18,6 +18,9 @@ const messages: Record<string, Record<string, string>> = {
         'permissions.roles.cancel': 'Cancel',
         'permissions.roles.delete': 'Delete role',
         'permissions.roles.confirm_delete': 'Really delete?',
+        'permissions.roles.created': 'Role created.',
+        'permissions.roles.saved': 'Role saved.',
+        'permissions.roles.deleted': 'Role deleted.',
         'permissions.users.roles': 'Roles',
         'permissions.users.no_roles': 'There are no roles yet.',
         'permissions.users.direct': 'Additional permissions',
@@ -38,6 +41,9 @@ const messages: Record<string, Record<string, string>> = {
         'permissions.roles.cancel': 'Abbrechen',
         'permissions.roles.delete': 'Rolle löschen',
         'permissions.roles.confirm_delete': 'Wirklich löschen?',
+        'permissions.roles.created': 'Rolle angelegt.',
+        'permissions.roles.saved': 'Rolle gespeichert.',
+        'permissions.roles.deleted': 'Rolle gelöscht.',
         'permissions.users.roles': 'Rollen',
         'permissions.users.no_roles': 'Es gibt noch keine Rollen.',
         'permissions.users.direct': 'Zusätzliche Rechte',
