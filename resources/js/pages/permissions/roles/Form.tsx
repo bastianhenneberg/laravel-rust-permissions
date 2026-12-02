@@ -1,6 +1,7 @@
 import { Form as InertiaForm, Link, router, setLayoutProps, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
+import { LockedAlert } from '../../../alert';
 import { useTranslation } from '../../../i18n';
 import { Badge, buttons, Checkbox, Footer, PageHeader, Section } from '../../../layout';
 
@@ -43,12 +44,14 @@ export default function Form({ role, granted, groups, action, back }: FormProps)
         <>
             <PageHeader title={title} actions={locked && <Badge>{t('permissions.roles.system')}</Badge>} />
 
+            {locked && <LockedAlert>{t('permissions.roles.system_hint')}</LockedAlert>}
+
             <InertiaForm action={action} method={role ? 'put' : 'post'} className="flex flex-col gap-8">
                 {({ errors, processing }) => (
                     <>
                         <Section
                             title={t('permissions.roles.details')}
-                            description={t(locked ? 'permissions.roles.system_hint' : 'permissions.roles.details_hint')}
+                            description={t('permissions.roles.details_hint')}
                         >
                             <div className="flex flex-col gap-3">
                                 <label htmlFor="name" className="text-sm leading-snug font-medium">
