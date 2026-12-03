@@ -4,7 +4,9 @@ use common::{MANAGE_ROLES, User, VIEW_CONTACTS};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel::validation::{InvalidInput, Validate};
-use laravel_rust_permissions::{HasPermissions, KEPT_FOR_SELF, NAME_TAKEN, Role, RoleInput, SYSTEM_ROLE_LOCKED};
+use laravel_rust_permissions::{
+    GRANT_EXCEEDS_OWN, HasPermissions, KEPT_FOR_SELF, NAME_TAKEN, Role, RoleInput, SYSTEM_ROLE_LOCKED,
+};
 
 fn input(name: &str, permissions: &[&str]) -> RoleInput {
     RoleInput {
@@ -26,11 +28,58 @@ fn refusal(result: laravel::Result<impl Sized>) -> Vec<(String, String)> {
         .collect()
 }
 
+async fn root() -> laravel::Result<User> {
+    create!(User {
+        name: "Root",
+        password: "secret",
+        is_super_admin: true
+    })
+    .await
+}
+
+#[laravel::test(app = common::create)]
+async fn nobody_grants_a_role_more_than_they_hold(_app: Application) -> laravel::Result<()> {
+    let ada = User::named("Ada").await?;
+    ada.give_permission(&VIEW_CONTACTS).await?;
+    let mut sales = Role::create_as(&ada, input("Sales", &["crm.contacts.view"])).await?;
+
+    assert_eq!(
+        refusal(Role::create_as(&ada, input("Cleaners", &["crm.contacts.delete"])).await),
+        [("permissions".to_owned(), GRANT_EXCEEDS_OWN.to_owned())]
+    );
+    assert_eq!(
+        refusal(
+            sales
+                .update_as(&ada, input("Sales", &["crm.contacts.view", "crm.contacts.delete"]))
+                .await
+        ),
+        [("permissions".to_owned(), GRANT_EXCEEDS_OWN.to_owned())]
+    );
+    assert_eq!(sales.permissions().await?, ["crm.contacts.view"]);
+
+    // What the role already grants may stay, even when its editor lost it since...
+    let mut cleaners = Role::create_as(&root().await?, input("Cleaners", &["crm.contacts.delete"])).await?;
+    cleaners
+        .update_as(&ada, input("Cleaning", &["crm.contacts.delete"]))
+        .await?;
+    assert_eq!(cleaners.name, "Cleaning");
+
+    // A super admin holds everything...
+    Role::create_as(
+        &root().await?,
+        input("Everything", &["crm.contacts.delete", "admin.roles.manage"]),
+    )
+    .await?;
+
+    Ok(())
+}
+
 #[laravel::test(app = common::create)]
 async fn roles_change_without_a_request(_app: Application) -> laravel::Result<()> {
     let ada = User::named("Ada").await?;
+    ada.give_permission(&VIEW_CONTACTS).await?;
 
-    let mut sales = Role::create_from(input("Sales", &["crm.contacts.view"])).await?;
+    let mut sales = Role::create_as(&ada, input("Sales", &["crm.contacts.view"])).await?;
     assert_eq!(sales.permissions().await?, ["crm.contacts.view"]);
 
     sales.update_as(&ada, input("Sales", &[])).await?;
@@ -46,12 +95,12 @@ async fn roles_change_without_a_request(_app: Application) -> laravel::Result<()
 #[laravel::test(app = common::create)]
 async fn the_rules_of_the_form_hold_without_a_request(_app: Application) -> laravel::Result<()> {
     let ada = User::named("Ada").await?;
-    let mut support = Role::create_from(input("Support", &[])).await?;
-    Role::create_from(input("Sales", &[])).await?;
+    let mut support = Role::create_as(&ada, input("Support", &[])).await?;
+    Role::create_as(&ada, input("Sales", &[])).await?;
 
     assert!(input("", &[]).validate().await.is_err());
     assert_eq!(
-        refusal(Role::create_from(input("Sales", &[])).await),
+        refusal(Role::create_as(&ada, input("Sales", &[])).await),
         [("name".to_owned(), NAME_TAKEN.to_owned())]
     );
     assert_eq!(
@@ -79,8 +128,12 @@ async fn the_rules_of_the_form_hold_without_a_request(_app: Application) -> lara
 
 #[laravel::test(app = common::create)]
 async fn nobody_takes_a_kept_permission_from_themselves_without_a_request(_app: Application) -> laravel::Result<()> {
-    let mut admins = Role::create_from(input("Admins", &["admin.roles.manage", "crm.contacts.view"])).await?;
     let ada = User::named("Ada").await?;
+    let mut admins = Role::create_as(
+        &root().await?,
+        input("Admins", &["admin.roles.manage", "crm.contacts.view"]),
+    )
+    .await?;
     ada.assign_role(&admins).await?;
 
     assert_eq!(

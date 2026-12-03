@@ -105,8 +105,10 @@ pub async fn create(catalog: Inject<Catalog>) -> laravel::Result<Page> {
 }
 
 /// `POST /roles`: create the role with the chosen permissions.
-pub async fn store(Valid(form): Valid<RoleInput>) -> laravel::Result<Redirect> {
-    Role::create_from(form).await?;
+pub async fn store(input: ValidRequest<RoleInput>) -> laravel::Result<Redirect> {
+    let (form, request) = input.into_parts();
+    let acting = laravel::resolve::<KeptForSelf>().await?.acting(&request).await?;
+    Role::create_for(acting, form).await?;
     confirm("permissions.roles.created")?;
 
     Ok(redirect!(index))

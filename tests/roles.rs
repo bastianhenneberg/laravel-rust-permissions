@@ -3,7 +3,9 @@ mod common;
 use common::{DELETE_CONTACTS, MANAGE_ROLES, User, VIEW_CONTACTS};
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use laravel_rust_permissions::{HasPermissions, KEPT_FOR_SELF, KeptForSelf, NAME_TAKEN, Role, UNDECLARED};
+use laravel_rust_permissions::{
+    GRANT_EXCEEDS_OWN, HasPermissions, KEPT_FOR_SELF, KeptForSelf, NAME_TAKEN, Role, UNDECLARED,
+};
 
 async fn manager() -> laravel::Result<User> {
     let user = User::named("Ada").await?;
@@ -72,8 +74,12 @@ async fn the_form_shows_the_declared_permissions_by_group(app: Application) -> l
 
 #[laravel::test(app = common::create)]
 async fn a_role_is_created_with_its_permissions(app: Application) -> laravel::Result<()> {
+    let ada = manager().await?;
+    // What a role grants, its creator holds...
+    ada.give_permission(&VIEW_CONTACTS).await?;
+    ada.give_permission(&DELETE_CONTACTS).await?;
     app.post("/admin/roles")
-        .acting_as(&manager().await?)
+        .acting_as(&ada)
         .form([
             ("name", "Sales"),
             ("permissions[]", "crm.contacts.view"),
@@ -412,6 +418,21 @@ async fn the_application_checks_kept_permissions_of_any_change(_app: Application
     })
     .await?;
     assert_eq!(kept.held_by(&root).await?, Vec::new());
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn the_role_form_grants_only_what_its_user_holds(app: Application) -> laravel::Result<()> {
+    let ada = manager().await?;
+    ada.give_permission(&VIEW_CONTACTS).await?;
+
+    app.post("/admin/roles")
+        .acting_as(&ada)
+        .form([("name", "Cleaners"), ("permissions[]", "crm.contacts.delete")])
+        .await
+        .assert_invalid_messages(&[("permissions", GRANT_EXCEEDS_OWN)]);
+    assert_eq!(Role::query().count().await?, 0);
 
     Ok(())
 }

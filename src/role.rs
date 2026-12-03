@@ -5,6 +5,7 @@ use laravel::model::{create, model, update};
 use laravel::time::Timestamp;
 use laravel::validation::invalid;
 
+use crate::grant::ensure_may_grant_for;
 use crate::kept::{Holder, KeptForSelf, holder};
 use crate::user::UserRole;
 use crate::{Catalog, HasPermissions, Permission, holdings};
@@ -57,14 +58,20 @@ pub(crate) struct RolePermission {
 }
 
 impl Role {
-    /// Create a role from `input`, with its permissions.
+    /// Create a role from `input`, with its permissions, as `by`, who must hold each of them.
     ///
     /// # Errors
     ///
     /// A validation error on `name` with [`NAME_TAKEN`], or on `permissions` with
-    /// [`UNDECLARED`](crate::UNDECLARED); otherwise when the database can't be written.
-    pub async fn create_from(input: RoleInput) -> laravel::Result<Self> {
+    /// [`UNDECLARED`](crate::UNDECLARED) or [`GRANT_EXCEEDS_OWN`](crate::GRANT_EXCEEDS_OWN); otherwise when the
+    /// database can't be written.
+    pub async fn create_as(by: &impl HasPermissions, input: RoleInput) -> laravel::Result<Self> {
+        Self::create_for(Some(holder(by)), input).await
+    }
+
+    pub(crate) async fn create_for(holder: Option<Holder>, input: RoleInput) -> laravel::Result<Self> {
         let permissions = granted(input.permissions.as_deref()).await?;
+        ensure_may_grant_for(holder, &[], &permissions).await?;
 
         db::transaction(async |_| {
             ensure_name_free(&input.name, None).await?;
@@ -82,8 +89,9 @@ impl Role {
     /// # Errors
     ///
     /// A validation error on `role` with [`SYSTEM_ROLE_LOCKED`], on `name` with [`NAME_TAKEN`], or on
-    /// `permissions` with [`UNDECLARED`](crate::UNDECLARED) or [`KEPT_FOR_SELF`](crate::KEPT_FOR_SELF);
-    /// otherwise when the database can't be written.
+    /// `permissions` with [`UNDECLARED`](crate::UNDECLARED), [`KEPT_FOR_SELF`](crate::KEPT_FOR_SELF) or, for a
+    /// permission it adds that `by` doesn't hold, [`GRANT_EXCEEDS_OWN`](crate::GRANT_EXCEEDS_OWN); otherwise when
+    /// the database can't be written.
     pub async fn update_as(&mut self, by: &impl HasPermissions, input: RoleInput) -> laravel::Result<()> {
         self.update_for(Some(holder(by)), input).await
     }
@@ -91,6 +99,13 @@ impl Role {
     pub(crate) async fn update_for(&mut self, holder: Option<Holder>, input: RoleInput) -> laravel::Result<()> {
         ensure_not_system(self)?;
         let permissions = granted(input.permissions.as_deref()).await?;
+        let before = self.permissions().await?;
+        let added: Vec<Permission> = permissions
+            .iter()
+            .filter(|permission| !before.iter().any(|name| name == permission.name))
+            .copied()
+            .collect();
+        ensure_may_grant_for(holder, &[], &added).await?;
         let kept = laravel::resolve::<KeptForSelf>().await?;
 
         undone_whole(db::transaction(async |_| {

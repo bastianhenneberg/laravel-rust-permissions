@@ -2,6 +2,10 @@
 //!
 //! Permissions are declared in code, roles live in the database. A user holds
 //! permissions through their roles and directly.
+//!
+//! Nobody hands out more than they hold: roles and the user pages refuse to grant a permission the person
+//! granting doesn't hold, and [`ensure_may_grant`] makes the same check wherever else roles or permissions are
+//! given. A super admin holds everything.
 #![warn(
     missing_docs,
     missing_debug_implementations,
@@ -12,6 +16,7 @@
 
 mod access;
 mod catalog;
+mod grant;
 mod holdings;
 mod kept;
 mod middleware;
@@ -27,6 +32,7 @@ use serde::Serialize;
 
 pub use access::Access;
 pub use catalog::{Catalog, PermissionGroup, UNDECLARED};
+pub use grant::{GRANT_EXCEEDS_OWN, ensure_may_grant};
 pub use kept::{KEPT_FOR_SELF, KeptForSelf};
 pub use middleware::RequirePermission;
 pub use role::{NAME_TAKEN, Role, RoleInput, SYSTEM_ROLE_LOCKED};
