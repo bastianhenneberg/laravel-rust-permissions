@@ -39,6 +39,9 @@ pub(crate) async fn ensure_may_grant_for(
     let Some((id, false)) = holder else {
         return Ok(());
     };
+    if roles.is_empty() && permissions.is_empty() {
+        return Ok(());
+    }
     let held = holdings::of(id).await?;
 
     if !granted_by(roles).await?.iter().all(|name| held.contains(name)) {
