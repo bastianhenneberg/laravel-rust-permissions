@@ -1,0 +1,34 @@
+import { type ReactNode } from 'react';
+
+import { useTranslation } from './i18n';
+import { type Permission, type PermissionGroup } from './types';
+
+// The catalog's groups as fieldsets, each permission a checkbox row that `choice` fills...
+export function PermissionGroups({
+    groups,
+    choice,
+}: {
+    groups: PermissionGroup[];
+    choice: (permission: Permission) => ReactNode;
+}) {
+    const t = useTranslation();
+
+    return groups.map((group) => (
+        <fieldset key={group.label} className="rounded-xl border p-4">
+            <legend className="px-1 text-sm font-semibold">{t(group.label)}</legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+                {group.permissions.map((permission) => (
+                    <Choice key={permission.name}>{choice(permission)}</Choice>
+                ))}
+            </div>
+        </fieldset>
+    ));
+}
+
+export function Choice({ children }: { children: ReactNode }) {
+    return (
+        <label className="-mx-2 flex cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-accent has-disabled:cursor-default has-disabled:hover:bg-transparent">
+            {children}
+        </label>
+    );
+}

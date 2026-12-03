@@ -1,19 +1,10 @@
 import { Form as InertiaForm, Link, router, setLayoutProps, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
-import { LockedAlert } from '../../../alert';
 import { useTranslation } from '../../../i18n';
-import { Badge, buttons, Checkbox, Footer, PageHeader, Section } from '../../../layout';
-
-interface Permission {
-    name: string;
-    label: string;
-}
-
-interface PermissionGroup {
-    label: string;
-    permissions: Permission[];
-}
+import { PermissionGroups } from '../../../permission-groups';
+import { type PermissionGroup } from '../../../types';
+import { useComponents } from '../../../ui';
 
 interface FormProps {
     role: { id: number; name: string; is_system: boolean } | null;
@@ -25,6 +16,20 @@ interface FormProps {
 
 export default function Form({ role, granted, groups, action, back }: FormProps) {
     const t = useTranslation();
+    const {
+        PageHeader,
+        FormSection,
+        FormFooter,
+        Button,
+        Badge,
+        Alert,
+        AlertDescription,
+        Field,
+        FieldLabel,
+        FieldError,
+        Input,
+        Checkbox,
+    } = useComponents();
     const title = role ? t('permissions.roles.edit', { name: role.name }) : t('permissions.roles.new');
     const page = usePage<{ errors: Partial<Record<string, string>> }>();
     const roles = t('permissions.roles.title');
@@ -42,22 +47,28 @@ export default function Form({ role, granted, groups, action, back }: FormProps)
 
     return (
         <>
-            <PageHeader title={title} actions={locked && <Badge>{t('permissions.roles.system')}</Badge>} />
+            <PageHeader
+                title={title}
+                actions={locked && <Badge variant="secondary">{t('permissions.roles.system')}</Badge>}
+            />
 
-            {locked && <LockedAlert>{t('permissions.roles.system_hint')}</LockedAlert>}
+            {locked && (
+                <Alert role="note">
+                    <LockIcon />
+                    <AlertDescription>{t('permissions.roles.system_hint')}</AlertDescription>
+                </Alert>
+            )}
 
             <InertiaForm action={action} method={role ? 'put' : 'post'} className="flex flex-col gap-8">
                 {({ errors, processing }) => (
                     <>
-                        <Section
+                        <FormSection
                             title={t('permissions.roles.details')}
                             description={t('permissions.roles.details_hint')}
                         >
-                            <div className="flex flex-col gap-3">
-                                <label htmlFor="name" className="text-sm leading-snug font-medium">
-                                    {t('permissions.roles.name')}
-                                </label>
-                                <input
+                            <Field data-invalid={errors.name ? true : undefined}>
+                                <FieldLabel htmlFor="name">{t('permissions.roles.name')}</FieldLabel>
+                                <Input
                                     id="name"
                                     name="name"
                                     required
@@ -65,66 +76,50 @@ export default function Form({ role, granted, groups, action, back }: FormProps)
                                     autoFocus={!role}
                                     defaultValue={role?.name}
                                     aria-invalid={errors.name ? true : undefined}
-                                    className="h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive dark:bg-input/30"
                                 />
-                                {errors.name && (
-                                    <p role="alert" className="text-sm text-destructive">
-                                        {errors.name}
-                                    </p>
-                                )}
-                            </div>
-                        </Section>
+                                <FieldError>{errors.name}</FieldError>
+                            </Field>
+                        </FormSection>
 
-                        <Section
+                        <FormSection
                             title={t('permissions.roles.permissions')}
                             description={t('permissions.roles.permissions_hint')}
                         >
-                            {groups.map((group) => (
-                                <fieldset key={group.label} className="rounded-xl border p-4">
-                                    <legend className="px-1 text-sm font-semibold">{t(group.label)}</legend>
-                                    <div className="grid gap-2 sm:grid-cols-2">
-                                        {group.permissions.map((permission) => (
-                                            <label
-                                                key={permission.name}
-                                                className="flex cursor-pointer items-center gap-3 -mx-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent"
-                                            >
-                                                <Checkbox
-                                                    name="permissions[]"
-                                                    value={permission.name}
-                                                    defaultChecked={granted.includes(permission.name)}
-                                                    disabled={locked}
-                                                />
-                                                {t(permission.label)}
-                                            </label>
-                                        ))}
-                                    </div>
-                                </fieldset>
-                            ))}
+                            <PermissionGroups
+                                groups={groups}
+                                choice={(permission) => (
+                                    <>
+                                        <Checkbox
+                                            name="permissions[]"
+                                            value={permission.name}
+                                            defaultChecked={granted.includes(permission.name)}
+                                            disabled={locked}
+                                        />
+                                        {t(permission.label)}
+                                    </>
+                                )}
+                            />
                             {/* Deleting goes past the form, so its error arrives only with the page... */}
-                            {(errors.permissions ?? deleteError) && (
-                                <p role="alert" className="text-sm text-destructive">
-                                    {errors.permissions ?? deleteError}
-                                </p>
-                            )}
-                        </Section>
+                            <FieldError>{errors.permissions ?? deleteError}</FieldError>
+                        </FormSection>
 
-                        <Footer>
+                        <FormFooter>
                             {locked ? (
-                                <Link href={back} className={buttons.outline}>
-                                    {t('permissions.roles.back')}
-                                </Link>
+                                <Button variant="outline" asChild>
+                                    <Link href={back}>{t('permissions.roles.back')}</Link>
+                                </Button>
                             ) : (
                                 <>
                                     {role && <DeleteRole action={action} />}
-                                    <Link href={back} className={buttons.outline}>
-                                        {t('permissions.roles.cancel')}
-                                    </Link>
-                                    <button type="submit" disabled={processing} className={buttons.primary}>
+                                    <Button variant="outline" asChild>
+                                        <Link href={back}>{t('permissions.roles.cancel')}</Link>
+                                    </Button>
+                                    <Button type="submit" disabled={processing}>
                                         {t('permissions.roles.save')}
-                                    </button>
+                                    </Button>
                                 </>
                             )}
-                        </Footer>
+                        </FormFooter>
                     </>
                 )}
             </InertiaForm>
@@ -135,16 +130,35 @@ export default function Form({ role, granted, groups, action, back }: FormProps)
 // A second click confirms, so no browser dialog interrupts the page...
 function DeleteRole({ action }: { action: string }) {
     const t = useTranslation();
+    const { Button } = useComponents();
     const [asking, setAsking] = useState(false);
 
     return (
-        <button
+        <Button
             type="button"
+            variant="destructive"
             onClick={() => (asking ? router.delete(action) : setAsking(true))}
             onBlur={() => setAsking(false)}
-            className={`${buttons.danger} mr-auto`}
+            className="mr-auto"
         >
             {asking ? t('permissions.roles.confirm_delete') : t('permissions.roles.delete')}
-        </button>
+        </Button>
+    );
+}
+
+function LockIcon() {
+    return (
+        <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+        >
+            <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+        </svg>
     );
 }

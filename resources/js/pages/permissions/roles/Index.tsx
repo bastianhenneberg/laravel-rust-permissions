@@ -2,7 +2,7 @@ import { Link, setLayoutProps, usePage } from '@inertiajs/react';
 import { useEffect } from 'react';
 
 import { useTranslation } from '../../../i18n';
-import { Badge, buttons, PageHeader } from '../../../layout';
+import { useComponents } from '../../../ui';
 
 interface ListedRole {
     name: string;
@@ -18,6 +18,8 @@ interface IndexProps {
 
 export default function Index({ roles, create }: IndexProps) {
     const t = useTranslation();
+    const { PageHeader, Button, Badge, Table, TableHeader, TableBody, TableRow, TableHead, TableCell } =
+        useComponents();
     const { url } = usePage();
     const title = t('permissions.roles.title');
 
@@ -30,9 +32,9 @@ export default function Index({ roles, create }: IndexProps) {
             <PageHeader
                 title={title}
                 actions={
-                    <Link href={create} className={buttons.primary}>
-                        {t('permissions.roles.new')}
-                    </Link>
+                    <Button asChild>
+                        <Link href={create}>{t('permissions.roles.new')}</Link>
+                    </Button>
                 }
             />
 
@@ -41,23 +43,18 @@ export default function Index({ roles, create }: IndexProps) {
                     {t('permissions.roles.empty')}
                 </p>
             ) : (
-                <div className="overflow-x-auto rounded-xl border">
-                    <table className="w-full text-sm">
-                        <thead>
-                            <tr className="border-b">
-                                <th className="h-10 px-4 text-left font-medium">{t('permissions.roles.name')}</th>
-                                <th className="h-10 px-4 text-right font-medium">
-                                    {t('permissions.roles.permissions')}
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody>
+                <div className="rounded-xl border">
+                    <Table>
+                        <TableHeader>
+                            <TableRow className="hover:bg-transparent">
+                                <TableHead className="px-4">{t('permissions.roles.name')}</TableHead>
+                                <TableHead className="px-4 text-right">{t('permissions.roles.permissions')}</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
                             {roles.map((role) => (
-                                <tr
-                                    key={role.href}
-                                    className="relative border-b transition-colors last:border-0 hover:bg-muted/50"
-                                >
-                                    <td className="px-4 py-3">
+                                <TableRow key={role.href} className="relative">
+                                    <TableCell className="px-4 py-3">
                                         {/* The link covers the whole row, so any cell opens the role... */}
                                         <div className="flex items-center gap-2">
                                             <Link
@@ -66,21 +63,23 @@ export default function Index({ roles, create }: IndexProps) {
                                             >
                                                 {role.name}
                                             </Link>
-                                            {role.is_system && <Badge>{t('permissions.roles.system')}</Badge>}
+                                            {role.is_system && (
+                                                <Badge variant="secondary">{t('permissions.roles.system')}</Badge>
+                                            )}
                                         </div>
-                                    </td>
-                                    <td className="px-4 py-3 text-right whitespace-nowrap text-muted-foreground">
+                                    </TableCell>
+                                    <TableCell className="px-4 py-3 text-right text-muted-foreground">
                                         {t(
                                             role.permissions === 1
                                                 ? 'permissions.roles.count_one'
                                                 : 'permissions.roles.count_other',
                                             { count: role.permissions },
                                         )}
-                                    </td>
-                                </tr>
+                                    </TableCell>
+                                </TableRow>
                             ))}
-                        </tbody>
-                    </table>
+                        </TableBody>
+                    </Table>
                 </div>
             )}
         </>

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vite-plus/test';
 
 import { messages } from '../../i18n';
 import Form from '../../pages/permissions/roles/Form';
+import { Ui } from '../ui';
 
 const groups = [{ label: 'Users', permissions: [{ name: 'users.view', label: 'View users' }] }];
 
@@ -23,6 +24,7 @@ describe.each(['de', 'en'])('roles/Form (%s)', (locale) => {
                 action="/permissions/roles/1"
                 back="/permissions/roles"
             />,
+            { wrapper: Ui },
         );
     }
 

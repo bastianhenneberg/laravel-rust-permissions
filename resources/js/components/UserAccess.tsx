@@ -1,18 +1,15 @@
 import { useState } from 'react';
 
 import { useTranslation } from '../i18n';
-import { Checkbox, Section } from '../layout';
-
-interface Permission {
-    name: string;
-    label: string;
-}
+import { Choice, PermissionGroups } from '../permission-groups';
+import { type PermissionGroup } from '../types';
+import { useComponents } from '../ui';
 
 export interface Access {
     roles: { id: number; name: string; permissions: string[] }[];
     assigned: number[];
     direct: string[];
-    groups: { label: string; permissions: Permission[] }[];
+    groups: PermissionGroup[];
 }
 
 interface UserAccessProps {
@@ -24,6 +21,7 @@ interface UserAccessProps {
 // permissions[] for the surrounding form...
 export function UserAccess({ access, errors }: UserAccessProps) {
     const t = useTranslation();
+    const { FormSection, FieldError, Checkbox } = useComponents();
     const [assigned, setAssigned] = useState(access.assigned);
 
     const throughRoles = new Set(
@@ -35,76 +33,58 @@ export function UserAccess({ access, errors }: UserAccessProps) {
 
     return (
         <>
-            <Section title={t('permissions.users.roles')} description={t('permissions.users.roles_hint')}>
+            <FormSection title={t('permissions.users.roles')} description={t('permissions.users.roles_hint')}>
                 {access.roles.length === 0 ? (
                     <p className="text-sm text-muted-foreground">{t('permissions.users.no_roles')}</p>
                 ) : (
                     <div className="grid gap-2 sm:grid-cols-2">
                         {access.roles.map((role) => (
-                            <label
-                                key={role.id}
-                                className="flex cursor-pointer items-center gap-3 -mx-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent"
-                            >
+                            <Choice key={role.id}>
                                 <Checkbox
                                     name="roles[]"
-                                    value={role.id}
+                                    value={String(role.id)}
                                     checked={assigned.includes(role.id)}
-                                    onChange={(event) => toggle(role.id, event.target.checked)}
+                                    onCheckedChange={(checked) => toggle(role.id, checked === true)}
                                 />
                                 {role.name}
-                            </label>
+                            </Choice>
                         ))}
                     </div>
                 )}
-                {errors.roles && (
-                    <p role="alert" className="text-sm text-destructive">
-                        {errors.roles}
-                    </p>
-                )}
-            </Section>
+                <FieldError>{errors.roles}</FieldError>
+            </FormSection>
 
-            <Section title={t('permissions.users.direct')} description={t('permissions.users.direct_hint')}>
-                {access.groups.map((group) => (
-                    <fieldset key={group.label} className="rounded-xl border p-4">
-                        <legend className="px-1 text-sm font-semibold">{t(group.label)}</legend>
-                        <div className="grid gap-2 sm:grid-cols-2">
-                            {group.permissions.map((permission) => {
-                                const inherited = throughRoles.has(permission.name);
+            <FormSection title={t('permissions.users.direct')} description={t('permissions.users.direct_hint')}>
+                <PermissionGroups
+                    groups={access.groups}
+                    choice={(permission) => {
+                        const inherited = throughRoles.has(permission.name);
 
-                                return (
-                                    <label
-                                        key={permission.name}
-                                        className="flex cursor-pointer items-center gap-3 -mx-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent has-disabled:cursor-default has-disabled:hover:bg-transparent"
-                                    >
-                                        {/* A new key when a role starts or stops granting it, so the box drops a stale state... */}
-                                        <Checkbox
-                                            key={String(inherited)}
-                                            name={inherited ? undefined : 'permissions[]'}
-                                            value={permission.name}
-                                            disabled={inherited}
-                                            checked={inherited || undefined}
-                                            defaultChecked={access.direct.includes(permission.name)}
-                                        />
-                                        <span>
-                                            {t(permission.label)}
-                                            {inherited && (
-                                                <span className="ml-2 text-xs text-muted-foreground">
-                                                    {t('permissions.users.through_role')}
-                                                </span>
-                                            )}
+                        return (
+                            <>
+                                {/* A new key when a role starts or stops granting it, so the box drops a stale state... */}
+                                <Checkbox
+                                    key={String(inherited)}
+                                    name={inherited ? undefined : 'permissions[]'}
+                                    value={permission.name}
+                                    disabled={inherited}
+                                    checked={inherited || undefined}
+                                    defaultChecked={access.direct.includes(permission.name)}
+                                />
+                                <span>
+                                    {t(permission.label)}
+                                    {inherited && (
+                                        <span className="ml-2 text-xs text-muted-foreground">
+                                            {t('permissions.users.through_role')}
                                         </span>
-                                    </label>
-                                );
-                            })}
-                        </div>
-                    </fieldset>
-                ))}
-                {errors.permissions && (
-                    <p role="alert" className="text-sm text-destructive">
-                        {errors.permissions}
-                    </p>
-                )}
-            </Section>
+                                    )}
+                                </span>
+                            </>
+                        );
+                    }}
+                />
+                <FieldError>{errors.permissions}</FieldError>
+            </FormSection>
         </>
     );
 }
