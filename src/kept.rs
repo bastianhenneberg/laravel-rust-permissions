@@ -56,12 +56,14 @@ impl KeptForSelf {
     }
 
     /// Fails under `permissions` with [`KEPT_FOR_SELF`] when `user` lost one of what they held `before`.
+    /// A refusal also forgets what the request remembered of `user`'s permissions, as the transaction
+    /// it's in is undone, and a later check in the same request reads them afresh.
     ///
     /// # Errors
     ///
     /// The validation error above, or when the user's permissions can't be read.
     pub async fn ensure_still_held_by(&self, user: &impl HasPermissions, before: &[Permission]) -> laravel::Result<()> {
-        ensure_kept(before, &self.held_by(user).await?)
+        self.ensure_still_held_for(Some(holder(user)), before).await
     }
 
     /// Who sends the request, for the role pages, which don't know the application's user type.
@@ -77,7 +79,14 @@ impl KeptForSelf {
         holder: Option<Holder>,
         before: &[Permission],
     ) -> laravel::Result<()> {
-        ensure_kept(before, &self.held_for(holder).await?)
+        let kept = ensure_kept(before, &self.held_for(holder).await?);
+        if kept.is_err()
+            && let Some((id, _)) = holder
+        {
+            holdings::forget(id).await;
+        }
+
+        kept
     }
 
     pub(crate) async fn held_for(&self, holder: Option<Holder>) -> laravel::Result<Vec<Permission>> {
