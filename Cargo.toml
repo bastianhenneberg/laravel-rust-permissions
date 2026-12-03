@@ -10,6 +10,10 @@ license = "MIT"
 [lints]
 workspace = true
 
+# laravel::db::migrations! loads the migrations, no `mod` line does.
+[package.metadata.cargo-shear]
+ignored-paths = ["database/migrations/*.rs", "tests/migrations/*.rs"]
+
 [dependencies]
 laravel-rust = { version = "0.1", default-features = false, features = ["database", "inertia"] }
 serde = { version = "1", features = ["derive"] }
