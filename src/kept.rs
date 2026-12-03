@@ -1,4 +1,4 @@
-//! Permissions that nobody can take from themselves through the role pages.
+//! Permissions that nobody can take from themselves.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -9,15 +9,27 @@ use laravel::validation::invalid;
 
 use crate::{HasPermissions, Permission, holdings};
 
-/// The error when saving or deleting a role would take a kept permission from the person doing it.
-/// Translate it by this text.
+/// The error when a change would take a kept permission from the person making it. Translate it by this text.
 pub const KEPT_FOR_SELF: &str = "You cannot take this permission from yourself.";
 
-type Actor<'a> = Pin<Box<dyn Future<Output = laravel::Result<Option<(i64, bool)>>> + Send + 'a>>;
+/// Who holds permissions: their key and whether they are a super admin.
+type Holder = (i64, bool);
 
-/// What [`keep_for_self`](crate::PermissionsServiceProvider::keep_for_self) set up.
+type Actor<'a> = Pin<Box<dyn Future<Output = laravel::Result<Option<Holder>>> + Send + 'a>>;
+
+/// The permissions [`keep_for_self`](crate::PermissionsServiceProvider::keep_for_self) set up, for an
+/// application's own pages that change what someone holds. Resolve it from the container:
+///
+/// ```ignore
+/// let kept = laravel::resolve::<KeptForSelf>().await?;
+/// let before = kept.held_by(&me).await?;
+/// me.sync_roles(&roles).await?;
+/// kept.ensure_still_held_by(&me, &before).await?;
+/// ```
+///
+/// Run both calls and the change between them in one transaction, so a refused change is undone.
 #[derive(Clone, Default)]
-pub(crate) struct KeptForSelf {
+pub struct KeptForSelf {
     permissions: Vec<Permission>,
     actor: Option<for<'a> fn(&'a Request) -> Actor<'a>>,
 }
@@ -33,13 +45,40 @@ impl KeptForSelf {
         }
     }
 
-    /// The kept permissions the request's user holds right now. Empty for a guest and for a super
-    /// admin, who holds everything whatever the roles say.
+    /// The kept permissions `user` holds right now. Empty for a super admin, who holds everything
+    /// whatever the roles say.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the user's permissions can't be read.
+    pub async fn held_by(&self, user: &impl HasPermissions) -> laravel::Result<Vec<Permission>> {
+        self.held_for(Some((user.permission_holder_id(), user.is_super_admin())))
+            .await
+    }
+
+    /// Fails under `permissions` with [`KEPT_FOR_SELF`] when `user` lost one of what they held `before`.
+    ///
+    /// # Errors
+    ///
+    /// The validation error above, or when the user's permissions can't be read.
+    pub async fn ensure_still_held_by(&self, user: &impl HasPermissions, before: &[Permission]) -> laravel::Result<()> {
+        ensure_kept(before, &self.held_by(user).await?)
+    }
+
     pub(crate) async fn held(&self, request: &Request) -> laravel::Result<Vec<Permission>> {
         let Some(actor) = self.actor else {
             return Ok(Vec::new());
         };
-        let Some((id, false)) = actor(request).await? else {
+
+        self.held_for(actor(request).await?).await
+    }
+
+    pub(crate) async fn ensure_still_held(&self, request: &Request, before: &[Permission]) -> laravel::Result<()> {
+        ensure_kept(before, &self.held(request).await?)
+    }
+
+    async fn held_for(&self, holder: Option<Holder>) -> laravel::Result<Vec<Permission>> {
+        let Some((id, false)) = holder else {
             return Ok(Vec::new());
         };
 
@@ -52,17 +91,14 @@ impl KeptForSelf {
             .copied()
             .collect())
     }
+}
 
-    /// Fails under `permissions` when the request's user lost one of what they held before.
-    pub(crate) async fn ensure_still_held(&self, request: &Request, before: &[Permission]) -> laravel::Result<()> {
-        let now = self.held(request).await?;
-
-        if before.iter().any(|permission| !now.contains(permission)) {
-            invalid!(permissions => KEPT_FOR_SELF);
-        }
-
-        Ok(())
+fn ensure_kept(before: &[Permission], now: &[Permission]) -> laravel::Result<()> {
+    if before.iter().any(|permission| !now.contains(permission)) {
+        invalid!(permissions => KEPT_FOR_SELF);
     }
+
+    Ok(())
 }
 
 fn actor<U>(request: &Request) -> Actor<'_>

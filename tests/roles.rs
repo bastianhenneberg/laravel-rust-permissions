@@ -3,7 +3,7 @@ mod common;
 use common::{DELETE_CONTACTS, MANAGE_ROLES, User, VIEW_CONTACTS};
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use laravel_rust_permissions::{HasPermissions, KEPT_FOR_SELF, Role};
+use laravel_rust_permissions::{HasPermissions, KEPT_FOR_SELF, KeptForSelf, Role};
 
 async fn manager() -> laravel::Result<User> {
     let user = User::named("Ada").await?;
@@ -370,6 +370,33 @@ async fn only_users_who_may_manage_roles_reach_a_system_role(app: Application) -
         json!({ "id": administrator.id, "name": "Administrator", "is_system": true }),
     )
     .await;
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn the_application_checks_kept_permissions_of_any_change(_app: Application) -> laravel::Result<()> {
+    let kept = laravel::resolve::<KeptForSelf>().await?;
+    let ada = User::named("Ada").await?;
+    ada.give_permission(&MANAGE_ROLES).await?;
+    ada.give_permission(&VIEW_CONTACTS).await?;
+
+    let before = kept.held_by(&ada).await?;
+    assert_eq!(before, [MANAGE_ROLES]);
+
+    ada.sync_permissions(&[MANAGE_ROLES]).await?;
+    kept.ensure_still_held_by(&ada, &before).await?;
+
+    ada.sync_permissions(&[]).await?;
+    assert!(kept.ensure_still_held_by(&ada, &before).await.is_err());
+
+    let root = create!(User {
+        name: "Root",
+        password: "secret",
+        is_super_admin: true
+    })
+    .await?;
+    assert_eq!(kept.held_by(&root).await?, Vec::new());
 
     Ok(())
 }

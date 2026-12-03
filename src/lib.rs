@@ -21,7 +21,7 @@ use serde::Serialize;
 
 pub use access::Access;
 pub use catalog::{Catalog, PermissionGroup, UNDECLARED};
-pub use kept::KEPT_FOR_SELF;
+pub use kept::{KEPT_FOR_SELF, KeptForSelf};
 pub use middleware::RequirePermission;
 pub use role::Role;
 pub use user::HasPermissions;
@@ -29,7 +29,7 @@ pub use user::HasPermissions;
 /// Registers the package's tables and the application's [`Catalog`]; add it in the app's `with_providers`.
 pub struct PermissionsServiceProvider {
     catalog: Catalog,
-    kept: kept::KeptForSelf,
+    kept: KeptForSelf,
 }
 
 impl PermissionsServiceProvider {
@@ -38,13 +38,14 @@ impl PermissionsServiceProvider {
     pub fn new(catalog: Catalog) -> Self {
         Self {
             catalog,
-            kept: kept::KeptForSelf::default(),
+            kept: KeptForSelf::default(),
         }
     }
 
-    /// Permissions that nobody can take from themselves through the role pages, such as the one
-    /// to manage roles: saving or deleting a role that would do it is undone, with [`KEPT_FOR_SELF`]
-    /// as the error on `permissions`. `U` is the application's user type. A super admin is exempt.
+    /// Permissions that nobody can take from themselves, such as the one to manage roles: saving or
+    /// deleting a role that would do it is undone, with [`KEPT_FOR_SELF`] as the error on
+    /// `permissions`. The application's own pages check the same through [`KeptForSelf`]. `U` is the
+    /// application's user type. A super admin is exempt.
     ///
     /// ```ignore
     /// PermissionsServiceProvider::new(catalog).keep_for_self::<User>([MANAGE_USERS, MANAGE_ROLES])
@@ -54,7 +55,7 @@ impl PermissionsServiceProvider {
     where
         U: Authenticatable + HasPermissions + Send + 'static,
     {
-        self.kept = kept::KeptForSelf::new::<U>(permissions.into_iter().collect());
+        self.kept = KeptForSelf::new::<U>(permissions.into_iter().collect());
         self
     }
 }
