@@ -15,35 +15,12 @@ use std::collections::HashMap;
 use laravel::container::Inject;
 use laravel::db::{self, col};
 use laravel::inertia::{self, Page, props};
-use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::validation::ValidRequest;
 use serde::Serialize;
 
 use crate::kept::KeptForSelf;
-use crate::{Catalog, Role};
-
-/// A new role's name and permissions, as the form submits them.
-#[laravel::input]
-#[derive(Debug)]
-#[validate(authenticated)]
-pub struct NewRole {
-    #[validate(required, max_length(255), unique(Role::name))]
-    name: String,
-    #[validate(distinct)]
-    permissions: Option<Vec<String>>,
-}
-
-/// An existing role's name and permissions, as the form submits them.
-#[laravel::input]
-#[derive(Debug)]
-#[validate(authenticated)]
-pub struct ChangedRole {
-    #[validate(required, max_length(255), unique(Role::name, ignore = route("role")))]
-    name: String,
-    #[validate(distinct)]
-    permissions: Option<Vec<String>>,
-}
+use crate::{Catalog, Role, RoleInput};
 
 #[derive(Serialize)]
 struct Toast {
@@ -128,11 +105,8 @@ pub async fn create(catalog: Inject<Catalog>) -> laravel::Result<Page> {
 }
 
 /// `POST /roles`: create the role with the chosen permissions.
-pub async fn store(catalog: Inject<Catalog>, Valid(form): Valid<NewRole>) -> laravel::Result<Redirect> {
-    let permissions = catalog.permissions(&form.permissions.unwrap_or_default())?;
-    let role = create!(Role { name: form.name }).await?;
-
-    role.sync_permissions(&permissions).await?;
+pub async fn store(Valid(form): Valid<RoleInput>) -> laravel::Result<Redirect> {
+    Role::create_from(form).await?;
     confirm("permissions.roles.created")?;
 
     Ok(redirect!(index))
@@ -161,28 +135,14 @@ pub async fn edit(catalog: Inject<Catalog>, role: Role) -> laravel::Result<Page>
 /// `PUT /roles/{role}`: rename the role and replace its permissions. Undone when it would take a
 /// [kept permission](crate::PermissionsServiceProvider::keep_for_self) from the person saving it,
 /// refused for a system role.
-pub async fn update(
-    catalog: Inject<Catalog>,
-    mut role: Role,
-    input: ValidRequest<ChangedRole>,
-) -> laravel::Result<Redirect> {
+pub async fn update(mut role: Role, input: ValidRequest<RoleInput>) -> laravel::Result<Redirect> {
     if role.is_system {
         return refuse_system_role();
     }
 
     let (form, request) = input.into_parts();
-    let kept = laravel::resolve::<KeptForSelf>().await?;
-    let permissions = catalog.permissions(&form.permissions.unwrap_or_default())?;
-
-    db::transaction(async |_| {
-        let held = kept.held(&request).await?;
-
-        update!(role { name: form.name }).await?;
-        role.sync_permissions(&permissions).await?;
-
-        kept.ensure_still_held(&request, &held).await
-    })
-    .await?;
+    let acting = laravel::resolve::<KeptForSelf>().await?.acting(&request).await?;
+    role.update_for(acting, form).await?;
     confirm("permissions.roles.saved")?;
 
     Ok(redirect!(index))
@@ -196,17 +156,8 @@ pub async fn destroy(role: Role, request: Request) -> laravel::Result<Redirect> 
         return refuse_system_role();
     }
 
-    let kept = laravel::resolve::<KeptForSelf>().await?;
-
-    db::transaction(async |_| {
-        let held = kept.held(&request).await?;
-
-        role.delete().await?;
-        crate::holdings::forget_everyone().await;
-
-        kept.ensure_still_held(&request, &held).await
-    })
-    .await?;
+    let acting = laravel::resolve::<KeptForSelf>().await?.acting(&request).await?;
+    role.delete_for(acting).await?;
     confirm("permissions.roles.deleted")?;
 
     Ok(redirect!(index))

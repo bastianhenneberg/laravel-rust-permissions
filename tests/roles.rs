@@ -3,7 +3,7 @@ mod common;
 use common::{DELETE_CONTACTS, MANAGE_ROLES, User, VIEW_CONTACTS};
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use laravel_rust_permissions::{HasPermissions, KEPT_FOR_SELF, KeptForSelf, Role};
+use laravel_rust_permissions::{HasPermissions, KEPT_FOR_SELF, KeptForSelf, NAME_TAKEN, Role, UNDECLARED};
 
 async fn manager() -> laravel::Result<User> {
     let user = User::named("Ada").await?;
@@ -144,19 +144,28 @@ async fn names_must_be_unique_and_permissions_declared(app: Application) -> lara
     create!(Role { name: "Sales" }).await?;
     let manager = manager().await?;
 
+    let support = create!(Role { name: "Support" }).await?;
+
     app.post("/admin/roles")
         .acting_as(&manager)
         .form([("name", "Sales")])
         .await
-        .assert_invalid(&["name"]);
+        .assert_invalid_messages(&[("name", NAME_TAKEN)]);
+
+    app.put(format!("/admin/roles/{}", support.id))
+        .acting_as(&manager)
+        .form([("name", "Sales")])
+        .await
+        .assert_invalid_messages(&[("name", NAME_TAKEN)]);
 
     app.post("/admin/roles")
         .acting_as(&manager)
-        .form([("name", "Support"), ("permissions[]", "crm.contacts.export")])
+        .form([("name", "Service"), ("permissions[]", "crm.contacts.export")])
         .await
-        .assert_invalid(&["permissions"]);
+        .assert_invalid_messages(&[("permissions", UNDECLARED)]);
 
-    assert_eq!(Role::query().count().await?, 1);
+    assert_eq!(Role::query().count().await?, 2);
+    assert_eq!(Role::find_or_fail(support.id).await?.name, "Support");
 
     Ok(())
 }

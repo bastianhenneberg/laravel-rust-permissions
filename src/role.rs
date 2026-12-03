@@ -1,11 +1,33 @@
 use std::collections::{BTreeSet, HashMap};
 
 use laravel::db;
-use laravel::model::{create, model};
+use laravel::model::{create, model, update};
 use laravel::time::Timestamp;
+use laravel::validation::invalid;
 
+use crate::kept::{Holder, KeptForSelf, holder};
 use crate::user::UserRole;
-use crate::{Permission, holdings};
+use crate::{Catalog, HasPermissions, Permission, holdings};
+
+/// The error on `name` when another role already has it. Translate it by this text.
+pub const NAME_TAKEN: &str = "Another role already has this name.";
+
+/// The error on `role` when a [system role](Role::is_system) was to be changed or deleted. Translate it by this text.
+pub const SYSTEM_ROLE_LOCKED: &str = "A system role can't be changed or deleted.";
+
+/// A role's name and permissions, as the role form submits them, or as anything else that changes roles
+/// reads them, such as a tool of an MCP server. Its rules run without a request, too.
+#[laravel::input]
+#[derive(Debug)]
+#[validate(authenticated)]
+pub struct RoleInput {
+    /// The role's name, unique among roles.
+    #[validate(required, max_length(255))]
+    pub name: String,
+    /// The names of the permissions it grants, each declared in the [`Catalog`].
+    #[validate(distinct)]
+    pub permissions: Option<Vec<String>>,
+}
 
 /// A named bundle of permissions, such as "Sales", that users are given.
 #[model]
@@ -35,6 +57,80 @@ pub(crate) struct RolePermission {
 }
 
 impl Role {
+    /// Create a role from `input`, with its permissions.
+    ///
+    /// # Errors
+    ///
+    /// A validation error on `name` with [`NAME_TAKEN`], or on `permissions` with
+    /// [`UNDECLARED`](crate::UNDECLARED); otherwise when the database can't be written.
+    pub async fn create_from(input: RoleInput) -> laravel::Result<Self> {
+        let permissions = granted(input.permissions.as_deref()).await?;
+
+        db::transaction(async |_| {
+            ensure_name_free(&input.name, None).await?;
+            let role = create!(Role { name: input.name }).await?;
+            role.sync_permissions(&permissions).await?;
+
+            Ok(role)
+        })
+        .await
+    }
+
+    /// Rename the role and replace its permissions, as `by`. All or nothing: undone when it would take a
+    /// [kept permission](crate::PermissionsServiceProvider::keep_for_self) from `by`.
+    ///
+    /// # Errors
+    ///
+    /// A validation error on `role` with [`SYSTEM_ROLE_LOCKED`], on `name` with [`NAME_TAKEN`], or on
+    /// `permissions` with [`UNDECLARED`](crate::UNDECLARED) or [`KEPT_FOR_SELF`](crate::KEPT_FOR_SELF);
+    /// otherwise when the database can't be written.
+    pub async fn update_as(&mut self, by: &impl HasPermissions, input: RoleInput) -> laravel::Result<()> {
+        self.update_for(Some(holder(by)), input).await
+    }
+
+    pub(crate) async fn update_for(&mut self, holder: Option<Holder>, input: RoleInput) -> laravel::Result<()> {
+        ensure_not_system(self)?;
+        let permissions = granted(input.permissions.as_deref()).await?;
+        let kept = laravel::resolve::<KeptForSelf>().await?;
+
+        undone_whole(db::transaction(async |_| {
+            ensure_name_free(&input.name, Some(self.id)).await?;
+            let held = kept.held_for(holder).await?;
+
+            update!(self { name: input.name }).await?;
+            self.sync_permissions(&permissions).await?;
+
+            kept.ensure_still_held_for(holder, &held).await
+        }))
+        .await
+    }
+
+    /// Delete the role as `by`; its holders lose what it granted. Undone when it would take a
+    /// [kept permission](crate::PermissionsServiceProvider::keep_for_self) from `by`.
+    ///
+    /// # Errors
+    ///
+    /// A validation error on `role` with [`SYSTEM_ROLE_LOCKED`], or on `permissions` with
+    /// [`KEPT_FOR_SELF`](crate::KEPT_FOR_SELF); otherwise when the database can't be written.
+    pub async fn delete_as(self, by: &impl HasPermissions) -> laravel::Result<()> {
+        self.delete_for(Some(holder(by))).await
+    }
+
+    pub(crate) async fn delete_for(self, holder: Option<Holder>) -> laravel::Result<()> {
+        ensure_not_system(&self)?;
+        let kept = laravel::resolve::<KeptForSelf>().await?;
+
+        undone_whole(db::transaction(async |_| {
+            let held = kept.held_for(holder).await?;
+
+            self.delete().await?;
+            holdings::forget_everyone().await;
+
+            kept.ensure_still_held_for(holder, &held).await
+        }))
+        .await
+    }
+
     /// Give the role a permission, and so everyone who holds the role. Granting twice keeps one entry.
     ///
     /// # Errors
@@ -142,4 +238,42 @@ impl Role {
             .pluck(RolePermission::permission)
             .await
     }
+}
+
+async fn granted(names: Option<&[String]>) -> laravel::Result<Vec<Permission>> {
+    laravel::resolve::<Catalog>()
+        .await?
+        .permissions(names.unwrap_or_default())
+}
+
+/// The permissions read inside a transaction that was rolled back are gone with it, so later checks in
+/// the same request read them again...
+async fn undone_whole(change: impl Future<Output = laravel::Result<()>>) -> laravel::Result<()> {
+    let result = change.await;
+    if result.is_err() {
+        holdings::forget_everyone().await;
+    }
+
+    result
+}
+
+fn ensure_not_system(role: &Role) -> laravel::Result<()> {
+    if role.is_system {
+        invalid!(role => SYSTEM_ROLE_LOCKED);
+    }
+
+    Ok(())
+}
+
+async fn ensure_name_free(name: &str, except: Option<i64>) -> laravel::Result<()> {
+    let mut others = Role::query().filter(Role::name.eq(name));
+    if let Some(id) = except {
+        others = others.filter(Role::id.ne(id));
+    }
+
+    if others.count().await? > 0 {
+        invalid!(name => NAME_TAKEN);
+    }
+
+    Ok(())
 }

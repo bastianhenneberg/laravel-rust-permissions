@@ -13,7 +13,7 @@ use crate::{HasPermissions, Permission, holdings};
 pub const KEPT_FOR_SELF: &str = "You cannot take this permission from yourself.";
 
 /// Who holds permissions: their key and whether they are a super admin.
-type Holder = (i64, bool);
+pub(crate) type Holder = (i64, bool);
 
 type Actor<'a> = Pin<Box<dyn Future<Output = laravel::Result<Option<Holder>>> + Send + 'a>>;
 
@@ -52,8 +52,7 @@ impl KeptForSelf {
     ///
     /// Fails when the user's permissions can't be read.
     pub async fn held_by(&self, user: &impl HasPermissions) -> laravel::Result<Vec<Permission>> {
-        self.held_for(Some((user.permission_holder_id(), user.is_super_admin())))
-            .await
+        self.held_for(Some(holder(user))).await
     }
 
     /// Fails under `permissions` with [`KEPT_FOR_SELF`] when `user` lost one of what they held `before`.
@@ -65,19 +64,23 @@ impl KeptForSelf {
         ensure_kept(before, &self.held_by(user).await?)
     }
 
-    pub(crate) async fn held(&self, request: &Request) -> laravel::Result<Vec<Permission>> {
-        let Some(actor) = self.actor else {
-            return Ok(Vec::new());
-        };
-
-        self.held_for(actor(request).await?).await
+    /// Who sends the request, for the role pages, which don't know the application's user type.
+    pub(crate) async fn acting(&self, request: &Request) -> laravel::Result<Option<Holder>> {
+        match self.actor {
+            Some(actor) => actor(request).await,
+            None => Ok(None),
+        }
     }
 
-    pub(crate) async fn ensure_still_held(&self, request: &Request, before: &[Permission]) -> laravel::Result<()> {
-        ensure_kept(before, &self.held(request).await?)
+    pub(crate) async fn ensure_still_held_for(
+        &self,
+        holder: Option<Holder>,
+        before: &[Permission],
+    ) -> laravel::Result<()> {
+        ensure_kept(before, &self.held_for(holder).await?)
     }
 
-    async fn held_for(&self, holder: Option<Holder>) -> laravel::Result<Vec<Permission>> {
+    pub(crate) async fn held_for(&self, holder: Option<Holder>) -> laravel::Result<Vec<Permission>> {
         let Some((id, false)) = holder else {
             return Ok(Vec::new());
         };
@@ -93,6 +96,10 @@ impl KeptForSelf {
     }
 }
 
+pub(crate) fn holder(user: &impl HasPermissions) -> Holder {
+    (user.permission_holder_id(), user.is_super_admin())
+}
+
 fn ensure_kept(before: &[Permission], now: &[Permission]) -> laravel::Result<()> {
     if before.iter().any(|permission| !now.contains(permission)) {
         invalid!(permissions => KEPT_FOR_SELF);
@@ -105,10 +112,5 @@ fn actor<U>(request: &Request) -> Actor<'_>
 where
     U: Authenticatable + HasPermissions + Send + 'static,
 {
-    Box::pin(async move {
-        Ok(request
-            .user::<U>()
-            .await?
-            .map(|user| (user.permission_holder_id(), user.is_super_admin())))
-    })
+    Box::pin(async move { Ok(request.user::<U>().await?.map(|user| holder(&user))) })
 }

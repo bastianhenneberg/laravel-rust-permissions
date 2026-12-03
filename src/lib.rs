@@ -29,7 +29,7 @@ pub use access::Access;
 pub use catalog::{Catalog, PermissionGroup, UNDECLARED};
 pub use kept::{KEPT_FOR_SELF, KeptForSelf};
 pub use middleware::RequirePermission;
-pub use role::Role;
+pub use role::{NAME_TAKEN, Role, RoleInput, SYSTEM_ROLE_LOCKED};
 pub use user::HasPermissions;
 
 /// Registers the package's tables and the application's [`Catalog`]; add it in the app's `with_providers`.
