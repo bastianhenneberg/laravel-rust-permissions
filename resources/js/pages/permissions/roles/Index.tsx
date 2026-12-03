@@ -17,7 +17,7 @@ interface IndexProps {
 }
 
 export default function Index({ roles, create }: IndexProps) {
-    const t = useTranslation();
+    const { t } = useTranslation();
     const { PageHeader, Button, Badge, Table, TableHeader, TableBody, TableRow, TableHead, TableCell } =
         useComponents();
     const { url } = usePage();

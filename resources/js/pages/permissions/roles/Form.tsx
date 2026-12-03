@@ -15,7 +15,7 @@ interface FormProps {
 }
 
 export default function Form({ role, granted, groups, action, back }: FormProps) {
-    const t = useTranslation();
+    const { t, label } = useTranslation();
     const {
         PageHeader,
         FormSection,
@@ -95,7 +95,7 @@ export default function Form({ role, granted, groups, action, back }: FormProps)
                                             defaultChecked={granted.includes(permission.name)}
                                             disabled={locked}
                                         />
-                                        {t(permission.label)}
+                                        {label(permission.label)}
                                     </>
                                 )}
                             />
@@ -129,7 +129,7 @@ export default function Form({ role, granted, groups, action, back }: FormProps)
 
 // A second click confirms, so no browser dialog interrupts the page...
 function DeleteRole({ action }: { action: string }) {
-    const t = useTranslation();
+    const { t } = useTranslation();
     const { Button } = useComponents();
     const [asking, setAsking] = useState(false);
 

@@ -3,72 +3,75 @@ import { usePage } from '@inertiajs/react';
 type Translations = { [key: string]: string | Translations };
 
 // The package's own wording. An application overrides any of it under the same key in the
-// translations it shares with every page, and labels of its own permissions are looked up there...
-export const messages: Record<string, Record<string, string>> = {
-    en: {
-        'permissions.roles.title': 'Roles',
-        'permissions.roles.new': 'New role',
-        'permissions.roles.edit': 'Role “:name”',
-        'permissions.roles.empty': 'No roles yet. A role bundles permissions that users then receive together.',
-        'permissions.roles.count_one': '1 permission',
-        'permissions.roles.count_other': ':count permissions',
-        'permissions.roles.name': 'Name',
-        'permissions.roles.permissions': 'Permissions',
-        'permissions.roles.details': 'Role',
-        'permissions.roles.details_hint': 'The name users and administrators see this role under.',
-        'permissions.roles.permissions_hint': 'Everything a user with this role may do.',
-        'permissions.roles.save': 'Save',
-        'permissions.roles.cancel': 'Cancel',
-        'permissions.roles.delete': 'Delete role',
-        'permissions.roles.confirm_delete': 'Really delete?',
-        'permissions.roles.created': 'Role created.',
-        'permissions.roles.saved': 'Role saved.',
-        'permissions.roles.deleted': 'Role deleted.',
-        'permissions.roles.back': 'Back',
-        'permissions.roles.system': 'System',
-        'permissions.roles.system_hint':
-            'This is a system role. It always holds every permission, including those of new modules, and cannot be changed.',
-        'permissions.roles.system_locked': 'The system role cannot be changed.',
-        'permissions.users.roles': 'Roles',
-        'permissions.users.roles_hint': 'Each role brings its permissions along.',
-        'permissions.users.no_roles': 'There are no roles yet.',
-        'permissions.users.direct': 'Additional permissions',
-        'permissions.users.direct_hint': 'Given to this user only, on top of their roles.',
-        'permissions.users.through_role': 'through a role',
-    },
-    de: {
-        'permissions.roles.title': 'Rollen',
-        'permissions.roles.new': 'Neue Rolle',
-        'permissions.roles.edit': 'Rolle „:name“',
-        'permissions.roles.empty':
-            'Noch keine Rollen. Eine Rolle bündelt Rechte, die Benutzer dann gemeinsam bekommen.',
-        'permissions.roles.count_one': '1 Recht',
-        'permissions.roles.count_other': ':count Rechte',
-        'permissions.roles.name': 'Name',
-        'permissions.roles.permissions': 'Rechte',
-        'permissions.roles.details': 'Rolle',
-        'permissions.roles.details_hint': 'Der Name, unter dem Benutzer und Admins diese Rolle sehen.',
-        'permissions.roles.permissions_hint': 'Alles, was ein Benutzer mit dieser Rolle darf.',
-        'permissions.roles.save': 'Speichern',
-        'permissions.roles.cancel': 'Abbrechen',
-        'permissions.roles.delete': 'Rolle löschen',
-        'permissions.roles.confirm_delete': 'Wirklich löschen?',
-        'permissions.roles.created': 'Rolle angelegt.',
-        'permissions.roles.saved': 'Rolle gespeichert.',
-        'permissions.roles.deleted': 'Rolle gelöscht.',
-        'permissions.roles.back': 'Zurück',
-        'permissions.roles.system': 'System',
-        'permissions.roles.system_hint':
-            'Dies ist eine Systemrolle. Sie hat immer alle Rechte, auch die neuer Module, und kann nicht verändert werden.',
-        'permissions.roles.system_locked': 'Die Systemrolle kann nicht geändert werden.',
-        'permissions.users.roles': 'Rollen',
-        'permissions.users.roles_hint': 'Jede Rolle bringt ihre Rechte mit.',
-        'permissions.users.no_roles': 'Es gibt noch keine Rollen.',
-        'permissions.users.direct': 'Zusätzliche Rechte',
-        'permissions.users.direct_hint': 'Nur für diesen Benutzer, zusätzlich zu seinen Rollen.',
-        'permissions.users.through_role': 'über Rolle',
-    },
+// translations it shares with every page...
+const en = {
+    'permissions.roles.title': 'Roles',
+    'permissions.roles.new': 'New role',
+    'permissions.roles.edit': 'Role “:name”',
+    'permissions.roles.empty': 'No roles yet. A role bundles permissions that users then receive together.',
+    'permissions.roles.count_one': '1 permission',
+    'permissions.roles.count_other': ':count permissions',
+    'permissions.roles.name': 'Name',
+    'permissions.roles.permissions': 'Permissions',
+    'permissions.roles.details': 'Role',
+    'permissions.roles.details_hint': 'The name users and administrators see this role under.',
+    'permissions.roles.permissions_hint': 'Everything a user with this role may do.',
+    'permissions.roles.save': 'Save',
+    'permissions.roles.cancel': 'Cancel',
+    'permissions.roles.delete': 'Delete role',
+    'permissions.roles.confirm_delete': 'Really delete?',
+    'permissions.roles.created': 'Role created.',
+    'permissions.roles.saved': 'Role saved.',
+    'permissions.roles.deleted': 'Role deleted.',
+    'permissions.roles.back': 'Back',
+    'permissions.roles.system': 'System',
+    'permissions.roles.system_hint':
+        'This is a system role. It always holds every permission, including those of new modules, and cannot be changed.',
+    'permissions.roles.system_locked': 'The system role cannot be changed.',
+    'permissions.users.roles': 'Roles',
+    'permissions.users.roles_hint': 'Each role brings its permissions along.',
+    'permissions.users.no_roles': 'There are no roles yet.',
+    'permissions.users.direct': 'Additional permissions',
+    'permissions.users.direct_hint': 'Given to this user only, on top of their roles.',
+    'permissions.users.through_role': 'through a role',
+} as const;
+
+/** A text of the package, such as `permissions.roles.title`. */
+export type MessageKey = keyof typeof en;
+
+const de: Record<MessageKey, string> = {
+    'permissions.roles.title': 'Rollen',
+    'permissions.roles.new': 'Neue Rolle',
+    'permissions.roles.edit': 'Rolle „:name“',
+    'permissions.roles.empty': 'Noch keine Rollen. Eine Rolle bündelt Rechte, die Benutzer dann gemeinsam bekommen.',
+    'permissions.roles.count_one': '1 Recht',
+    'permissions.roles.count_other': ':count Rechte',
+    'permissions.roles.name': 'Name',
+    'permissions.roles.permissions': 'Rechte',
+    'permissions.roles.details': 'Rolle',
+    'permissions.roles.details_hint': 'Der Name, unter dem Benutzer und Admins diese Rolle sehen.',
+    'permissions.roles.permissions_hint': 'Alles, was ein Benutzer mit dieser Rolle darf.',
+    'permissions.roles.save': 'Speichern',
+    'permissions.roles.cancel': 'Abbrechen',
+    'permissions.roles.delete': 'Rolle löschen',
+    'permissions.roles.confirm_delete': 'Wirklich löschen?',
+    'permissions.roles.created': 'Rolle angelegt.',
+    'permissions.roles.saved': 'Rolle gespeichert.',
+    'permissions.roles.deleted': 'Rolle gelöscht.',
+    'permissions.roles.back': 'Zurück',
+    'permissions.roles.system': 'System',
+    'permissions.roles.system_hint':
+        'Dies ist eine Systemrolle. Sie hat immer alle Rechte, auch die neuer Module, und kann nicht verändert werden.',
+    'permissions.roles.system_locked': 'Die Systemrolle kann nicht geändert werden.',
+    'permissions.users.roles': 'Rollen',
+    'permissions.users.roles_hint': 'Jede Rolle bringt ihre Rechte mit.',
+    'permissions.users.no_roles': 'Es gibt noch keine Rollen.',
+    'permissions.users.direct': 'Zusätzliche Rechte',
+    'permissions.users.direct_hint': 'Nur für diesen Benutzer, zusätzlich zu seinen Rollen.',
+    'permissions.users.through_role': 'über Rolle',
 };
+
+export const messages: Record<string, Record<MessageKey, string>> = { en, de };
 
 function shared(translations: Translations | undefined, key: string): string | undefined {
     let found: string | Translations | undefined = translations;
@@ -84,12 +87,14 @@ export function useTranslation() {
     const { locale, translations } = usePage<{ locale?: string; translations?: Translations }>().props;
     const language = locale?.split('-')[0] ?? 'en';
 
-    return (key: string, replace: Record<string, string | number> = {}) => {
-        const text = shared(translations, key) ?? messages[language]?.[key] ?? messages.en[key] ?? key;
-
-        return Object.entries(replace).reduce(
-            (result, [name, value]) => result.replaceAll(`:${name}`, String(value)),
-            text,
-        );
+    return {
+        t: (key: MessageKey, replace: Record<string, string | number> = {}) =>
+            Object.entries(replace).reduce(
+                (result, [name, value]) => result.replaceAll(`:${name}`, String(value)),
+                shared(translations, key) ?? (messages[language] ?? en)[key],
+            ),
+        // An application declares its permissions with a label that is either the text itself or the key of
+        // its translation...
+        label: (label: string) => shared(translations, label) ?? label,
     };
 }

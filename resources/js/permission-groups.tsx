@@ -11,11 +11,11 @@ export function PermissionGroups({
     groups: PermissionGroup[];
     choice: (permission: Permission) => ReactNode;
 }) {
-    const t = useTranslation();
+    const { label } = useTranslation();
 
     return groups.map((group) => (
         <fieldset key={group.label} className="rounded-xl border p-4">
-            <legend className="px-1 text-sm font-semibold">{t(group.label)}</legend>
+            <legend className="px-1 text-sm font-semibold">{label(group.label)}</legend>
             <div className="grid gap-2 sm:grid-cols-2">
                 {group.permissions.map((permission) => (
                     <Choice key={permission.name}>{choice(permission)}</Choice>

@@ -20,7 +20,7 @@ interface UserAccessProps {
 // The roles and direct permissions of one user, as two form sections with fields named roles[] and
 // permissions[] for the surrounding form...
 export function UserAccess({ access, errors }: UserAccessProps) {
-    const t = useTranslation();
+    const { t, label } = useTranslation();
     const { FormSection, FieldError, Checkbox } = useComponents();
     const [assigned, setAssigned] = useState(access.assigned);
 
@@ -72,7 +72,7 @@ export function UserAccess({ access, errors }: UserAccessProps) {
                                     defaultChecked={access.direct.includes(permission.name)}
                                 />
                                 <span>
-                                    {t(permission.label)}
+                                    {label(permission.label)}
                                     {inherited && (
                                         <span className="ml-2 text-xs text-muted-foreground">
                                             {t('permissions.users.through_role')}

@@ -2,14 +2,14 @@ import { usePage } from '@inertiajs/react';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
-import { messages } from '../../i18n';
+import { type MessageKey, messages } from '../../i18n';
 import Form from '../../pages/permissions/roles/Form';
 import { Ui } from '../ui';
 
 const groups = [{ label: 'Users', permissions: [{ name: 'users.view', label: 'View users' }] }];
 
 describe.each(['de', 'en'])('roles/Form (%s)', (locale) => {
-    const t = (key: string) => messages[locale][`permissions.roles.${key}`];
+    const t = (key: string) => messages[locale][`permissions.roles.${key}` as MessageKey];
 
     function renderForm(role: { id: number; name: string; is_system: boolean } | null) {
         vi.mocked(usePage).mockReturnValue({
