@@ -15,11 +15,11 @@ pub(crate) async fn of(user_id: i64) -> laravel::Result<Held> {
     let remembered = remembered().await;
 
     if let Some(held) = lock(&remembered).get(&user_id) {
-        return Ok(held.clone());
+        return Ok(Arc::clone(held));
     }
 
     let held = Arc::new(load(user_id).await?);
-    lock(&remembered).insert(user_id, held.clone());
+    lock(&remembered).insert(user_id, Arc::clone(&held));
 
     Ok(held)
 }

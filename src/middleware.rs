@@ -14,6 +14,15 @@ pub struct RequirePermission<U> {
     user: PhantomData<fn() -> U>,
 }
 
+impl<U> std::fmt::Debug for RequirePermission<U> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RequirePermission")
+            .field("permissions", &self.permissions)
+            .field("needs_all", &self.needs_all)
+            .finish_non_exhaustive()
+    }
+}
+
 impl<U> RequirePermission<U> {
     /// Exactly this permission.
     #[must_use]

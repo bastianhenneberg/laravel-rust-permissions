@@ -28,7 +28,7 @@ type Actor<'a> = Pin<Box<dyn Future<Output = laravel::Result<Option<Holder>>> + 
 /// ```
 ///
 /// Run both calls and the change between them in one transaction, so a refused change is undone.
-#[derive(Clone, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct KeptForSelf {
     permissions: Vec<Permission>,
     actor: Option<for<'a> fn(&'a Request) -> Actor<'a>>,

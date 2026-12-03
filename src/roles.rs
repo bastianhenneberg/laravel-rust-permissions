@@ -25,6 +25,7 @@ use crate::{Catalog, Role};
 
 /// A new role's name and permissions, as the form submits them.
 #[laravel::input]
+#[derive(Debug)]
 #[validate(authenticated)]
 pub struct NewRole {
     #[validate(required, max_length(255), unique(Role::name))]
@@ -35,6 +36,7 @@ pub struct NewRole {
 
 /// An existing role's name and permissions, as the form submits them.
 #[laravel::input]
+#[derive(Debug)]
 #[validate(authenticated)]
 pub struct ChangedRole {
     #[validate(required, max_length(255), unique(Role::name, ignore = route("role")))]

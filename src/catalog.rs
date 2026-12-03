@@ -37,7 +37,7 @@ impl Catalog {
 
     /// The declared permission with this name, if there is one.
     #[must_use]
-    pub fn find(&self, name: &str) -> Option<Permission> {
+    pub(crate) fn find(&self, name: &str) -> Option<Permission> {
         self.groups
             .iter()
             .flat_map(|group| group.permissions)

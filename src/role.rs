@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use laravel::db;
 use laravel::model::{create, model};
@@ -83,8 +83,14 @@ impl Role {
                 .delete()
                 .await?;
 
-            for permission in permissions {
-                self.grant(permission).await?;
+            let names: BTreeSet<&str> = permissions.iter().map(|permission| permission.name).collect();
+
+            for permission in names {
+                create!(RolePermission {
+                    role_id: self.id,
+                    permission,
+                })
+                .await?;
             }
 
             Ok(())

@@ -2,7 +2,13 @@
 //!
 //! Permissions are declared in code, roles live in the database. A user holds
 //! permissions through their roles and directly.
-#![warn(missing_docs, clippy::missing_errors_doc, clippy::must_use_candidate)]
+#![warn(
+    missing_docs,
+    missing_debug_implementations,
+    clippy::clone_on_ref_ptr,
+    clippy::missing_errors_doc,
+    clippy::must_use_candidate
+)]
 
 mod access;
 mod catalog;
@@ -27,6 +33,7 @@ pub use role::Role;
 pub use user::HasPermissions;
 
 /// Registers the package's tables and the application's [`Catalog`]; add it in the app's `with_providers`.
+#[derive(Debug)]
 pub struct PermissionsServiceProvider {
     catalog: Catalog,
     kept: KeptForSelf,
