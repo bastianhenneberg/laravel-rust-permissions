@@ -1,6 +1,5 @@
 //! Permissions that nobody can take from themselves.
 
-use std::future::Future;
 use std::pin::Pin;
 
 use laravel::auth::Authenticatable;

@@ -1,5 +1,4 @@
 use std::collections::BTreeSet;
-use std::future::Future;
 
 use laravel::db::{self, Values, col};
 

@@ -13,7 +13,6 @@
 use std::cmp::Reverse;
 use std::collections::HashMap;
 
-use laravel::container::Inject;
 use laravel::db::{self, col};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;

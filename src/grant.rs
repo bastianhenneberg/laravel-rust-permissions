@@ -17,9 +17,10 @@ pub const GRANT_EXCEEDS_OWN: &str = "You can only grant what you hold yourself."
 /// what it loses. Translate it by this text.
 pub const TAKING_EXCEEDS_OWN: &str = "You can only take away what you hold yourself.";
 
-/// Fails unless `by` holds every permission that `roles` and `permissions` grant: a [system role](Role::is_system)
-/// grants the whole [`Catalog`]. Pass only what a change **adds**, so that keeping what someone already has needs
-/// nothing more. A super admin holds everything and may grant anything.
+/// Fails unless `by` holds every permission that `roles` and `permissions` grant.
+///
+/// A [system role](Role::is_system) grants the whole [`Catalog`]. Pass only what a change **adds**, so that keeping what someone already has needs nothing more. A super admin holds
+/// everything and may grant anything.
 ///
 /// The user pages and roles of this package check it; an application calls it wherever it assigns roles or
 /// permissions, such as when it sets up an account.
@@ -37,8 +38,10 @@ pub async fn ensure_may_grant(
 }
 
 /// As [`ensure_may_grant`], for a change of what `holder` holds: only the roles and permissions it doesn't hold yet
-/// count, so keeping what it has needs nothing of `by`. Giving yourself a role or permission you don't hold through
-/// another is so refused as well. Pass `roles` and `permissions` as the change will set them.
+/// count, so keeping what it has needs nothing of `by`.
+///
+/// Giving yourself a role or permission you don't hold through another is so refused as well. Pass `roles` and
+/// `permissions` as the change will set them.
 ///
 /// # Errors
 ///
@@ -122,9 +125,10 @@ async fn granted_by(roles: &[Role]) -> laravel::Result<BTreeSet<String>> {
 }
 
 /// Whether `by` may change `account` at all, such as rename, deactivate or take roles from it: only when `account`
-/// holds no permission of the [`Catalog`] that `by` doesn't, as [`held_beyond`] lists them. So nobody weakens someone
-/// who holds more than they do. Everyone may change themselves; a super admin may change anyone, and only a super
-/// admin changes one.
+/// holds no permission of the [`Catalog`] that `by` doesn't, as [`held_beyond`] lists them.
+///
+/// So nobody weakens someone who holds more than they do. Everyone may change themselves; a super admin may change
+/// anyone, and only a super admin changes one.
 ///
 /// What a change adds still needs [`ensure_may_grant`].
 ///
@@ -151,9 +155,10 @@ pub async fn read_permissions_of(tables: HolderTables, ids: &[i64]) -> laravel::
     holdings::remember(tables, ids).await
 }
 
-/// The permissions of the [`Catalog`] that `account` holds and `by` doesn't, in the order the interface lists them:
-/// why `by` may not [change](may_change) it. None when `by` is a super admin or `account` themselves. Read once per
-/// request for each, however often asked.
+/// The permissions of the [`Catalog`] that `account` holds and `by` doesn't, in the order the interface lists them: why
+/// `by` may not [change](may_change) it.
+///
+/// None when `by` is a super admin or `account` themselves. Read once per request for each, however often asked.
 ///
 /// # Errors
 ///
