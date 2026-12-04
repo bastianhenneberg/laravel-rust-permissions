@@ -41,6 +41,8 @@ cargo add laravel-rust-permissions                # Kern und JSON-Routen
 cargo add laravel-rust-permissions --features ui  # mit den Seiten
 ```
 
+Mit `ui` danach `laravel permissions:ui` ausführen: Der Befehl schreibt die Seiten nach `resources/js` (siehe [Seiten](#seiten)).
+
 ## 2. Provider registrieren
 
 Deklariere deine Rechte in Gruppen und gib sie dem Provider:
@@ -181,6 +183,10 @@ Ein Client, der JSON verlangt (`Accept: application/json`), bekommt immer JSON. 
 | `laravel permissions:ui` | Schreibt die Seiten nach `resources/js` (mit `ui`). |
 
 Die Konsole handelt als Betreiber, der alles vergeben darf. So richtest du den ersten Administrator ein.
+
+## Aktualisieren
+
+Nach `cargo update` mit `ui` `laravel permissions:ui` ausführen, damit die Seiten in `resources/js` zur neuen Version passen; `assert_ui_current` scheitert, bis das geschehen ist.
 
 ## Grenzen
 
