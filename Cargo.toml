@@ -9,7 +9,17 @@ repository = "https://github.com/bastianhenneberg/laravel-rust-permissions"
 readme = "README.md"
 keywords = ["laravel", "permissions", "roles", "authorization", "rbac"]
 categories = ["authentication", "web-programming"]
-include = ["src/**", "database/**", "resources/js/pages/vendor/**", "resources/js/vendor/**", "build.rs", "Cargo.toml", "README.md", "LICENSE", "CHANGELOG.md"]
+include = [
+    "src/**",
+    "database/**",
+    "resources/js/pages/vendor/**",
+    "resources/js/vendor/**",
+    "build.rs",
+    "Cargo.toml",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+]
 
 # Without a database driver the framework's database crate doesn't build: an application picks one, docs.rs gets
 # Postgres.

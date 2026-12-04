@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from 'vite-plus/test';
 
 import { UserAccess } from '../../vendor/permissions/components/UserAccess';
 import { type MessageKey, messages } from '../../vendor/permissions/i18n';
-import { Ui } from '../ui';
 
 const access = {
     roles: [{ id: 7, name: 'Sales', permissions: ['users.view'] }],
@@ -19,7 +18,7 @@ describe.each(['de', 'en'])('UserAccess (%s)', (locale) => {
 
     it('locks a permission that a chosen role already grants, and frees it again', async () => {
         vi.mocked(usePage).mockReturnValue({ props: { locale, errors: {} } } as unknown as ReturnType<typeof usePage>);
-        render(<UserAccess access={access} errors={{}} />, { wrapper: Ui });
+        render(<UserAccess access={access} errors={{}} />);
         const permission = () => screen.getByRole('checkbox', { name: /View users/ }) as HTMLInputElement;
 
         expect(permission().disabled).toBe(false);

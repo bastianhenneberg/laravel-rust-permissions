@@ -3,7 +3,7 @@
 mod common;
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use common::{DELETE_CONTACTS, MANAGE_ROLES, User, VIEW_CONTACTS};
 use laravel::model::create;
@@ -522,19 +522,40 @@ async fn the_role_form_takes_only_what_its_user_holds(app: Application) -> larav
     Ok(())
 }
 
-fn base_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("permissions-ui")
+/// The shadcn/ui components the pages use, as an application that has them keeps them.
+const SHADCN: [&str; 6] = ["alert", "badge", "button", "checkbox", "field", "input"];
+
+fn base_path(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name)
 }
 
-fn writing_pages() -> Application {
+fn in_folder(name: &str) -> Application {
     common::configure()
-        .with_envs([("APP_BASE_PATH", base_path().to_string_lossy().into_owned())])
+        .with_envs([("APP_BASE_PATH", base_path(name).to_string_lossy().into_owned())])
         .create()
 }
 
-#[laravel::test(app = writing_pages)]
+fn with_shadcn() -> Application {
+    in_folder("permissions-ui")
+}
+
+fn without_field() -> Application {
+    in_folder("permissions-ui-without-field")
+}
+
+fn shadcn_components(js: &Path, names: &[&str]) -> std::io::Result<()> {
+    fs::create_dir_all(js.join("components/ui"))?;
+    for name in names {
+        fs::write(js.join(format!("components/ui/{name}.tsx")), "export {};")?;
+    }
+
+    Ok(())
+}
+
+#[laravel::test(app = with_shadcn)]
 async fn the_command_writes_the_pages_and_replaces_an_older_copy(app: Application) -> laravel::Result<()> {
-    let js = base_path().join("resources/js");
+    let js = base_path("permissions-ui").join("resources/js");
+    shadcn_components(&js, &SHADCN)?;
     let left_over = js.join("vendor/permissions/Removed.tsx");
     fs::create_dir_all(left_over.parent().expect("a folder"))?;
     fs::write(&left_over, "export {};")?;
@@ -556,6 +577,22 @@ async fn the_command_writes_the_pages_and_replaces_an_older_copy(app: Applicatio
     let message = outdated.downcast_ref::<String>().expect("a message");
     assert!(message.contains("vendor/permissions/i18n.ts"), "{message}");
     assert!(message.ends_with("Run `laravel permissions:ui`."), "{message}");
+
+    Ok(())
+}
+
+#[laravel::test(app = without_field)]
+async fn the_command_names_the_missing_shadcn_components_and_writes_nothing(app: Application) -> laravel::Result<()> {
+    let js = base_path("permissions-ui-without-field").join("resources/js");
+    shadcn_components(&js, &["alert", "badge", "button", "input"])?;
+
+    app.command("permissions:ui")
+        .await
+        .assert_failed()
+        .assert_error_output_contains("checkbox, field")
+        .assert_error_output_contains("`npx shadcn@latest add checkbox field`");
+
+    assert!(!js.join("pages/vendor/permissions").exists());
 
     Ok(())
 }

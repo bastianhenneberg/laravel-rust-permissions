@@ -1,4 +1,4 @@
-import { type ComponentProps, type ComponentType, createContext, type ReactNode, useContext } from 'react';
+import { createContext, type ReactNode, useContext } from 'react';
 
 /** A column of a list: `id` is also the name the server sorts by. */
 export interface PermissionsTableColumn<T> {
@@ -22,50 +22,27 @@ export interface PermissionsTableProps<T> {
     query?: Record<string, string | number | null>;
 }
 
-/**
- * The application's own components, which the package's pages and `UserAccess` are built from, so
- * they look and behave like the rest of the application. The shapes are shadcn/ui's: an application
- * that uses it hands its components in as they are.
- */
-export interface PermissionsComponents {
-    PageHeader: ComponentType<{ title: string; description?: string; actions?: ReactNode }>;
-    FormSection: ComponentType<{ title: string; description?: string; children: ReactNode }>;
-    FormFooter: ComponentType<{ children: ReactNode }>;
-    Button: ComponentType<
-        ComponentProps<'button'> & { variant?: 'default' | 'outline' | 'destructive'; asChild?: boolean }
-    >;
-    Badge: ComponentType<{ variant?: 'secondary'; children: ReactNode }>;
-    Alert: ComponentType<ComponentProps<'div'>>;
-    AlertDescription: ComponentType<{ children: ReactNode }>;
-    Field: ComponentType<{ 'data-invalid'?: boolean; orientation?: 'horizontal'; children: ReactNode }>;
-    FieldLabel: ComponentType<ComponentProps<'label'>>;
-    FieldError: ComponentType<{ children?: ReactNode }>;
-    Input: ComponentType<ComponentProps<'input'>>;
-    Checkbox: ComponentType<{
-        id?: string;
-        name?: string;
-        value?: string;
-        checked?: boolean;
-        defaultChecked?: boolean;
-        disabled?: boolean;
-        onCheckedChange?: (checked: boolean | 'indeterminate') => void;
-    }>;
-    DataTable: <T extends object>(props: PermissionsTableProps<T>) => ReactNode;
+export type PermissionsDataTable = <T extends object>(props: PermissionsTableProps<T>) => ReactNode;
+
+const DataTable = createContext<PermissionsDataTable | null>(null);
+
+/** Hands the application's table to the package's pages below it, so their lists look like all of its lists. */
+export function PermissionsUi({
+    DataTable: table,
+    children,
+}: {
+    DataTable: PermissionsDataTable;
+    children: ReactNode;
+}) {
+    return <DataTable.Provider value={table}>{children}</DataTable.Provider>;
 }
 
-const Components = createContext<PermissionsComponents | null>(null);
+export function useDataTable(): PermissionsDataTable {
+    const table = useContext(DataTable);
 
-/** Hands the application's components to every page and component of the package below it. */
-export function PermissionsUi({ components, children }: { components: PermissionsComponents; children: ReactNode }) {
-    return <Components.Provider value={components}>{children}</Components.Provider>;
-}
-
-export function useComponents(): PermissionsComponents {
-    const components = useContext(Components);
-
-    if (!components) {
-        throw new Error('laravel-rust-permissions: render its pages inside <PermissionsUi components={…}>.');
+    if (!table) {
+        throw new Error('laravel-rust-permissions: render its pages inside <PermissionsUi DataTable={…}>.');
     }
 
-    return components;
+    return table;
 }

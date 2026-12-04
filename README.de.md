@@ -43,6 +43,12 @@ cargo add laravel-rust-permissions --features ui  # mit den Seiten
 
 Mit `ui` danach `laravel permissions:ui` ausführen: Der Befehl schreibt die Seiten nach `resources/js` (siehe [Seiten](#seiten)).
 
+Die Seiten bauen auf den [shadcn/ui](https://ui.shadcn.com)-Komponenten deiner Anwendung auf: `alert`, `badge`, `button`, `checkbox`, `field` und `input`. Fehlt eine, schreibt der Befehl nichts und nennt die, die du hinzufügen musst:
+
+```sh
+npx shadcn@latest add alert badge button checkbox field input
+```
+
 ## 2. Provider registrieren
 
 Deklariere deine Rechte in Gruppen und gib sie dem Provider:
@@ -130,7 +136,15 @@ fn the_pages_of_the_packages_are_current() {
 
 Solange die Kopie nicht zur Crate passt, scheitert er mit einer Meldung, die die Dateien nennt und mit ``Run `laravel permissions:ui`.`` endet.
 
-Die Seiten brauchen `react` 19, `@inertiajs/react` 3 und die Komponenten von [shadcn/ui](https://ui.shadcn.com), die eine shadcn-Anwendung schon hat.
+Die Seiten importieren die Komponenten von shadcn/ui aus `@/components/ui`, wo shadcn sie in jeder Anwendung ablegt, und bringen Seitenkopf und Formularabschnitte selbst mit. Ihre Listen zeichnet die Tabelle deiner Anwendung, damit sie aussehen wie alle deine Listen: Rendere die Seiten des Pakets in `PermissionsUi` und gib ihm deine Tabelle.
+
+```tsx
+import { PermissionsUi } from '@/vendor/permissions/ui';
+
+<PermissionsUi DataTable={DataTable}>{page}</PermissionsUi>
+```
+
+`DataTable` bekommt `PermissionsTableProps` aus derselben Datei: Spalten, Zeilen, eine Beschriftung, den Text für keine Zeilen und die Abfrage, nach der der Server sortiert. Außerdem brauchen die Seiten `react` 19 und `@inertiajs/react` 3.
 
 ## Rechte prüfen
 
@@ -201,6 +215,7 @@ cargo test --all-features --locked             # braucht PostgreSQL unter DATABA
 cargo test --no-default-features --locked      # nur der Kern
 cargo deny check
 scripts/rust-like-ci.sh                        # die Rust-Jobs der CI mit deren Rust-Versionen, in Docker, mit eigenem PostgreSQL
+npm ci && npm run types:check && npm run check && npm test   # die Seiten, gegen Platzhalter für shadcn/ui
 ```
 
 ## Lizenz

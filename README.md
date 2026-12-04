@@ -43,6 +43,12 @@ cargo add laravel-rust-permissions --features ui  # with the pages
 
 With `ui`, run `laravel permissions:ui` afterwards: it writes the pages into `resources/js` (see [Pages](#pages)).
 
+The pages are built from your application's [shadcn/ui](https://ui.shadcn.com) components `alert`, `badge`, `button`, `checkbox`, `field` and `input`. While one is missing, the command writes nothing and names the ones to add:
+
+```sh
+npx shadcn@latest add alert badge button checkbox field input
+```
+
 ## 2. Register the provider
 
 Declare your permissions in groups and hand them to the provider:
@@ -130,7 +136,15 @@ fn the_pages_of_the_packages_are_current() {
 
 Until the copy matches the crate, it fails with a message that names the files and ends in ``Run `laravel permissions:ui`.``
 
-The pages use `react` 19, `@inertiajs/react` 3 and the components of [shadcn/ui](https://ui.shadcn.com), which a shadcn application has already.
+The pages import shadcn/ui's components from `@/components/ui`, where shadcn puts them in every application, and bring their own page header and form sections. Their lists are drawn by your application's table, so they look like all of your lists: render the package's pages inside `PermissionsUi` and hand it your table.
+
+```tsx
+import { PermissionsUi } from '@/vendor/permissions/ui';
+
+<PermissionsUi DataTable={DataTable}>{page}</PermissionsUi>
+```
+
+`DataTable` takes `PermissionsTableProps` from the same file: columns, rows, a label, the text for no rows, and the query the server sorts by. The pages also need `react` 19 and `@inertiajs/react` 3.
 
 ## Checking permissions
 
@@ -201,6 +215,7 @@ cargo test --all-features --locked             # needs PostgreSQL at DATABASE_UR
 cargo test --no-default-features --locked      # the core alone
 cargo deny check
 scripts/rust-like-ci.sh                        # CI's Rust jobs with the Rust CI pins, in Docker, with its own PostgreSQL
+npm ci && npm run types:check && npm run check && npm test   # the pages, against stand-ins for shadcn/ui
 ```
 
 ## License

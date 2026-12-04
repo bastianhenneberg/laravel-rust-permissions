@@ -1,7 +1,11 @@
 //! The package's pages and components for the application's frontend. They come with the crate, so `cargo update`
 //! brings the pages that belong to the handlers; `laravel permissions:ui` writes them into the application, where
 //! Vite builds them with its own pages.
+//!
+//! The pages are built from the application's shadcn/ui components, which shadcn puts at `@/components/ui/<name>` in
+//! every application, so they look like the rest of it. The command checks they are there before it writes anything.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
@@ -20,10 +24,11 @@ macro_rules! ui_file {
 
 /// Every file the package writes, by its path under `resources/js`, the same in this repository and in the
 /// application. A test checks the list against the folders.
-const FILES: [(&str, &str); 7] = [
+const FILES: [(&str, &str); 8] = [
     ui_file!("pages/vendor/permissions/roles/Form.tsx"),
     ui_file!("pages/vendor/permissions/roles/Index.tsx"),
     ui_file!("vendor/permissions/components/UserAccess.tsx"),
+    ui_file!("vendor/permissions/frame.tsx"),
     ui_file!("vendor/permissions/i18n.ts"),
     ui_file!("vendor/permissions/permission-groups.tsx"),
     ui_file!("vendor/permissions/types.ts"),
@@ -31,6 +36,20 @@ const FILES: [(&str, &str); 7] = [
 ];
 
 const COMMAND: &str = "laravel permissions:ui";
+
+/// Where an application's shadcn/ui components are imported from, and where they lie below `resources/js`.
+const SHADCN_IMPORT: &str = "'@/components/ui/";
+const SHADCN_FOLDER: &str = "components/ui";
+
+/// The shadcn/ui components the files import, by name, as `npx shadcn add` takes them.
+fn shadcn_components() -> BTreeSet<&'static str> {
+    FILES
+        .iter()
+        .flat_map(|(_, contents)| contents.split(SHADCN_IMPORT).skip(1))
+        .filter_map(|rest| rest.split_once('\''))
+        .map(|(name, _)| name)
+        .collect()
+}
 
 /// A file as the application gets it: with a first line that says where it comes from.
 fn written(contents: &str) -> String {
@@ -41,9 +60,25 @@ fn written(contents: &str) -> String {
 }
 
 /// Write the package's pages into `resources/js`, replacing what an earlier version wrote there.
+///
+/// Writes nothing while a shadcn/ui component the pages use is missing, and says how to add it.
 #[command("permissions:ui")]
-pub async fn write(app: Section<App>, console: &mut Console) -> laravel::Result<()> {
+pub async fn write(app: Section<App>, console: &mut Console) -> laravel::Result<u8> {
     let root = app.resource_path("js");
+
+    let missing: Vec<&str> = shadcn_components()
+        .into_iter()
+        .filter(|name| !root.join(SHADCN_FOLDER).join(format!("{name}.tsx")).exists())
+        .collect();
+    if !missing.is_empty() {
+        console.error(format!(
+            "The pages of laravel-rust-permissions need these shadcn/ui components in resources/js/{SHADCN_FOLDER}: {}. \
+             Add them with `npx shadcn@latest add {}`, then run `{COMMAND}` again.",
+            missing.join(", "),
+            missing.join(" "),
+        ));
+        return Ok(1);
+    }
 
     for folder in FOLDERS {
         let folder = root.join(folder);
@@ -65,7 +100,7 @@ pub async fn write(app: Section<App>, console: &mut Console) -> laravel::Result<
         FOLDERS.join(" and resources/js/"),
     ));
 
-    Ok(())
+    Ok(0)
 }
 
 /// Fails the test when the application's copy of the pages, in `resources_js`, isn't the one of this version.
@@ -137,5 +172,13 @@ mod tests {
         let listed: Vec<&str> = FILES.iter().map(|(path, _)| *path).collect();
 
         assert_eq!(on_disk, listed);
+    }
+
+    #[test]
+    fn the_pages_need_the_shadcn_components_they_import() {
+        assert_eq!(
+            shadcn_components().into_iter().collect::<Vec<_>>(),
+            ["alert", "badge", "button", "checkbox", "field", "input"]
+        );
     }
 }

@@ -1,9 +1,12 @@
 import { useState } from 'react';
 
+import { Checkbox } from '@/components/ui/checkbox';
+import { FieldError } from '@/components/ui/field';
+
+import { FormSection } from '../frame';
 import { useTranslation } from '../i18n';
 import { Choice, PermissionGroups } from '../permission-groups';
 import { type PermissionGroup } from '../types';
-import { useComponents } from '../ui';
 
 export interface Access {
     roles: { id: number; name: string; permissions: string[] }[];
@@ -21,7 +24,6 @@ interface UserAccessProps {
 // permissions[] for the surrounding form...
 export function UserAccess({ access, errors }: UserAccessProps) {
     const { t, label } = useTranslation();
-    const { FormSection, FieldError, Checkbox } = useComponents();
     const [assigned, setAssigned] = useState(access.assigned);
 
     const throughRoles = new Set(

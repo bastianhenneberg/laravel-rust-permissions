@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows
 
 ## 0.1.0 – Unreleased
 
-First release.
+First release. The package grew inside an application and moved into a repository of its own.
 
 ### Added
 
@@ -14,7 +14,7 @@ First release.
 - `HasPermissions` to check, give, take and sync roles and permissions, remembered for the rest of the request.
 - `RequirePermission` middleware with `new`, `any` and `all`.
 - No escalation: `ensure_may_grant`, `may_change` and `held_beyond`, and the same checks on the package's routes.
-- Routes for roles that answer JSON, and with the `ui` feature Inertia pages, written into the application with `laravel permissions:ui` and checked with `assert_ui_current`.
+- Routes for roles that answer JSON, and with the `ui` feature Inertia pages, written into the application with `laravel permissions:ui` and checked with `assert_ui_current`. They use the application's shadcn/ui components and its table, handed in with `PermissionsUi`.
 - The feature flag `permissions` (`administration`) for the routes; checks keep working while it is off.
 - Console commands: `permissions:roles`, `permissions:create-role`, `permissions:delete-role`, `permissions:assign-role`, `permissions:remove-role` and `permissions:show`.
 - `menu()`, the package's pages as data for the application's menu.

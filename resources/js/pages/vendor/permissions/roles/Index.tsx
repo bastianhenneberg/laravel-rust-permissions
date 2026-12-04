@@ -1,8 +1,12 @@
 import { Link, setLayoutProps, usePage } from '@inertiajs/react';
 import { useEffect } from 'react';
 
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+
+import { PageHeader } from '../../../../vendor/permissions/frame';
 import { useTranslation } from '../../../../vendor/permissions/i18n';
-import { type PermissionsTableColumn, useComponents } from '../../../../vendor/permissions/ui';
+import { type PermissionsTableColumn, useDataTable } from '../../../../vendor/permissions/ui';
 
 interface ListedRole {
     name: string;
@@ -19,7 +23,7 @@ interface IndexProps {
 
 export default function Index({ roles, query, create }: IndexProps) {
     const { t } = useTranslation();
-    const { PageHeader, Button, Badge, DataTable } = useComponents();
+    const DataTable = useDataTable();
     const { url } = usePage();
     const title = t('permissions.roles.title');
 

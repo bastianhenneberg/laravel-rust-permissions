@@ -1,10 +1,17 @@
 import { Form as InertiaForm, Link, router, setLayoutProps, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Field, FieldError, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+
+import { FormFooter, FormSection, PageHeader } from '../../../../vendor/permissions/frame';
 import { useTranslation } from '../../../../vendor/permissions/i18n';
 import { PermissionGroups } from '../../../../vendor/permissions/permission-groups';
 import { type PermissionGroup } from '../../../../vendor/permissions/types';
-import { useComponents } from '../../../../vendor/permissions/ui';
 
 interface FormProps {
     role: { id: number; name: string; is_system: boolean } | null;
@@ -16,20 +23,6 @@ interface FormProps {
 
 export default function Form({ role, granted, groups, action, back }: FormProps) {
     const { t, label } = useTranslation();
-    const {
-        PageHeader,
-        FormSection,
-        FormFooter,
-        Button,
-        Badge,
-        Alert,
-        AlertDescription,
-        Field,
-        FieldLabel,
-        FieldError,
-        Input,
-        Checkbox,
-    } = useComponents();
     const title = role ? t('permissions.roles.edit', { name: role.name }) : t('permissions.roles.new');
     const page = usePage<{ errors: Partial<Record<string, string>> }>();
     const roles = t('permissions.roles.title');
@@ -130,7 +123,6 @@ export default function Form({ role, granted, groups, action, back }: FormProps)
 // A second click confirms, so no browser dialog interrupts the page...
 function DeleteRole({ action }: { action: string }) {
     const { t } = useTranslation();
-    const { Button } = useComponents();
     const [asking, setAsking] = useState(false);
 
     return (
