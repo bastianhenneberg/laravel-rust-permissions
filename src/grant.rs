@@ -97,6 +97,16 @@ pub async fn may_change(by: &impl HasPermissions, account: &impl HasPermissions)
     Ok(held_beyond(by, account).await?.is_empty())
 }
 
+/// Reads what each of the users with these ids holds in one query, for a page that asks [`may_change`] or
+/// [`HasPermissions`](crate::HasPermissions) about many of them: for the rest of the request, asking costs nothing.
+///
+/// # Errors
+///
+/// When the permissions can't be read.
+pub async fn read_permissions_of(user_ids: &[i64]) -> laravel::Result<()> {
+    holdings::remember(user_ids).await
+}
+
 /// The permissions of the [`Catalog`] that `account` holds and `by` doesn't, in the order the interface lists them:
 /// why `by` may not [change](may_change) it. None when `by` is a super admin or `account` themselves. Read once per
 /// request for each, however often asked.

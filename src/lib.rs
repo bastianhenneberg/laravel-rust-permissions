@@ -34,7 +34,9 @@ use serde::Serialize;
 
 pub use access::Access;
 pub use catalog::{Catalog, PermissionGroup, UNDECLARED};
-pub use grant::{GRANT_EXCEEDS_OWN, TAKING_EXCEEDS_OWN, ensure_may_grant, held_beyond, may_change};
+pub use grant::{
+    GRANT_EXCEEDS_OWN, TAKING_EXCEEDS_OWN, ensure_may_grant, held_beyond, may_change, read_permissions_of,
+};
 pub use kept::{KEPT_FOR_SELF, KeptForSelf};
 pub use middleware::RequirePermission;
 pub use role::{NAME_TAKEN, Role, RoleInput, SYSTEM_ROLE_LOCKED};

@@ -24,6 +24,56 @@ pub(crate) async fn of(user_id: i64) -> laravel::Result<Held> {
     Ok(held)
 }
 
+/// Reads the permissions of all these users at once, so that a page asking about each of many costs one query.
+pub(crate) async fn remember(user_ids: &[i64]) -> laravel::Result<()> {
+    let remembered = remembered().await;
+    let missing: Vec<i64> = {
+        let known = lock(&remembered);
+        let mut missing: Vec<i64> = user_ids.iter().copied().filter(|id| !known.contains_key(id)).collect();
+        missing.sort_unstable();
+        missing.dedup();
+        missing
+    };
+    if missing.is_empty() {
+        return Ok(());
+    }
+
+    let rows: Vec<(i64, String, bool)> = db::query!(
+        "SELECT user_roles.user_id, role_permissions.permission, false AS everything
+           FROM user_roles JOIN role_permissions ON role_permissions.role_id = user_roles.role_id
+          WHERE user_roles.user_id IN ({...missing})
+         UNION ALL
+         SELECT user_id, permission, false FROM user_permissions WHERE user_id IN ({...missing})
+         UNION ALL
+         SELECT user_roles.user_id, roles.name, true
+           FROM user_roles JOIN roles ON roles.id = user_roles.role_id
+          WHERE roles.is_system AND user_roles.user_id IN ({...missing})"
+    )
+    .select_as()
+    .await?;
+
+    let mut held: HashMap<i64, (BTreeSet<String>, bool)> = missing.iter().map(|&id| (id, Default::default())).collect();
+    for (user_id, permission, through_system_role) in rows {
+        let (permissions, everything) = held.entry(user_id).or_default();
+        if through_system_role {
+            *everything = true;
+        } else {
+            permissions.insert(permission);
+        }
+    }
+
+    let catalog = laravel::resolve::<Catalog>().await?;
+    let mut known = lock(&remembered);
+    for (user_id, (mut permissions, everything)) in held {
+        if everything {
+            permissions.extend(catalog.names().map(str::to_owned));
+        }
+        known.entry(user_id).or_insert_with(|| Arc::new(permissions));
+    }
+
+    Ok(())
+}
+
 pub(crate) async fn forget(user_id: i64) {
     lock(&remembered().await).remove(&user_id);
 }

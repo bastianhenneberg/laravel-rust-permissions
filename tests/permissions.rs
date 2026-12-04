@@ -3,7 +3,10 @@ mod common;
 use common::{DELETE_CONTACTS, MANAGE_ROLES, User, VIEW_CONTACTS};
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use laravel_rust_permissions::{HasPermissions, Role, held_beyond, may_change};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use laravel_rust_permissions::{HasPermissions, Role, held_beyond, may_change, read_permissions_of};
 
 #[laravel::test(app = common::create)]
 async fn a_user_without_roles_holds_no_permission(_app: Application) -> laravel::Result<()> {
@@ -243,6 +246,53 @@ async fn what_someone_holds_beyond_you_stands_in_the_way_of_changing_them(_app: 
     assert!(may_change(&root, &bob).await?);
     // Only a super admin changes one, whatever else anyone holds...
     assert!(!may_change(&bob, &root).await?);
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn the_permissions_of_many_are_read_at_once(_app: Application) -> laravel::Result<()> {
+    let administrator = create!(Role {
+        name: "Administrator",
+        is_system: true
+    })
+    .await?;
+    let sales = create!(Role { name: "Sales" }).await?;
+    sales.grant(&VIEW_CONTACTS).await?;
+    let ada = User::named("Ada").await?;
+    ada.give_permission(&MANAGE_ROLES).await?;
+    let bob = User::named("Bob").await?;
+    bob.assign_role(&sales).await?;
+    bob.give_permission(&DELETE_CONTACTS).await?;
+    let cy = User::named("Cy").await?;
+    cy.assign_role(&administrator).await?;
+    let dee = User::named("Dee").await?;
+    let queries = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&queries);
+    laravel::db::listen(move |_| {
+        counter.fetch_add(1, Ordering::SeqCst);
+    });
+
+    read_permissions_of(&[ada.id, bob.id, cy.id, dee.id, ada.id]).await?;
+    assert_eq!(queries.swap(0, Ordering::SeqCst), 1);
+
+    let mut held = Vec::new();
+    for user in [&ada, &bob, &cy, &dee] {
+        held.push(user.permissions().await?.into_iter().collect::<Vec<_>>());
+    }
+    assert!(!may_change(&ada, &bob).await?);
+    assert!(may_change(&cy, &bob).await?);
+    read_permissions_of(&[bob.id]).await?;
+    assert_eq!(queries.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        held,
+        [
+            vec!["admin.roles.manage"],
+            vec!["crm.contacts.delete", "crm.contacts.view"],
+            vec!["admin.roles.manage", "crm.contacts.delete", "crm.contacts.view"],
+            vec![],
+        ]
+    );
 
     Ok(())
 }
