@@ -303,8 +303,11 @@ async fn another_kind_of_holder_keeps_its_own_roles_and_permissions(_app: Applic
     sales.grant(&VIEW_CONTACTS).await?;
     let ada = User::named("Ada").await?;
     ada.give_permission(&MANAGE_ROLES).await?;
-    let robot = Robot::named("Importer").await?;
-    assert_eq!(robot.id, ada.id);
+    let robot = create!(Robot {
+        id: ada.id,
+        name: "Importer"
+    })
+    .await?;
     assert!(robot.permissions().await?.is_empty());
 
     robot.assign_role(&sales).await?;

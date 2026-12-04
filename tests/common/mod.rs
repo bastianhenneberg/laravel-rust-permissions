@@ -72,12 +72,6 @@ impl HasPermissions for Robot {
     }
 }
 
-impl Robot {
-    pub async fn named(name: &str) -> laravel::Result<Self> {
-        create!(Robot { name }).await
-    }
-}
-
 pub struct Pages;
 
 impl inertia::Middleware for Pages {
