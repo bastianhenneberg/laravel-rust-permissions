@@ -7,7 +7,7 @@ use laravel::validation::invalid;
 
 use crate::kept::{Holder, holder};
 use crate::role::RolePermission;
-use crate::{Catalog, HasPermissions, Permission, Role, holdings};
+use crate::{Catalog, HasPermissions, HolderTables, Permission, Role, holdings};
 
 /// The error on `roles` or `permissions` when someone grants a permission they don't hold themselves. Translate it
 /// by this text.
@@ -36,18 +36,62 @@ pub async fn ensure_may_grant(
     ensure_may_grant_for(Some(holder(by)), roles, permissions).await
 }
 
+/// As [`ensure_may_grant`], for a change of what `holder` holds: only the roles and permissions it doesn't hold yet
+/// count, so keeping what it has needs nothing of `by`. Giving yourself a role or permission you don't hold through
+/// another is so refused as well. Pass `roles` and `permissions` as the change will set them.
+///
+/// # Errors
+///
+/// As [`ensure_may_grant`].
+pub async fn ensure_may_grant_to(
+    by: &impl HasPermissions,
+    holder: &impl HasPermissions,
+    roles: &[Role],
+    permissions: &[Permission],
+) -> laravel::Result<()> {
+    // Nothing chosen, nothing to compare...
+    let held_roles = if roles.is_empty() {
+        Vec::new()
+    } else {
+        holder.roles().await?
+    };
+    let held_permissions = if permissions.is_empty() {
+        Vec::new()
+    } else {
+        holder.direct_permissions().await?
+    };
+    let added_roles: Vec<Role> = roles
+        .iter()
+        .filter(|role| !held_roles.iter().any(|held| held.id == role.id))
+        .cloned()
+        .collect();
+    let added_permissions: Vec<Permission> = permissions
+        .iter()
+        .filter(|permission| !held_permissions.iter().any(|held| held == permission.name))
+        .copied()
+        .collect();
+
+    ensure_may_grant(by, &added_roles, &added_permissions).await
+}
+
+/// Whether `a` and `b` are the same holder: of the same kind, with the same key. A user and a service account with
+/// the same id are two.
+pub fn is_same_holder(a: &impl HasPermissions, b: &impl HasPermissions) -> bool {
+    holdings::key(a) == holdings::key(b)
+}
+
 pub(crate) async fn ensure_may_grant_for(
     holder: Option<Holder>,
     roles: &[Role],
     permissions: &[Permission],
 ) -> laravel::Result<()> {
-    let Some((id, false)) = holder else {
+    let Some((key, false)) = holder else {
         return Ok(());
     };
     if roles.is_empty() && permissions.is_empty() {
         return Ok(());
     }
-    let held = holdings::of(id).await?;
+    let held = holdings::of(key).await?;
 
     if !granted_by(roles).await?.iter().all(|name| held.contains(name)) {
         invalid!(roles => GRANT_EXCEEDS_OWN);
@@ -88,23 +132,23 @@ async fn granted_by(roles: &[Role]) -> laravel::Result<BTreeSet<String>> {
 ///
 /// When the permissions can't be read.
 pub async fn may_change(by: &impl HasPermissions, account: &impl HasPermissions) -> laravel::Result<bool> {
-    let (by_id, by_super_admin) = holder(by);
-    let (id, super_admin) = holder(account);
-    if super_admin && !by_super_admin && id != by_id {
+    let (by_key, by_super_admin) = holder(by);
+    let (key, super_admin) = holder(account);
+    if super_admin && !by_super_admin && key != by_key {
         return Ok(false);
     }
 
     Ok(held_beyond(by, account).await?.is_empty())
 }
 
-/// Reads what each of the users with these ids holds in one query, for a page that asks [`may_change`] or
-/// [`HasPermissions`](crate::HasPermissions) about many of them: for the rest of the request, asking costs nothing.
+/// Reads what each of the holders with these ids in `tables` holds in one query, for a page that asks
+/// [`may_change`] or [`HasPermissions`] about many of them: for the rest of the request, asking costs nothing.
 ///
 /// # Errors
 ///
 /// When the permissions can't be read.
-pub async fn read_permissions_of(user_ids: &[i64]) -> laravel::Result<()> {
-    holdings::remember(user_ids).await
+pub async fn read_permissions_of(tables: HolderTables, ids: &[i64]) -> laravel::Result<()> {
+    holdings::remember(tables, ids).await
 }
 
 /// The permissions of the [`Catalog`] that `account` holds and `by` doesn't, in the order the interface lists them:
@@ -115,14 +159,14 @@ pub async fn read_permissions_of(user_ids: &[i64]) -> laravel::Result<()> {
 ///
 /// When the permissions can't be read.
 pub async fn held_beyond(by: &impl HasPermissions, account: &impl HasPermissions) -> laravel::Result<Vec<Permission>> {
-    let (by_id, by_super_admin) = holder(by);
-    let (id, _) = holder(account);
-    if by_super_admin || id == by_id {
+    let (by_key, by_super_admin) = holder(by);
+    let (key, _) = holder(account);
+    if by_super_admin || key == by_key {
         return Ok(Vec::new());
     }
 
-    let held = holdings::of(by_id).await?;
-    let theirs = holdings::of(id).await?;
+    let held = holdings::of(by_key).await?;
+    let theirs = holdings::of(key).await?;
     let catalog = laravel::resolve::<Catalog>().await?;
     // A permission no module declares any more grants nothing, so it makes nobody stronger...
     Ok(catalog
@@ -136,14 +180,14 @@ pub async fn held_beyond(by: &impl HasPermissions, account: &impl HasPermissions
 
 /// Fails on `permissions` with [`TAKING_EXCEEDS_OWN`] unless the holder holds every one of `taken`.
 pub(crate) async fn ensure_may_take_for(holder: Option<Holder>, taken: &[String]) -> laravel::Result<()> {
-    let Some((id, false)) = holder else {
+    let Some((key, false)) = holder else {
         return Ok(());
     };
     if taken.is_empty() {
         return Ok(());
     }
 
-    let held = holdings::of(id).await?;
+    let held = holdings::of(key).await?;
     if !taken.iter().all(|name| held.contains(name)) {
         invalid!(permissions => TAKING_EXCEEDS_OWN);
     }

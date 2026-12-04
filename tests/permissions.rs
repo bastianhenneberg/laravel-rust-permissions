@@ -1,12 +1,12 @@
 mod common;
 
-use common::{DELETE_CONTACTS, MANAGE_ROLES, User, VIEW_CONTACTS};
+use common::{DELETE_CONTACTS, MANAGE_ROLES, ROBOT_TABLES, Robot, User, VIEW_CONTACTS};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use laravel_rust_permissions::{HasPermissions, Role, held_beyond, may_change, read_permissions_of};
+use laravel_rust_permissions::{HasPermissions, HolderTables, Role, held_beyond, may_change, read_permissions_of};
 
 #[laravel::test(app = common::create)]
 async fn a_user_without_roles_holds_no_permission(_app: Application) -> laravel::Result<()> {
@@ -172,7 +172,7 @@ async fn the_roles_of_many_users_come_by_user_and_sorted(_app: Application) -> l
     ada.assign_role(&admins).await?;
     bob.assign_role(&support).await?;
 
-    let roles = Role::of_users(&[ada.id, bob.id, nobody.id]).await?;
+    let roles = Role::of_holders(HolderTables::USERS, &[ada.id, bob.id, nobody.id]).await?;
     let names = |id: i64| roles[&id].iter().map(|role| role.name.as_str()).collect::<Vec<_>>();
 
     assert_eq!(names(ada.id), ["Admins", "Support"]);
@@ -273,7 +273,7 @@ async fn the_permissions_of_many_are_read_at_once(_app: Application) -> laravel:
         counter.fetch_add(1, Ordering::SeqCst);
     });
 
-    read_permissions_of(&[ada.id, bob.id, cy.id, dee.id, ada.id]).await?;
+    read_permissions_of(HolderTables::USERS, &[ada.id, bob.id, cy.id, dee.id, ada.id]).await?;
     assert_eq!(queries.swap(0, Ordering::SeqCst), 1);
 
     let mut held = Vec::new();
@@ -282,7 +282,7 @@ async fn the_permissions_of_many_are_read_at_once(_app: Application) -> laravel:
     }
     assert!(!may_change(&ada, &bob).await?);
     assert!(may_change(&cy, &bob).await?);
-    read_permissions_of(&[bob.id]).await?;
+    read_permissions_of(HolderTables::USERS, &[bob.id]).await?;
     assert_eq!(queries.load(Ordering::SeqCst), 0);
     assert_eq!(
         held,
@@ -293,6 +293,55 @@ async fn the_permissions_of_many_are_read_at_once(_app: Application) -> laravel:
             vec![],
         ]
     );
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn another_kind_of_holder_keeps_its_own_roles_and_permissions(_app: Application) -> laravel::Result<()> {
+    let sales = create!(Role { name: "Sales" }).await?;
+    sales.grant(&VIEW_CONTACTS).await?;
+    let ada = User::named("Ada").await?;
+    ada.give_permission(&MANAGE_ROLES).await?;
+    let robot = Robot::named("Importer").await?;
+    assert_eq!(robot.id, ada.id);
+    assert!(robot.permissions().await?.is_empty());
+
+    robot.assign_role(&sales).await?;
+    robot.assign_role(&sales).await?;
+    robot.give_permission(&DELETE_CONTACTS).await?;
+
+    assert_eq!(
+        robot.permissions().await?.into_iter().collect::<Vec<_>>(),
+        ["crm.contacts.delete", "crm.contacts.view"]
+    );
+    assert_eq!(
+        ada.permissions().await?.into_iter().collect::<Vec<_>>(),
+        ["admin.roles.manage"]
+    );
+    assert_eq!(robot.direct_permissions().await?, ["crm.contacts.delete"]);
+    assert_eq!(laravel::db::table("robot_roles").count().await?, 1);
+    assert_eq!(laravel::db::table("user_roles").count().await?, 0);
+    assert_eq!(
+        Role::of_holders(ROBOT_TABLES, &[robot.id]).await?[&robot.id]
+            .iter()
+            .map(|role| role.name.as_str())
+            .collect::<Vec<_>>(),
+        ["Sales"]
+    );
+    assert!(Role::of_holders(HolderTables::USERS, &[ada.id]).await?.is_empty());
+    assert_eq!(held_beyond(&ada, &robot).await?, [VIEW_CONTACTS, DELETE_CONTACTS]);
+
+    robot.sync_roles(&[]).await?;
+    robot.sync_permissions(&[VIEW_CONTACTS]).await?;
+    read_permissions_of(ROBOT_TABLES, &[robot.id]).await?;
+    assert_eq!(
+        robot.permissions().await?.into_iter().collect::<Vec<_>>(),
+        ["crm.contacts.view"]
+    );
+    robot.revoke_permission(&VIEW_CONTACTS).await?;
+    assert!(!robot.has_permission(&VIEW_CONTACTS).await?);
+    assert!(ada.has_permission(&MANAGE_ROLES).await?);
 
     Ok(())
 }

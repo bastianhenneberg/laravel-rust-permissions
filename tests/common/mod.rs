@@ -6,7 +6,7 @@ use laravel::model::{self, create, model};
 use laravel::testing::prelude::*;
 use laravel::view::Html;
 use laravel_rust_permissions::{
-    Catalog, HasPermissions, Permission, PermissionGroup, PermissionsServiceProvider, RequirePermission,
+    Catalog, HasPermissions, HolderTables, Permission, PermissionGroup, PermissionsServiceProvider, RequirePermission,
 };
 
 pub const VIEW_CONTACTS: Permission = Permission::new("crm.contacts.view", "View contacts");
@@ -44,6 +44,35 @@ impl User {
             password: "secret"
         })
         .await
+    }
+}
+
+pub const ROBOT_TABLES: HolderTables = HolderTables {
+    roles: "robot_roles",
+    permissions: "robot_permissions",
+    key: "robot_id",
+};
+
+/// A second kind of holder, with tables of its own.
+#[model]
+pub struct Robot {
+    pub id: i64,
+    pub name: String,
+}
+
+impl HasPermissions for Robot {
+    fn holder_tables(&self) -> HolderTables {
+        ROBOT_TABLES
+    }
+
+    fn permission_holder_id(&self) -> i64 {
+        self.id
+    }
+}
+
+impl Robot {
+    pub async fn named(name: &str) -> laravel::Result<Self> {
+        create!(Robot { name }).await
     }
 }
 

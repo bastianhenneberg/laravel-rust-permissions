@@ -1,14 +1,13 @@
 use std::collections::{BTreeSet, HashMap};
 
-use laravel::db;
+use laravel::db::{self, col};
 use laravel::model::{create, model, update};
 use laravel::time::Timestamp;
 use laravel::validation::invalid;
 
 use crate::grant::{ensure_may_grant_for, ensure_may_take_for};
 use crate::kept::{Holder, KeptForSelf, holder};
-use crate::user::UserRole;
-use crate::{Catalog, HasPermissions, Permission, holdings};
+use crate::{Catalog, HasPermissions, HolderTables, Permission, holdings};
 
 /// The error on `name` when another role already has it. Translate it by this text.
 pub const NAME_TAKEN: &str = "Another role already has this name.";
@@ -227,31 +226,32 @@ impl Role {
         Ok(())
     }
 
-    /// The roles of each of these users by the user's key, each list sorted by name; a user without
-    /// roles has no entry. Two queries however many users, for a list of users with their roles.
+    /// The roles of each of the holders with these ids in `tables`, by the holder's key, each list sorted by name; a
+    /// holder without roles has no entry. Two queries however many holders, for a list of holders with their roles.
     ///
     /// # Errors
     ///
     /// Fails when the database can't be read.
-    pub async fn of_users(user_ids: &[i64]) -> laravel::Result<HashMap<i64, Vec<Self>>> {
-        let held = UserRole::query()
-            .filter(UserRole::user_id.is_in(user_ids.to_vec()))
+    pub async fn of_holders(tables: HolderTables, ids: &[i64]) -> laravel::Result<HashMap<i64, Vec<Self>>> {
+        let held: Vec<(i64, i64)> = db::table(tables.roles)
+            .select([tables.key, "role_id"])
+            .filter(col(tables.key).is_in(ids.to_vec()))
             .get()
             .await?;
         let roles = Self::query()
-            .filter(Self::id.is_in(held.iter().map(|pair| pair.role_id).collect::<Vec<_>>()))
+            .filter(Self::id.is_in(held.iter().map(|&(_, role_id)| role_id).collect::<Vec<_>>()))
             .order_by(Self::name)
             .get()
             .await?;
 
-        let mut by_user: HashMap<i64, Vec<Self>> = HashMap::new();
+        let mut by_holder: HashMap<i64, Vec<Self>> = HashMap::new();
         for role in roles {
-            for pair in held.iter().filter(|pair| pair.role_id == role.id) {
-                by_user.entry(pair.user_id).or_default().push(role.clone());
+            for &(holder, _) in held.iter().filter(|&&(_, role_id)| role_id == role.id) {
+                by_holder.entry(holder).or_default().push(role.clone());
             }
         }
 
-        Ok(by_user)
+        Ok(by_holder)
     }
 
     /// The names of the permissions stored for the role, sorted. A [system role](Self::is_system)

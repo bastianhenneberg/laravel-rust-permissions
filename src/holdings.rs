@@ -1,35 +1,50 @@
-//! The permissions each user holds, remembered for the rest of the current request.
+//! The permissions each holder holds, remembered for the rest of the current request.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use laravel::db::{self, col};
 
-use crate::Catalog;
+use crate::{Catalog, HasPermissions, HolderTables};
 
 pub(crate) type Held = Arc<BTreeSet<String>>;
 
-type Remembered = Arc<Mutex<HashMap<i64, Held>>>;
-
-pub(crate) async fn of(user_id: i64) -> laravel::Result<Held> {
-    let remembered = remembered().await;
-
-    if let Some(held) = lock(&remembered).get(&user_id) {
-        return Ok(Arc::clone(held));
-    }
-
-    let held = Arc::new(load(user_id).await?);
-    lock(&remembered).insert(user_id, Arc::clone(&held));
-
-    Ok(held)
+/// A holder among all kinds of holders: user 5 and service account 5 are two.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct Key {
+    pub(crate) tables: HolderTables,
+    pub(crate) id: i64,
 }
 
-/// Reads the permissions of all these users at once, so that a page asking about each of many costs one query.
-pub(crate) async fn remember(user_ids: &[i64]) -> laravel::Result<()> {
+type Remembered = Arc<Mutex<HashMap<Key, Held>>>;
+
+pub(crate) fn key(holder: &(impl HasPermissions + ?Sized)) -> Key {
+    Key {
+        tables: holder.holder_tables(),
+        id: holder.permission_holder_id(),
+    }
+}
+
+pub(crate) async fn of(key: Key) -> laravel::Result<Held> {
+    remember(key.tables, &[key.id]).await?;
+    let remembered = remembered().await;
+    let held = lock(&remembered).get(&key).map(Arc::clone);
+
+    Ok(held.unwrap_or_default())
+}
+
+/// Reads the permissions of all these holders at once, so that a page asking about each of many costs one query.
+// One query for every way a permission arrives: through roles, directly, and the whole catalog through a system
+// role, flagged by the last column...
+pub(crate) async fn remember(tables: HolderTables, ids: &[i64]) -> laravel::Result<()> {
     let remembered = remembered().await;
     let missing: Vec<i64> = {
         let known = lock(&remembered);
-        let mut missing: Vec<i64> = user_ids.iter().copied().filter(|id| !known.contains_key(id)).collect();
+        let mut missing: Vec<i64> = ids
+            .iter()
+            .copied()
+            .filter(|&id| !known.contains_key(&Key { tables, id }))
+            .collect();
         missing.sort_unstable();
         missing.dedup();
         missing
@@ -38,23 +53,30 @@ pub(crate) async fn remember(user_ids: &[i64]) -> laravel::Result<()> {
         return Ok(());
     }
 
-    let rows: Vec<(i64, String, bool)> = db::query!(
-        "SELECT user_roles.user_id, role_permissions.permission, false AS everything
-           FROM user_roles JOIN role_permissions ON role_permissions.role_id = user_roles.role_id
-          WHERE user_roles.user_id IN ({...missing})
-         UNION ALL
-         SELECT user_id, permission, false FROM user_permissions WHERE user_id IN ({...missing})
-         UNION ALL
-         SELECT user_roles.user_id, roles.name, true
-           FROM user_roles JOIN roles ON roles.id = user_roles.role_id
-          WHERE roles.is_system AND user_roles.user_id IN ({...missing})"
-    )
-    .select_as()
+    let holder = format!("h.{} as holder", tables.key);
+    let key = format!("h.{}", tables.key);
+    let rows: Vec<(i64, String, bool)> = db::union_all([
+        db::table(format!("{} as h", tables.roles))
+            .join("role_permissions as p", col("p.role_id").eq(col("h.role_id")))
+            .select([holder.as_str(), "p.permission"])
+            .add_select([db::raw!("false").alias("everything")])
+            .filter(col(key.as_str()).is_in(missing.clone())),
+        db::table(format!("{} as h", tables.permissions))
+            .select([holder.as_str(), "h.permission"])
+            .add_select([db::raw!("false").alias("everything")])
+            .filter(col(key.as_str()).is_in(missing.clone())),
+        db::table(format!("{} as h", tables.roles))
+            .join("roles as r", col("r.id").eq(col("h.role_id")))
+            .select([holder.as_str(), "r.name"])
+            .add_select([db::raw!("true").alias("everything")])
+            .filter(col("r.is_system").eq(true) & col(key.as_str()).is_in(missing.clone())),
+    ])
+    .get()
     .await?;
 
     let mut held: HashMap<i64, (BTreeSet<String>, bool)> = missing.iter().map(|&id| (id, Default::default())).collect();
-    for (user_id, permission, through_system_role) in rows {
-        let (permissions, everything) = held.entry(user_id).or_default();
+    for (id, permission, through_system_role) in rows {
+        let (permissions, everything) = held.entry(id).or_default();
         if through_system_role {
             *everything = true;
         } else {
@@ -64,21 +86,21 @@ pub(crate) async fn remember(user_ids: &[i64]) -> laravel::Result<()> {
 
     let catalog = laravel::resolve::<Catalog>().await?;
     let mut known = lock(&remembered);
-    for (user_id, (mut permissions, everything)) in held {
+    for (id, (mut permissions, everything)) in held {
         if everything {
             permissions.extend(catalog.names().map(str::to_owned));
         }
-        known.entry(user_id).or_insert_with(|| Arc::new(permissions));
+        known.entry(Key { tables, id }).or_insert_with(|| Arc::new(permissions));
     }
 
     Ok(())
 }
 
-pub(crate) async fn forget(user_id: i64) {
-    lock(&remembered().await).remove(&user_id);
+pub(crate) async fn forget(key: Key) {
+    lock(&remembered().await).remove(&key);
 }
 
-/// A role changed, which touches every user holding it...
+/// A role changed, which touches every holder of it...
 pub(crate) async fn forget_everyone() {
     lock(&remembered().await).clear();
 }
@@ -87,49 +109,6 @@ async fn remembered() -> Remembered {
     laravel::once(async || Remembered::default()).await
 }
 
-fn lock(remembered: &Remembered) -> std::sync::MutexGuard<'_, HashMap<i64, Held>> {
+fn lock(remembered: &Remembered) -> std::sync::MutexGuard<'_, HashMap<Key, Held>> {
     remembered.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-// One query for every way a permission arrives: through roles, directly, and the whole catalog
-// through a system role, flagged by the second column...
-async fn load(user_id: i64) -> laravel::Result<BTreeSet<String>> {
-    let roles = db::table("user_roles")
-        .select(["role_id"])
-        .filter(col("user_id").eq(user_id));
-
-    let rows: Vec<(String, bool)> = db::union_all([
-        db::table("role_permissions")
-            .select(["permission"])
-            .add_select([db::raw!("false").alias("everything")])
-            .filter(col("role_id").is_in(roles.clone())),
-        db::table("user_permissions")
-            .select(["permission"])
-            .add_select([db::raw!("false").alias("everything")])
-            .filter(col("user_id").eq(user_id)),
-        db::table("roles")
-            .select(["name"])
-            .add_select([db::raw!("true").alias("everything")])
-            .filter(col("is_system").eq(true) & col("id").is_in(roles)),
-    ])
-    .get()
-    .await?;
-
-    let mut held = BTreeSet::new();
-    let mut everything = false;
-
-    for (permission, through_system_role) in rows {
-        if through_system_role {
-            everything = true;
-        } else {
-            held.insert(permission);
-        }
-    }
-
-    if everything {
-        let catalog = laravel::resolve::<Catalog>().await?;
-        held.extend(catalog.names().map(str::to_owned));
-    }
-
-    Ok(held)
 }

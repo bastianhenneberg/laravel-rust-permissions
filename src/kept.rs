@@ -7,13 +7,14 @@ use laravel::auth::Authenticatable;
 use laravel::http::Request;
 use laravel::validation::invalid;
 
-use crate::{HasPermissions, Permission, holdings};
+use crate::holdings::{self, Key};
+use crate::{HasPermissions, Permission};
 
 /// The error when a change would take a kept permission from the person making it. Translate it by this text.
 pub const KEPT_FOR_SELF: &str = "You cannot take this permission from yourself.";
 
 /// Who holds permissions: their key and whether they are a super admin.
-pub(crate) type Holder = (i64, bool);
+pub(crate) type Holder = (Key, bool);
 
 type Actor<'a> = Pin<Box<dyn Future<Output = laravel::Result<Option<Holder>>> + Send + 'a>>;
 
@@ -81,20 +82,20 @@ impl KeptForSelf {
     ) -> laravel::Result<()> {
         let kept = ensure_kept(before, &self.held_for(holder).await?);
         if kept.is_err()
-            && let Some((id, _)) = holder
+            && let Some((key, _)) = holder
         {
-            holdings::forget(id).await;
+            holdings::forget(key).await;
         }
 
         kept
     }
 
     pub(crate) async fn held_for(&self, holder: Option<Holder>) -> laravel::Result<Vec<Permission>> {
-        let Some((id, false)) = holder else {
+        let Some((key, false)) = holder else {
             return Ok(Vec::new());
         };
 
-        let held = holdings::of(id).await?;
+        let held = holdings::of(key).await?;
 
         Ok(self
             .permissions
@@ -105,8 +106,8 @@ impl KeptForSelf {
     }
 }
 
-pub(crate) fn holder(user: &impl HasPermissions) -> Holder {
-    (user.permission_holder_id(), user.is_super_admin())
+pub(crate) fn holder(holder: &impl HasPermissions) -> Holder {
+    (holdings::key(holder), holder.is_super_admin())
 }
 
 fn ensure_kept(before: &[Permission], now: &[Permission]) -> laravel::Result<()> {
