@@ -5,7 +5,9 @@
 //!
 //! Nobody hands out more than they hold: roles and the user pages refuse to grant a permission the person
 //! granting doesn't hold, and [`ensure_may_grant`] makes the same check wherever else roles or permissions are
-//! given. A super admin holds everything.
+//! given. Nor does anyone take away what they don't hold: roles refuse to lose a permission the person changing or
+//! deleting them doesn't hold, and [`may_change`] tells whether someone may change an account at all, which holds
+//! nothing more than they do. A super admin holds everything.
 #![warn(
     missing_docs,
     missing_debug_implementations,
@@ -32,7 +34,7 @@ use serde::Serialize;
 
 pub use access::Access;
 pub use catalog::{Catalog, PermissionGroup, UNDECLARED};
-pub use grant::{GRANT_EXCEEDS_OWN, ensure_may_grant};
+pub use grant::{GRANT_EXCEEDS_OWN, TAKING_EXCEEDS_OWN, ensure_may_grant, may_change};
 pub use kept::{KEPT_FOR_SELF, KeptForSelf};
 pub use middleware::RequirePermission;
 pub use role::{NAME_TAKEN, Role, RoleInput, SYSTEM_ROLE_LOCKED};

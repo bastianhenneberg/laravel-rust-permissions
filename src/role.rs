@@ -5,7 +5,7 @@ use laravel::model::{create, model, update};
 use laravel::time::Timestamp;
 use laravel::validation::invalid;
 
-use crate::grant::ensure_may_grant_for;
+use crate::grant::{ensure_may_grant_for, ensure_may_take_for};
 use crate::kept::{Holder, KeptForSelf, holder};
 use crate::user::UserRole;
 use crate::{Catalog, HasPermissions, Permission, holdings};
@@ -95,8 +95,8 @@ impl Role {
     ///
     /// A validation error on `role` with [`SYSTEM_ROLE_LOCKED`], on `name` with [`NAME_TAKEN`], or on
     /// `permissions` with [`UNDECLARED`](crate::UNDECLARED), [`KEPT_FOR_SELF`](crate::KEPT_FOR_SELF) or, for a
-    /// permission it adds that `by` doesn't hold, [`GRANT_EXCEEDS_OWN`](crate::GRANT_EXCEEDS_OWN); otherwise when
-    /// the database can't be written.
+    /// permission it adds that `by` doesn't hold, [`GRANT_EXCEEDS_OWN`](crate::GRANT_EXCEEDS_OWN), or for one it
+    /// takes away, [`TAKING_EXCEEDS_OWN`](crate::TAKING_EXCEEDS_OWN); otherwise when the database can't be written.
     pub async fn update_as(&mut self, by: &impl HasPermissions, input: RoleInput) -> laravel::Result<()> {
         self.update_for(Some(holder(by)), input).await
     }
@@ -111,6 +111,11 @@ impl Role {
             .copied()
             .collect();
         ensure_may_grant_for(holder, &[], &added).await?;
+        let taken: Vec<String> = before
+            .into_iter()
+            .filter(|name| !permissions.iter().any(|permission| permission.name == name))
+            .collect();
+        ensure_may_take_for(holder, &taken).await?;
         let kept = laravel::resolve::<KeptForSelf>().await?;
 
         undone_whole(db::transaction(async |_| {
@@ -125,19 +130,21 @@ impl Role {
         .await
     }
 
-    /// Delete the role as `by`; its holders lose what it granted. Undone when it would take a
+    /// Delete the role as `by`, who must hold everything it grants; its holders lose that. Undone when it would take a
     /// [kept permission](crate::PermissionsServiceProvider::keep_for_self) from `by`.
     ///
     /// # Errors
     ///
     /// A validation error on `role` with [`SYSTEM_ROLE_LOCKED`], or on `permissions` with
-    /// [`KEPT_FOR_SELF`](crate::KEPT_FOR_SELF); otherwise when the database can't be written.
+    /// [`TAKING_EXCEEDS_OWN`](crate::TAKING_EXCEEDS_OWN) or [`KEPT_FOR_SELF`](crate::KEPT_FOR_SELF); otherwise when
+    /// the database can't be written.
     pub async fn delete_as(self, by: &impl HasPermissions) -> laravel::Result<()> {
         self.delete_for(Some(holder(by))).await
     }
 
     pub(crate) async fn delete_for(self, holder: Option<Holder>) -> laravel::Result<()> {
         ensure_not_system(&self)?;
+        ensure_may_take_for(holder, &self.permissions().await?).await?;
         let kept = laravel::resolve::<KeptForSelf>().await?;
 
         undone_whole(db::transaction(async |_| {

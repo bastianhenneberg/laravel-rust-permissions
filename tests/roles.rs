@@ -4,7 +4,7 @@ use common::{DELETE_CONTACTS, MANAGE_ROLES, User, VIEW_CONTACTS};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel_rust_permissions::{
-    GRANT_EXCEEDS_OWN, HasPermissions, KEPT_FOR_SELF, KeptForSelf, NAME_TAKEN, Role, UNDECLARED,
+    GRANT_EXCEEDS_OWN, HasPermissions, KEPT_FOR_SELF, KeptForSelf, NAME_TAKEN, Role, TAKING_EXCEEDS_OWN, UNDECLARED,
 };
 
 async fn manager() -> laravel::Result<User> {
@@ -105,9 +105,11 @@ async fn a_role_is_created_with_its_permissions(app: Application) -> laravel::Re
 async fn a_role_is_renamed_and_its_permissions_replaced(app: Application) -> laravel::Result<()> {
     let sales = create!(Role { name: "Sales" }).await?;
     sales.sync_permissions(&[VIEW_CONTACTS, DELETE_CONTACTS]).await?;
+    let manager = manager().await?;
+    manager.give_permission(&DELETE_CONTACTS).await?;
 
     app.put(format!("/admin/roles/{}", sales.id))
-        .acting_as(&manager().await?)
+        .acting_as(&manager)
         .form([("name", "Field sales"), ("permissions[]", "crm.contacts.view")])
         .follow_redirects()
         .await
@@ -130,9 +132,11 @@ async fn a_role_is_renamed_and_its_permissions_replaced(app: Application) -> lar
 async fn a_role_keeps_its_name_and_unticking_everything_clears_it(app: Application) -> laravel::Result<()> {
     let sales = create!(Role { name: "Sales" }).await?;
     sales.grant(&VIEW_CONTACTS).await?;
+    let manager = manager().await?;
+    manager.give_permission(&VIEW_CONTACTS).await?;
 
     app.put(format!("/admin/roles/{}", sales.id))
-        .acting_as(&manager().await?)
+        .acting_as(&manager)
         .form([("name", "Sales")])
         .await
         .assert_redirect_to("/admin/roles");
@@ -182,9 +186,11 @@ async fn deleting_a_role_takes_its_permissions_from_its_holders(app: Application
     sales.grant(&VIEW_CONTACTS).await?;
     let bob = User::named("Bob").await?;
     bob.assign_role(&sales).await?;
+    let manager = manager().await?;
+    manager.give_permission(&VIEW_CONTACTS).await?;
 
     app.delete(format!("/admin/roles/{}", sales.id))
-        .acting_as(&manager().await?)
+        .acting_as(&manager)
         .follow_redirects()
         .await
         .assert_inertia()
@@ -433,6 +439,31 @@ async fn the_role_form_grants_only_what_its_user_holds(app: Application) -> lara
         .await
         .assert_invalid_messages(&[("permissions", GRANT_EXCEEDS_OWN)]);
     assert_eq!(Role::query().count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn the_role_form_takes_only_what_its_user_holds(app: Application) -> laravel::Result<()> {
+    let ada = manager().await?;
+    ada.give_permission(&VIEW_CONTACTS).await?;
+    let cleaners = create!(Role { name: "Cleaners" }).await?;
+    cleaners.sync_permissions(&[VIEW_CONTACTS, DELETE_CONTACTS]).await?;
+
+    app.put(format!("/admin/roles/{}", cleaners.id))
+        .acting_as(&ada)
+        .form([("name", "Cleaners"), ("permissions[]", "crm.contacts.view")])
+        .await
+        .assert_invalid_messages(&[("permissions", TAKING_EXCEEDS_OWN)]);
+    app.delete(format!("/admin/roles/{}", cleaners.id))
+        .acting_as(&ada)
+        .await
+        .assert_invalid_messages(&[("permissions", TAKING_EXCEEDS_OWN)]);
+
+    assert_eq!(
+        Role::find_or_fail(cleaners.id).await?.permissions().await?,
+        ["crm.contacts.delete", "crm.contacts.view"]
+    );
 
     Ok(())
 }

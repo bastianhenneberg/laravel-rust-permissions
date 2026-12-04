@@ -1,4 +1,5 @@
-//! Nobody hands out more than they hold: neither to others nor, by giving themselves a role, to themselves.
+//! Nobody hands out more than they hold: neither to others nor, by giving themselves a role, to themselves. Nor
+//! does anyone take away what they don't hold, or change an account that holds more than they do.
 
 use std::collections::BTreeSet;
 
@@ -11,6 +12,10 @@ use crate::{Catalog, HasPermissions, Permission, Role, holdings};
 /// The error on `roles` or `permissions` when someone grants a permission they don't hold themselves. Translate it
 /// by this text.
 pub const GRANT_EXCEEDS_OWN: &str = "You can only grant what you hold yourself.";
+
+/// The error on `permissions` when someone takes a permission from a role, or deletes a role, while they don't hold
+/// what it loses. Translate it by this text.
+pub const TAKING_EXCEEDS_OWN: &str = "You can only take away what you hold yourself.";
 
 /// Fails unless `by` holds every permission that `roles` and `permissions` grant: a [system role](Role::is_system)
 /// grants the whole [`Catalog`]. Pass only what a change **adds**, so that keeping what someone already has needs
@@ -70,4 +75,49 @@ async fn granted_by(roles: &[Role]) -> laravel::Result<BTreeSet<String>> {
         .await?
         .into_iter()
         .collect())
+}
+
+/// Whether `by` may change `account` at all, such as rename, deactivate or take roles from it: only when `account`
+/// holds no permission of the [`Catalog`] that `by` doesn't. So nobody weakens someone who holds more than they do.
+/// Everyone may change themselves; a super admin may change anyone, and only a super admin changes one.
+///
+/// What a change adds still needs [`ensure_may_grant`].
+///
+/// # Errors
+///
+/// When the permissions can't be read.
+pub async fn may_change(by: &impl HasPermissions, account: &impl HasPermissions) -> laravel::Result<bool> {
+    let (by_id, by_super_admin) = holder(by);
+    let (id, super_admin) = holder(account);
+    if by_super_admin || id == by_id {
+        return Ok(true);
+    }
+    if super_admin {
+        return Ok(false);
+    }
+
+    let held = holdings::of(by_id).await?;
+    let theirs = holdings::of(id).await?;
+    let catalog = laravel::resolve::<Catalog>().await?;
+    // A permission no module declares any more grants nothing, so it makes nobody stronger...
+    Ok(catalog
+        .names()
+        .all(|name| held.contains(name) || !theirs.contains(name)))
+}
+
+/// Fails on `permissions` with [`TAKING_EXCEEDS_OWN`] unless the holder holds every one of `taken`.
+pub(crate) async fn ensure_may_take_for(holder: Option<Holder>, taken: &[String]) -> laravel::Result<()> {
+    let Some((id, false)) = holder else {
+        return Ok(());
+    };
+    if taken.is_empty() {
+        return Ok(());
+    }
+
+    let held = holdings::of(id).await?;
+    if !taken.iter().all(|name| held.contains(name)) {
+        invalid!(permissions => TAKING_EXCEEDS_OWN);
+    }
+
+    Ok(())
 }

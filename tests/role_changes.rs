@@ -6,6 +6,7 @@ use laravel::testing::prelude::*;
 use laravel::validation::{InvalidInput, Validate};
 use laravel_rust_permissions::{
     GRANT_EXCEEDS_OWN, HasPermissions, KEPT_FOR_SELF, NAME_TAKEN, Role, RoleInput, SYSTEM_ROLE_LOCKED,
+    TAKING_EXCEEDS_OWN,
 };
 
 fn input(name: &str, permissions: &[&str]) -> RoleInput {
@@ -70,6 +71,47 @@ async fn nobody_grants_a_role_more_than_they_hold(_app: Application) -> laravel:
         input("Everything", &["crm.contacts.delete", "admin.roles.manage"]),
     )
     .await?;
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn nobody_takes_from_a_role_what_they_dont_hold(_app: Application) -> laravel::Result<()> {
+    let ada = User::named("Ada").await?;
+    ada.give_permission(&VIEW_CONTACTS).await?;
+    let mut cleaners = Role::create_as(
+        &root().await?,
+        input("Cleaners", &["crm.contacts.delete", "crm.contacts.view"]),
+    )
+    .await?;
+
+    assert_eq!(
+        refusal(
+            cleaners
+                .update_as(&ada, input("Cleaners", &["crm.contacts.view"]))
+                .await
+        ),
+        [("permissions".to_owned(), TAKING_EXCEEDS_OWN.to_owned())]
+    );
+    assert_eq!(
+        cleaners.permissions().await?,
+        ["crm.contacts.delete", "crm.contacts.view"]
+    );
+    assert_eq!(
+        refusal(cleaners.clone().delete_as(&ada).await),
+        [("permissions".to_owned(), TAKING_EXCEEDS_OWN.to_owned())]
+    );
+    assert!(Role::query().find(cleaners.id).await?.is_some());
+
+    // What she holds herself she may take away...
+    cleaners
+        .update_as(&ada, input("Cleaners", &["crm.contacts.delete"]))
+        .await?;
+    assert_eq!(cleaners.permissions().await?, ["crm.contacts.delete"]);
+
+    // ...and a super admin anything.
+    cleaners.delete_as(&root().await?).await?;
+    assert_eq!(Role::query().count().await?, 0);
 
     Ok(())
 }
