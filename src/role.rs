@@ -22,12 +22,14 @@ pub const SYSTEM_ROLE_LOCKED: &str = "A system role can't be changed or deleted.
 #[derive(Debug)]
 #[validate(authenticated)]
 pub struct RoleInput {
-    /// The role's name, unique among roles, without control characters such as NUL. That error reads "The
-    /// :attribute field can't contain control characters."; translate it by this text.
+    /// The role's name, unique among roles, without control characters such as NUL nor format characters such as a
+    /// right-to-left override, apart from the zero width joiner and non-joiner that some scripts and emoji need. That
+    /// error reads "The :attribute field can't contain control or invisible characters."; translate it by this text.
     #[validate(
         required,
         max_length(255),
-        not_regex(r"\p{Cc}").message("The :attribute field can't contain control characters.")
+        not_regex(r"[\p{Cc}\p{Cf}&&[^\x{200C}\x{200D}]]")
+            .message("The :attribute field can't contain control or invisible characters.")
     )]
     pub name: String,
     /// The names of the permissions it grants, each declared in the [`Catalog`].
