@@ -78,8 +78,9 @@ async fn granted_by(roles: &[Role]) -> laravel::Result<BTreeSet<String>> {
 }
 
 /// Whether `by` may change `account` at all, such as rename, deactivate or take roles from it: only when `account`
-/// holds no permission of the [`Catalog`] that `by` doesn't. So nobody weakens someone who holds more than they do.
-/// Everyone may change themselves; a super admin may change anyone, and only a super admin changes one.
+/// holds no permission of the [`Catalog`] that `by` doesn't, as [`held_beyond`] lists them. So nobody weakens someone
+/// who holds more than they do. Everyone may change themselves; a super admin may change anyone, and only a super
+/// admin changes one.
 ///
 /// What a change adds still needs [`ensure_may_grant`].
 ///
@@ -89,11 +90,25 @@ async fn granted_by(roles: &[Role]) -> laravel::Result<BTreeSet<String>> {
 pub async fn may_change(by: &impl HasPermissions, account: &impl HasPermissions) -> laravel::Result<bool> {
     let (by_id, by_super_admin) = holder(by);
     let (id, super_admin) = holder(account);
-    if by_super_admin || id == by_id {
-        return Ok(true);
-    }
-    if super_admin {
+    if super_admin && !by_super_admin && id != by_id {
         return Ok(false);
+    }
+
+    Ok(held_beyond(by, account).await?.is_empty())
+}
+
+/// The permissions of the [`Catalog`] that `account` holds and `by` doesn't, in the order the interface lists them:
+/// why `by` may not [change](may_change) it. None when `by` is a super admin or `account` themselves. Read once per
+/// request for each, however often asked.
+///
+/// # Errors
+///
+/// When the permissions can't be read.
+pub async fn held_beyond(by: &impl HasPermissions, account: &impl HasPermissions) -> laravel::Result<Vec<Permission>> {
+    let (by_id, by_super_admin) = holder(by);
+    let (id, _) = holder(account);
+    if by_super_admin || id == by_id {
+        return Ok(Vec::new());
     }
 
     let held = holdings::of(by_id).await?;
@@ -101,8 +116,12 @@ pub async fn may_change(by: &impl HasPermissions, account: &impl HasPermissions)
     let catalog = laravel::resolve::<Catalog>().await?;
     // A permission no module declares any more grants nothing, so it makes nobody stronger...
     Ok(catalog
-        .names()
-        .all(|name| held.contains(name) || !theirs.contains(name)))
+        .groups()
+        .iter()
+        .flat_map(|group| group.permissions)
+        .filter(|permission| theirs.contains(permission.name) && !held.contains(permission.name))
+        .copied()
+        .collect())
 }
 
 /// Fails on `permissions` with [`TAKING_EXCEEDS_OWN`] unless the holder holds every one of `taken`.

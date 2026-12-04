@@ -3,7 +3,7 @@ mod common;
 use common::{DELETE_CONTACTS, MANAGE_ROLES, User, VIEW_CONTACTS};
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use laravel_rust_permissions::{HasPermissions, Role};
+use laravel_rust_permissions::{HasPermissions, Role, held_beyond, may_change};
 
 #[laravel::test(app = common::create)]
 async fn a_user_without_roles_holds_no_permission(_app: Application) -> laravel::Result<()> {
@@ -208,6 +208,41 @@ async fn a_system_role_holds_the_whole_catalog_without_entries_of_its_own(_app: 
     ada.remove_role(&administrator).await?;
 
     assert!(!ada.has_permission(&VIEW_CONTACTS).await?);
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn what_someone_holds_beyond_you_stands_in_the_way_of_changing_them(_app: Application) -> laravel::Result<()> {
+    let ada = User::named("Ada").await?;
+    ada.give_permission(&VIEW_CONTACTS).await?;
+    let bob = User::named("Bob").await?;
+    let sales = create!(Role { name: "Sales" }).await?;
+    sales.grant(&VIEW_CONTACTS).await?;
+    sales.grant(&DELETE_CONTACTS).await?;
+    bob.assign_role(&sales).await?;
+    let cy = User::named("Cy").await?;
+    cy.give_permission(&MANAGE_ROLES).await?;
+    let root = create!(User {
+        name: "Root",
+        password: "secret",
+        is_super_admin: true
+    })
+    .await?;
+
+    assert_eq!(held_beyond(&ada, &bob).await?, [DELETE_CONTACTS]);
+    assert!(!may_change(&ada, &bob).await?);
+    // No more permissions than Ada, but another one, stands in the way as well...
+    assert_eq!(held_beyond(&ada, &cy).await?, [MANAGE_ROLES]);
+    assert!(!may_change(&ada, &cy).await?);
+
+    assert_eq!(held_beyond(&bob, &ada).await?, []);
+    assert!(may_change(&bob, &ada).await?);
+    assert_eq!(held_beyond(&ada, &ada).await?, []);
+    assert_eq!(held_beyond(&root, &bob).await?, []);
+    assert!(may_change(&root, &bob).await?);
+    // Only a super admin changes one, whatever else anyone holds...
+    assert!(!may_change(&bob, &root).await?);
 
     Ok(())
 }
