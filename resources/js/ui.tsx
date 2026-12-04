@@ -7,7 +7,7 @@ export interface PermissionsTableColumn<T> {
     cell: (row: T) => ReactNode;
     sortable?: boolean | 'desc-first';
     hideable?: boolean;
-    showFrom?: 'sm' | 'md' | 'lg';
+    showFrom?: 'sm' | 'md' | 'lg' | '2xl';
     className?: string;
 }
 

@@ -32,7 +32,7 @@ const en = {
     'permissions.users.roles_hint': 'Each role brings its permissions along.',
     'permissions.users.no_roles': 'There are no roles yet.',
     'permissions.users.direct': 'Additional permissions',
-    'permissions.users.direct_hint': 'Given to this user only, on top of their roles.',
+    'permissions.users.direct_hint': 'Given to this account only, on top of its roles.',
     'permissions.users.through_role': 'through a role',
 } as const;
 
@@ -67,7 +67,7 @@ const de: Record<MessageKey, string> = {
     'permissions.users.roles_hint': 'Jede Rolle bringt ihre Rechte mit.',
     'permissions.users.no_roles': 'Es gibt noch keine Rollen.',
     'permissions.users.direct': 'Zusätzliche Rechte',
-    'permissions.users.direct_hint': 'Nur für diesen Benutzer, zusätzlich zu seinen Rollen.',
+    'permissions.users.direct_hint': 'Nur für dieses Konto, zusätzlich zu seinen Rollen.',
     'permissions.users.through_role': 'über Rolle',
 };
 
