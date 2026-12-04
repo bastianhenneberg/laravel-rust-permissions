@@ -1,6 +1,6 @@
 import { type ReactNode } from 'react';
 
-import { type PermissionsComponents, type PermissionsTableProps, PermissionsUi } from '../ui';
+import { type PermissionsComponents, type PermissionsTableProps, PermissionsUi } from '../../vendor/permissions/ui';
 
 // Plain elements in place of the application's components: the tests check the pages, not how an
 // application draws them...

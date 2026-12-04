@@ -2,8 +2,8 @@ import { usePage } from '@inertiajs/react';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
-import { type MessageKey, messages } from '../../i18n';
-import Form from '../../pages/permissions/roles/Form';
+import { type MessageKey, messages } from '../../vendor/permissions/i18n';
+import Form from '../../pages/vendor/permissions/roles/Form';
 import { Ui } from '../ui';
 
 const groups = [{ label: 'Users', permissions: [{ name: 'users.view', label: 'View users' }] }];

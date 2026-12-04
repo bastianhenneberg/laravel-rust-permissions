@@ -2,11 +2,15 @@
 
 mod common;
 
+use std::fs;
+use std::path::PathBuf;
+
 use common::{DELETE_CONTACTS, MANAGE_ROLES, User, VIEW_CONTACTS};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel_rust_permissions::{
     GRANT_EXCEEDS_OWN, HasPermissions, KEPT_FOR_SELF, KeptForSelf, NAME_TAKEN, Role, TAKING_EXCEEDS_OWN, UNDECLARED,
+    assert_ui_current,
 };
 
 async fn manager() -> laravel::Result<User> {
@@ -26,7 +30,7 @@ async fn the_list_shows_every_role_with_its_permission_count(app: Application) -
         .acting_as(&manager().await?)
         .await
         .assert_inertia()
-        .component("permissions/roles/Index")
+        .component("vendor/permissions/roles/Index")
         .has_count("roles", 2)
         .first("roles", |role| {
             role.equals("name", "Accounting").equals("permissions", 0).etc()
@@ -109,7 +113,7 @@ async fn the_form_shows_the_declared_permissions_by_group(app: Application) -> l
         .acting_as(&manager().await?)
         .await
         .assert_inertia()
-        .component("permissions/roles/Form")
+        .component("vendor/permissions/roles/Form")
         .equals("role.name", "Sales")
         .satisfies("action", |action: String| {
             action.ends_with(&format!("/admin/roles/{}", sales.id))
@@ -138,7 +142,7 @@ async fn a_role_is_created_with_its_permissions(app: Application) -> laravel::Re
         .follow_redirects()
         .await
         .assert_inertia()
-        .component("permissions/roles/Index")
+        .component("vendor/permissions/roles/Index")
         .flash(
             "toast",
             json!({ "type": "success", "message": "permissions.roles.created" }),
@@ -164,7 +168,7 @@ async fn a_role_is_renamed_and_its_permissions_replaced(app: Application) -> lar
         .follow_redirects()
         .await
         .assert_inertia()
-        .component("permissions/roles/Index")
+        .component("vendor/permissions/roles/Index")
         .flash(
             "toast",
             json!({ "type": "success", "message": "permissions.roles.saved" }),
@@ -244,7 +248,7 @@ async fn deleting_a_role_takes_its_permissions_from_its_holders(app: Application
         .follow_redirects()
         .await
         .assert_inertia()
-        .component("permissions/roles/Index")
+        .component("vendor/permissions/roles/Index")
         .flash(
             "toast",
             json!({ "type": "success", "message": "permissions.roles.deleted" }),
@@ -281,7 +285,7 @@ async fn nobody_takes_a_kept_permission_from_themselves_through_a_role(app: Appl
         .follow_redirects()
         .await
         .assert_inertia()
-        .component("permissions/roles/Form")
+        .component("vendor/permissions/roles/Form")
         .missing_flash("toast");
 
     // Both are undone whole, the name included...
@@ -368,7 +372,7 @@ async fn the_form_shows_a_system_role_with_every_permission(app: Application) ->
         .acting_as(&manager().await?)
         .await
         .assert_inertia()
-        .component("permissions/roles/Form")
+        .component("vendor/permissions/roles/Form")
         .equals("role.is_system", true)
         .equals(
             "granted",
@@ -390,7 +394,7 @@ async fn a_system_role_is_neither_changed_nor_deleted(app: Application) -> larav
         .follow_redirects()
         .await
         .assert_inertia()
-        .component("permissions/roles/Index")
+        .component("vendor/permissions/roles/Index")
         .flash(
             "toast",
             json!({ "type": "error", "message": "permissions.roles.system_locked" }),
@@ -401,7 +405,7 @@ async fn a_system_role_is_neither_changed_nor_deleted(app: Application) -> larav
         .follow_redirects()
         .await
         .assert_inertia()
-        .component("permissions/roles/Index")
+        .component("vendor/permissions/roles/Index")
         .flash(
             "toast",
             json!({ "type": "error", "message": "permissions.roles.system_locked" }),
@@ -514,6 +518,44 @@ async fn the_role_form_takes_only_what_its_user_holds(app: Application) -> larav
         Role::find_or_fail(cleaners.id).await?.permissions().await?,
         ["crm.contacts.delete", "crm.contacts.view"]
     );
+
+    Ok(())
+}
+
+fn base_path() -> PathBuf {
+    PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("permissions-ui")
+}
+
+fn writing_pages() -> Application {
+    common::configure()
+        .with_envs([("APP_BASE_PATH", base_path().to_string_lossy().into_owned())])
+        .create()
+}
+
+#[laravel::test(app = writing_pages)]
+async fn the_command_writes_the_pages_and_replaces_an_older_copy(app: Application) -> laravel::Result<()> {
+    let js = base_path().join("resources/js");
+    let left_over = js.join("vendor/permissions/Removed.tsx");
+    fs::create_dir_all(left_over.parent().expect("a folder"))?;
+    fs::write(&left_over, "export {};")?;
+    fs::write(js.join("app.tsx"), "// the application's own")?;
+
+    app.command("permissions:ui").await.assert_successful();
+
+    assert!(!left_over.exists());
+    assert_eq!(fs::read_to_string(js.join("app.tsx"))?, "// the application's own");
+    let index = fs::read_to_string(js.join("pages/vendor/permissions/roles/Index.tsx"))?;
+    assert!(
+        index.starts_with("// Generated by laravel-rust-permissions "),
+        "{index}"
+    );
+    assert_ui_current(&js);
+
+    fs::write(js.join("vendor/permissions/i18n.ts"), "// changed by hand")?;
+    let outdated = std::panic::catch_unwind(|| assert_ui_current(&js)).expect_err("a changed file");
+    let message = outdated.downcast_ref::<String>().expect("a message");
+    assert!(message.contains("vendor/permissions/i18n.ts"), "{message}");
+    assert!(message.ends_with("Run `laravel permissions:ui`."), "{message}");
 
     Ok(())
 }

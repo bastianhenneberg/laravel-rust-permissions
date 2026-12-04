@@ -179,7 +179,7 @@ pub async fn index(
         }
 
         return Ok(inertia::render(
-            "permissions/roles/Index",
+            "vendor/permissions/roles/Index",
             props! {
                 roles => rows,
                 query => props! { sort => sort, direction => direction },
@@ -201,7 +201,7 @@ pub async fn show(catalog: Inject<Catalog>, role: Role) -> laravel::Result<Json<
 #[cfg(feature = "ui")]
 pub async fn create(catalog: Inject<Catalog>) -> laravel::Result<inertia::Page> {
     Ok(inertia::render(
-        "permissions/roles/Form",
+        "vendor/permissions/roles/Form",
         props! {
             role => None::<Role>,
             granted => Vec::<String>::new(),
@@ -234,7 +234,7 @@ pub async fn edit(catalog: Inject<Catalog>, role: Role) -> laravel::Result<inert
     let RoleDetail { role, permissions } = RoleDetail::of(role, &catalog).await?;
 
     Ok(inertia::render(
-        "permissions/roles/Form",
+        "vendor/permissions/roles/Form",
         props! {
             action => action,
             back => route!(index)?,

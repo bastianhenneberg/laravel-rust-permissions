@@ -1,10 +1,10 @@
 import { Form as InertiaForm, Link, router, setLayoutProps, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
-import { useTranslation } from '../../../i18n';
-import { PermissionGroups } from '../../../permission-groups';
-import { type PermissionGroup } from '../../../types';
-import { useComponents } from '../../../ui';
+import { useTranslation } from '../../../../vendor/permissions/i18n';
+import { PermissionGroups } from '../../../../vendor/permissions/permission-groups';
+import { type PermissionGroup } from '../../../../vendor/permissions/types';
+import { useComponents } from '../../../../vendor/permissions/ui';
 
 interface FormProps {
     role: { id: number; name: string; is_system: boolean } | null;

@@ -1,0 +1,202 @@
+# Laravel Rust Permissions
+
+Permissions are declared in your code, roles live in the database, and a user holds permissions through their roles and directly. Nobody hands out more than they hold, nor takes away what they don't hold.
+
+Roles and permissions for [Laravel for Rust](https://laravel.com/rust/docs) applications, in the spirit of [`spatie/laravel-permission`](https://github.com/spatie/laravel-permission).
+
+This is a community package. It is not made, maintained or endorsed by Laravel. Deutsch: [README.de.md](https://github.com/bastianhenneberg/laravel-rust-permissions/blob/main/README.de.md).
+
+```rust,ignore
+use laravel_rust_permissions::{HasPermissions, Permission, RequirePermission};
+
+pub const VIEW_CONTACTS: Permission = Permission::new("crm.contacts.view", "View contacts");
+
+route.get("/contacts", contacts::index).middleware(RequirePermission::<User>::new(VIEW_CONTACTS));
+
+if user.has_permission(&VIEW_CONTACTS).await? {
+    // ...
+}
+```
+
+- **Permissions in code.** A `Permission` is a `const` next to the code it guards, so a typo doesn't compile and a permission nobody declared can't be granted.
+- **Roles in the database.** Create, rename and delete them on the package's pages, as JSON, or in the console. System roles can't be changed.
+- **No escalation.** Granting a permission you don't hold, or taking one away that you don't hold, is refused with an error on the field. A super admin holds everything.
+- **One query per request.** A holder's permissions are read once and remembered for the rest of the request; every change forgets them again.
+- **Pages with your application's look.** With the `ui` feature, Inertia pages for roles that Vite builds with your own.
+
+## Requirements
+
+- Rust 1.99 or newer
+- `laravel-rust` 0.2 with a database driver
+- A `users` table with an `id`, which `user_roles` and `user_permissions` point to. The tests run on PostgreSQL.
+
+| Feature | Default | What it does |
+| --- | --- | --- |
+| `ui` | no | The pages for managing roles, rendered with Inertia, and `laravel permissions:ui`. Without it the same routes answer JSON. |
+
+## 1. Install
+
+```sh
+cargo add laravel-rust-permissions              # the core and JSON routes
+cargo add laravel-rust-permissions --features ui  # with the pages
+```
+
+## 2. Register the provider
+
+Declare your permissions in groups and hand them to the provider:
+
+```rust,ignore
+use laravel_rust_permissions::{Catalog, PermissionGroup, PermissionsServiceProvider};
+
+Application::configure()
+    .with_providers(|providers| {
+        providers.add(
+            PermissionsServiceProvider::new(Catalog::new([
+                PermissionGroup { label: "CRM", permissions: &[VIEW_CONTACTS, DELETE_CONTACTS] },
+                PermissionGroup { label: "Administration", permissions: &[MANAGE_ROLES] },
+            ]))
+            .keep_for_self::<User>([MANAGE_ROLES]),
+        );
+    })
+```
+
+`keep_for_self` names the permissions nobody can take from themselves, so no one locks themselves out of managing roles.
+
+## 3. Migrate
+
+```sh
+laravel migrate
+```
+
+This creates `roles`, `role_permissions`, `user_roles` and `user_permissions`.
+
+## 4. Connect users
+
+Implement `HasPermissions` for your user model:
+
+```rust,ignore
+use laravel_rust_permissions::HasPermissions;
+
+impl HasPermissions for User {
+    fn permission_holder_id(&self) -> i64 {
+        self.id
+    }
+
+    fn is_super_admin(&self) -> bool {
+        self.is_super_admin
+    }
+}
+```
+
+Another kind of holder, such as a service account, brings two tables of its own and returns them from `holder_tables`.
+
+## 5. What only your application knows
+
+Your permissions, and who may manage roles. Mount the routes under the prefix you choose, behind the permission you choose:
+
+```rust,ignore
+routing.web(|route| {
+    route
+        .prefix("/admin")
+        .middleware(RequirePermission::<User>::new(MANAGE_ROLES))
+        .group(laravel_rust_permissions::routes);
+});
+```
+
+## 6. Switch it on
+
+The routes answer while the feature flag `permissions` is on, which it is by default. Switch it off, and the pages answer 404 while every permission check keeps working:
+
+```rust,ignore
+laravel::feature::deactivate(laravel_rust_permissions::administration).await?;
+```
+
+`laravel_rust_permissions::menu()` lists the package's pages for your menu, with their label key, link and flag. Show them to whoever holds the permission you mounted the routes behind.
+
+## Pages
+
+With the `ui` feature the pages come with the crate. Run `laravel permissions:ui` after installing and after every update: it writes them to `resources/js/pages/vendor/permissions` and `resources/js/vendor/permissions`, replacing what an earlier version wrote, and Vite builds them with your own pages. Check the files in.
+
+So that no update goes unnoticed, add a test:
+
+```rust,ignore
+#[test]
+fn the_pages_of_the_packages_are_current() {
+    laravel_rust_permissions::assert_ui_current("resources/js");
+}
+```
+
+Until the copy matches the crate, it fails with a message that names the files and ends in ``Run `laravel permissions:ui`.``
+
+The pages use `react` 19, `@inertiajs/react` 3 and the components of [shadcn/ui](https://ui.shadcn.com), which a shadcn application has already.
+
+## Checking permissions
+
+```rust,ignore
+user.has_permission(&VIEW_CONTACTS).await?;
+user.has_any_permission(&[VIEW_CONTACTS, DELETE_CONTACTS]).await?;
+user.has_all_permissions(&[VIEW_CONTACTS, DELETE_CONTACTS]).await?;
+user.permissions().await?;  // everything they hold, by name
+```
+
+As middleware: `RequirePermission::<User>::new(..)`, `::any([..])` and `::all([..])`. A guest is asked to sign in like on any route behind `auth`, someone without the permission gets 403.
+
+## Giving and taking
+
+```rust,ignore
+user.assign_role(&sales).await?;
+user.remove_role(&sales).await?;
+user.sync_roles(&[sales, support]).await?;
+user.give_permission(&VIEW_CONTACTS).await?;
+user.revoke_permission(&VIEW_CONTACTS).await?;
+role.sync_permissions(&[VIEW_CONTACTS]).await?;
+```
+
+These change what they are told to. Where a person decides, check first that they may: `ensure_may_grant` refuses a permission they don't hold, `may_change` tells whether they may change an account at all, and `held_beyond` what stands in the way. The package's own routes do this already.
+
+## The routes
+
+| Method | Path | With `ui` | As JSON |
+| --- | --- | --- | --- |
+| GET | `/roles` | the list | the roles, with how many permissions each grants |
+| GET | `/roles/create` | the form | – |
+| POST | `/roles` | back to the list | 201 with the role |
+| GET | `/roles/{role}` | – | the role with its permissions |
+| GET | `/roles/{role}/edit` | the form | – |
+| PUT | `/roles/{role}` | back to the list | the role |
+| DELETE | `/roles/{role}` | back to the list | 204 |
+
+A client that asks for JSON (`Accept: application/json`) always gets JSON. Errors come as 422 with the messages by field: `GRANT_EXCEEDS_OWN`, `TAKING_EXCEEDS_OWN`, `KEPT_FOR_SELF`, `NAME_TAKEN`, `SYSTEM_ROLE_LOCKED` and `UNDECLARED`.
+
+## Console
+
+| Command | What it does |
+| --- | --- |
+| `laravel permissions:roles` | Lists the roles. |
+| `laravel permissions:create-role <name> [permissions…]` | Creates a role. |
+| `laravel permissions:delete-role <name>` | Deletes a role. |
+| `laravel permissions:assign-role <user> <role>` | Gives a user a role. |
+| `laravel permissions:remove-role <user> <role>` | Takes a role from a user. |
+| `laravel permissions:show <user>` | Shows a user's roles and permissions. |
+| `laravel permissions:ui` | Writes the pages into `resources/js` (with `ui`). |
+
+The console acts as the operator, who may grant anything, so you can set up the first administrator.
+
+## Limitations
+
+- **One guard.** Roles belong to the application, not to a guard or a team.
+- **No wildcards.** `crm.*` is a name like any other, not a pattern.
+
+## Developing
+
+```sh
+cargo clippy --all-targets --all-features --locked -- -D warnings
+cargo test --all-features --locked             # needs PostgreSQL at DATABASE_URL
+cargo test --no-default-features --locked      # the core alone
+cargo deny check
+scripts/rust-like-ci.sh                        # CI's Rust jobs with the Rust CI pins, in Docker, with its own PostgreSQL
+```
+
+## License
+
+MIT. See `LICENSE`.

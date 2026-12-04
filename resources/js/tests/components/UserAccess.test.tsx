@@ -3,8 +3,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
-import { UserAccess } from '../../components/UserAccess';
-import { type MessageKey, messages } from '../../i18n';
+import { UserAccess } from '../../vendor/permissions/components/UserAccess';
+import { type MessageKey, messages } from '../../vendor/permissions/i18n';
 import { Ui } from '../ui';
 
 const access = {

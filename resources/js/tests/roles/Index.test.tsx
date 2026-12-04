@@ -2,8 +2,8 @@ import { usePage } from '@inertiajs/react';
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
-import { type MessageKey, messages } from '../../i18n';
-import Index from '../../pages/permissions/roles/Index';
+import { type MessageKey, messages } from '../../vendor/permissions/i18n';
+import Index from '../../pages/vendor/permissions/roles/Index';
 import { Ui } from '../ui';
 
 describe.each(['de', 'en'])('roles/Index (%s)', (locale) => {

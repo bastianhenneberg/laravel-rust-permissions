@@ -1,8 +1,8 @@
 import { Link, setLayoutProps, usePage } from '@inertiajs/react';
 import { useEffect } from 'react';
 
-import { useTranslation } from '../../../i18n';
-import { type PermissionsTableColumn, useComponents } from '../../../ui';
+import { useTranslation } from '../../../../vendor/permissions/i18n';
+import { type PermissionsTableColumn, useComponents } from '../../../../vendor/permissions/ui';
 
 interface ListedRole {
     name: string;

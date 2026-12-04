@@ -27,6 +27,8 @@ mod middleware;
 mod role;
 pub mod roles;
 mod switch;
+#[cfg(feature = "ui")]
+mod ui;
 mod user;
 
 use laravel::auth::Authenticatable;
@@ -46,6 +48,8 @@ pub use menu::{MenuItem, menu};
 pub use middleware::RequirePermission;
 pub use role::{NAME_TAKEN, Role, RoleInput, SYSTEM_ROLE_LOCKED};
 pub use switch::administration;
+#[cfg(feature = "ui")]
+pub use ui::assert_ui_current;
 pub use user::{HasPermissions, HolderTables};
 
 laravel::db::migrations!(fn migrations = "database/migrations");
