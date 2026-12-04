@@ -43,6 +43,8 @@ pub use middleware::RequirePermission;
 pub use role::{NAME_TAKEN, Role, RoleInput, SYSTEM_ROLE_LOCKED};
 pub use user::{HasPermissions, HolderTables};
 
+laravel::db::migrations!(fn migrations = "database/migrations");
+
 /// Registers the package's tables and the application's [`Catalog`]; add it in the app's `with_providers`.
 #[derive(Debug)]
 pub struct PermissionsServiceProvider {
@@ -80,7 +82,7 @@ impl PermissionsServiceProvider {
 
 impl ServiceProvider for PermissionsServiceProvider {
     fn register(&self, app: &mut Registrar) {
-        app.migrations().add(laravel::db::migrations!("database/migrations"));
+        app.migrations().add(migrations());
         app.instance(self.catalog.clone());
         app.instance(self.kept.clone());
     }

@@ -15,8 +15,8 @@ workspace = true
 ignored-paths = ["database/migrations/*.rs", "tests/migrations/*.rs"]
 
 [dependencies]
-laravel-rust = { version = "0.1", default-features = false, features = ["database", "inertia"] }
+laravel-rust = { version = "0.2", default-features = false, features = ["database", "inertia"] }
 serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
-laravel-rust = { version = "0.1", default-features = false, features = ["database", "database-postgres", "inertia"] }
+laravel-rust = { version = "0.2", default-features = false, features = ["database", "database-postgres", "inertia"] }

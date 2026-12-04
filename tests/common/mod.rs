@@ -9,6 +9,8 @@ use laravel_rust_permissions::{
     Catalog, HasPermissions, HolderTables, Permission, PermissionGroup, PermissionsServiceProvider, RequirePermission,
 };
 
+laravel::db::migrations!(fn migrations = "tests/migrations");
+
 pub const VIEW_CONTACTS: Permission = Permission::new("crm.contacts.view", "View contacts");
 pub const DELETE_CONTACTS: Permission = Permission::new("crm.contacts.delete", "Delete contacts");
 pub const MANAGE_ROLES: Permission = Permission::new("admin.roles.manage", "Manage roles");
@@ -91,7 +93,7 @@ impl inertia::Middleware for Pages {
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
-        .with_migrations(laravel::db::migrations!("tests/migrations"))
+        .with_migrations(migrations())
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();
         })
