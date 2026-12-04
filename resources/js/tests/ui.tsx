@@ -1,6 +1,6 @@
 import { type ReactNode } from 'react';
 
-import { type PermissionsComponents, PermissionsUi } from '../ui';
+import { type PermissionsComponents, type PermissionsTableProps, PermissionsUi } from '../ui';
 
 // Plain elements in place of the application's components: the tests check the pages, not how an
 // application draws them...
@@ -30,12 +30,32 @@ const components: PermissionsComponents = {
     Checkbox: ({ onCheckedChange, ...props }) => (
         <input type="checkbox" onChange={(event) => onCheckedChange?.(event.target.checked)} {...props} />
     ),
-    Table: (props) => <table {...props} />,
-    TableHeader: (props) => <thead {...props} />,
-    TableBody: (props) => <tbody {...props} />,
-    TableRow: (props) => <tr {...props} />,
-    TableHead: (props) => <th {...props} />,
-    TableCell: (props) => <td {...props} />,
+    DataTable: <T extends object>({ label, columns, rows, rowKey, empty }: PermissionsTableProps<T>) => (
+        <table aria-label={label}>
+            <thead>
+                <tr>
+                    {columns.map((column) => (
+                        <th key={column.id}>{column.header}</th>
+                    ))}
+                </tr>
+            </thead>
+            <tbody>
+                {rows.length === 0 ? (
+                    <tr>
+                        <td>{empty}</td>
+                    </tr>
+                ) : (
+                    rows.map((row) => (
+                        <tr key={rowKey(row)}>
+                            {columns.map((column) => (
+                                <td key={column.id}>{column.cell(row)}</td>
+                            ))}
+                        </tr>
+                    ))
+                )}
+            </tbody>
+        </table>
+    ),
 };
 
 export function Ui({ children }: { children: ReactNode }) {

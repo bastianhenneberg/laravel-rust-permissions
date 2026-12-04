@@ -39,6 +39,54 @@ async fn the_list_shows_every_role_with_its_permission_count(app: Application) -
 }
 
 #[laravel::test(app = common::create)]
+async fn the_list_is_sorted_by_name_or_permission_count_as_the_url_says(app: Application) -> laravel::Result<()> {
+    let sales = create!(Role { name: "Sales" }).await?;
+    sales.sync_permissions(&[VIEW_CONTACTS, DELETE_CONTACTS]).await?;
+    let support = create!(Role { name: "Support" }).await?;
+    support.sync_permissions(&[VIEW_CONTACTS]).await?;
+    create!(Role { name: "Accounting" }).await?;
+    create!(Role { name: "Billing" }).await?;
+    let ada = manager().await?;
+
+    for (query, sort, direction, names) in [
+        ("", "name", "asc", ["Accounting", "Billing", "Sales", "Support"]),
+        (
+            "?direction=desc",
+            "name",
+            "desc",
+            ["Support", "Sales", "Billing", "Accounting"],
+        ),
+        (
+            "?sort=permissions",
+            "permissions",
+            "asc",
+            ["Accounting", "Billing", "Support", "Sales"],
+        ),
+        (
+            "?sort=permissions&direction=desc",
+            "permissions",
+            "desc",
+            ["Sales", "Support", "Accounting", "Billing"],
+        ),
+        (
+            "?sort=created_at&direction=up",
+            "name",
+            "asc",
+            ["Accounting", "Billing", "Sales", "Support"],
+        ),
+    ] {
+        let page = app.get(format!("/admin/roles{query}")).acting_as(&ada).await;
+        let inertia = page.assert_inertia();
+        let mut listed = inertia.equals("query.sort", sort).equals("query.direction", direction);
+        for (position, name) in names.iter().enumerate() {
+            listed = listed.equals(&format!("roles.{position}.name"), *name);
+        }
+    }
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
 async fn only_users_who_may_manage_roles_get_in(app: Application) -> laravel::Result<()> {
     app.get("/admin/roles").await.assert_unauthorized();
 

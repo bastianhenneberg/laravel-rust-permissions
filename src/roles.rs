@@ -10,6 +10,7 @@
     reason = "route handlers: their errors become HTTP responses, not something a caller handles"
 )]
 
+use std::cmp::Reverse;
 use std::collections::HashMap;
 
 use laravel::container::Inject;
@@ -17,7 +18,7 @@ use laravel::db::{self, col};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::validation::ValidRequest;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::kept::KeptForSelf;
 use crate::{Catalog, Role, RoleInput};
@@ -58,8 +59,40 @@ struct Listed {
     href: String,
 }
 
-/// `GET /roles`: every role with how many permissions it grants.
-pub async fn index(catalog: Inject<Catalog>) -> laravel::Result<Page> {
+/// What the role list sorts by, as `sort` in the URL.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum RoleSort {
+    /// By name, as the database collates it.
+    #[default]
+    Name,
+    /// By how many permissions a role grants.
+    Permissions,
+}
+
+/// Which way the role list runs, as `direction` in the URL.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum RoleDirection {
+    /// Smallest first.
+    #[default]
+    Asc,
+    /// Largest first.
+    Desc,
+}
+
+/// How the role list is sorted. Roles are few, so they come on one page.
+#[laravel::query]
+#[derive(Debug, Default)]
+pub struct RoleOrder {
+    /// The column, by default the name.
+    pub sort: Option<RoleSort>,
+    /// The way, by default ascending.
+    pub direction: Option<RoleDirection>,
+}
+
+/// `GET /roles`: every role with how many permissions it grants, sorted as asked.
+pub async fn index(catalog: Inject<Catalog>, Query(order): Query<RoleOrder>) -> laravel::Result<Page> {
     let granted: HashMap<i64, i64> = db::table("role_permissions")
         .select(("role_id", col("id").count()))
         .group_by(["role_id"])
@@ -84,9 +117,22 @@ pub async fn index(catalog: Inject<Catalog>) -> laravel::Result<Page> {
         });
     }
 
+    let (sort, direction) = (order.sort.unwrap_or_default(), order.direction.unwrap_or_default());
+    // Already by name; a stable sort keeps that order among roles granting as many...
+    match (sort, direction) {
+        (RoleSort::Name, RoleDirection::Asc) => {}
+        (RoleSort::Name, RoleDirection::Desc) => roles.reverse(),
+        (RoleSort::Permissions, RoleDirection::Asc) => roles.sort_by_key(|role| role.permissions),
+        (RoleSort::Permissions, RoleDirection::Desc) => roles.sort_by_key(|role| Reverse(role.permissions)),
+    }
+
     Ok(inertia::render(
         "permissions/roles/Index",
-        props! { roles, create => route!(create)? },
+        props! {
+            roles,
+            query => props! { sort => sort, direction => direction },
+            create => route!(create)?,
+        },
     ))
 }
 

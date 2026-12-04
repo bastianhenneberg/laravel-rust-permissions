@@ -1,5 +1,27 @@
 import { type ComponentProps, type ComponentType, createContext, type ReactNode, useContext } from 'react';
 
+/** A column of a list: `id` is also the name the server sorts by. */
+export interface PermissionsTableColumn<T> {
+    id: string;
+    header: string;
+    cell: (row: T) => ReactNode;
+    sortable?: boolean | 'desc-first';
+    hideable?: boolean;
+    showFrom?: 'sm' | 'md' | 'lg';
+    className?: string;
+}
+
+/** A list as the application draws all of its lists; with `query` the server sorts it. */
+export interface PermissionsTableProps<T> {
+    id: string;
+    label: string;
+    columns: PermissionsTableColumn<T>[];
+    rows: T[];
+    rowKey: (row: T) => string | number;
+    empty: string;
+    query?: Record<string, string | number | null>;
+}
+
 /**
  * The application's own components, which the package's pages and `UserAccess` are built from, so
  * they look and behave like the rest of the application. The shapes are shadcn/ui's: an application
@@ -28,12 +50,7 @@ export interface PermissionsComponents {
         disabled?: boolean;
         onCheckedChange?: (checked: boolean | 'indeterminate') => void;
     }>;
-    Table: ComponentType<ComponentProps<'table'>>;
-    TableHeader: ComponentType<ComponentProps<'thead'>>;
-    TableBody: ComponentType<ComponentProps<'tbody'>>;
-    TableRow: ComponentType<ComponentProps<'tr'>>;
-    TableHead: ComponentType<ComponentProps<'th'>>;
-    TableCell: ComponentType<ComponentProps<'td'>>;
+    DataTable: <T extends object>(props: PermissionsTableProps<T>) => ReactNode;
 }
 
 const Components = createContext<PermissionsComponents | null>(null);

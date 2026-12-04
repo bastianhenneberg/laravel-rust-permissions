@@ -2,7 +2,7 @@ import { Link, setLayoutProps, usePage } from '@inertiajs/react';
 import { useEffect } from 'react';
 
 import { useTranslation } from '../../../i18n';
-import { useComponents } from '../../../ui';
+import { type PermissionsTableColumn, useComponents } from '../../../ui';
 
 interface ListedRole {
     name: string;
@@ -13,19 +13,49 @@ interface ListedRole {
 
 interface IndexProps {
     roles: ListedRole[];
+    query: { sort: 'name' | 'permissions'; direction: 'asc' | 'desc' };
     create: string;
 }
 
-export default function Index({ roles, create }: IndexProps) {
+export default function Index({ roles, query, create }: IndexProps) {
     const { t } = useTranslation();
-    const { PageHeader, Button, Badge, Table, TableHeader, TableBody, TableRow, TableHead, TableCell } =
-        useComponents();
+    const { PageHeader, Button, Badge, DataTable } = useComponents();
     const { url } = usePage();
     const title = t('permissions.roles.title');
 
     useEffect(() => {
         setLayoutProps({ breadcrumbs: [{ title, href: url }] });
     }, [title, url]);
+
+    const columns: PermissionsTableColumn<ListedRole>[] = [
+        {
+            id: 'name',
+            header: t('permissions.roles.name'),
+            sortable: true,
+            cell: (role) => (
+                <div className="flex items-center gap-2">
+                    {/* The link covers the whole row, so any cell opens the role... */}
+                    <Link
+                        href={role.href}
+                        className="font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50"
+                    >
+                        {role.name}
+                    </Link>
+                    {role.is_system && <Badge variant="secondary">{t('permissions.roles.system')}</Badge>}
+                </div>
+            ),
+        },
+        {
+            id: 'permissions',
+            header: t('permissions.roles.permissions'),
+            sortable: 'desc-first',
+            className: 'text-right text-muted-foreground',
+            cell: (role) =>
+                t(role.permissions === 1 ? 'permissions.roles.count_one' : 'permissions.roles.count_other', {
+                    count: role.permissions,
+                }),
+        },
+    ];
 
     return (
         <>
@@ -38,50 +68,15 @@ export default function Index({ roles, create }: IndexProps) {
                 }
             />
 
-            {roles.length === 0 ? (
-                <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
-                    {t('permissions.roles.empty')}
-                </p>
-            ) : (
-                <div className="rounded-xl border">
-                    <Table>
-                        <TableHeader>
-                            <TableRow className="hover:bg-transparent">
-                                <TableHead className="px-4">{t('permissions.roles.name')}</TableHead>
-                                <TableHead className="px-4 text-right">{t('permissions.roles.permissions')}</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {roles.map((role) => (
-                                <TableRow key={role.href} className="relative">
-                                    <TableCell className="px-4 py-3">
-                                        {/* The link covers the whole row, so any cell opens the role... */}
-                                        <div className="flex items-center gap-2">
-                                            <Link
-                                                href={role.href}
-                                                className="font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50"
-                                            >
-                                                {role.name}
-                                            </Link>
-                                            {role.is_system && (
-                                                <Badge variant="secondary">{t('permissions.roles.system')}</Badge>
-                                            )}
-                                        </div>
-                                    </TableCell>
-                                    <TableCell className="px-4 py-3 text-right text-muted-foreground">
-                                        {t(
-                                            role.permissions === 1
-                                                ? 'permissions.roles.count_one'
-                                                : 'permissions.roles.count_other',
-                                            { count: role.permissions },
-                                        )}
-                                    </TableCell>
-                                </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
-                </div>
-            )}
+            <DataTable
+                id="roles"
+                label={title}
+                columns={columns}
+                rows={roles}
+                rowKey={(role) => role.href}
+                empty={t('permissions.roles.empty')}
+                query={query}
+            />
         </>
     );
 }
