@@ -1,10 +1,13 @@
 import { usePage } from '@inertiajs/react';
 
+import { toasts } from './toasts';
+
 type Translations = { [key: string]: string | Translations };
 
 // The package's own wording. An application overrides any of it under the same key in the
 // translations it shares with every page...
 const en = {
+    ...toasts.en,
     'permissions.roles.title': 'Roles',
     'permissions.roles.new': 'New role',
     'permissions.roles.edit': 'Role “:name”',
@@ -20,14 +23,10 @@ const en = {
     'permissions.roles.cancel': 'Cancel',
     'permissions.roles.delete': 'Delete role',
     'permissions.roles.confirm_delete': 'Really delete?',
-    'permissions.roles.created': 'Role created.',
-    'permissions.roles.saved': 'Role saved.',
-    'permissions.roles.deleted': 'Role deleted.',
     'permissions.roles.back': 'Back',
     'permissions.roles.system': 'System',
     'permissions.roles.system_hint':
         'This is a system role. It always holds every permission, including those of new modules, and cannot be changed.',
-    'permissions.roles.system_locked': 'The system role cannot be changed.',
     'permissions.users.roles': 'Roles',
     'permissions.users.roles_hint': 'Each role brings its permissions along.',
     'permissions.users.no_roles': 'There are no roles yet.',
@@ -40,6 +39,7 @@ const en = {
 export type MessageKey = keyof typeof en;
 
 const de: Record<MessageKey, string> = {
+    ...toasts.de,
     'permissions.roles.title': 'Rollen',
     'permissions.roles.new': 'Neue Rolle',
     'permissions.roles.edit': 'Rolle „:name“',
@@ -55,14 +55,10 @@ const de: Record<MessageKey, string> = {
     'permissions.roles.cancel': 'Abbrechen',
     'permissions.roles.delete': 'Rolle löschen',
     'permissions.roles.confirm_delete': 'Wirklich löschen?',
-    'permissions.roles.created': 'Rolle angelegt.',
-    'permissions.roles.saved': 'Rolle gespeichert.',
-    'permissions.roles.deleted': 'Rolle gelöscht.',
     'permissions.roles.back': 'Zurück',
     'permissions.roles.system': 'System',
     'permissions.roles.system_hint':
         'Dies ist eine Systemrolle. Sie hat immer alle Rechte, auch die neuer Module, und kann nicht verändert werden.',
-    'permissions.roles.system_locked': 'Die Systemrolle kann nicht geändert werden.',
     'permissions.users.roles': 'Rollen',
     'permissions.users.roles_hint': 'Jede Rolle bringt ihre Rechte mit.',
     'permissions.users.no_roles': 'Es gibt noch keine Rollen.',

@@ -26,13 +26,14 @@ macro_rules! ui_file {
 
 /// Every file the package writes, by its path under `resources/js`, the same in this repository and in the
 /// application. A test checks the list against the folders.
-const FILES: [(&str, &str); 8] = [
+const FILES: [(&str, &str); 9] = [
     ui_file!("pages/vendor/permissions/roles/Form.tsx"),
     ui_file!("pages/vendor/permissions/roles/Index.tsx"),
     ui_file!("vendor/permissions/components/UserAccess.tsx"),
     ui_file!("vendor/permissions/frame.tsx"),
     ui_file!("vendor/permissions/i18n.ts"),
     ui_file!("vendor/permissions/permission-groups.tsx"),
+    ui_file!("vendor/permissions/toasts.ts"),
     ui_file!("vendor/permissions/types.ts"),
     ui_file!("vendor/permissions/ui.tsx"),
 ];

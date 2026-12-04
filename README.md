@@ -148,6 +148,8 @@ import { PermissionsUi } from '@/vendor/permissions/ui';
 
 `DataTable` takes `PermissionsTableProps` from the same file: columns, rows, a label, the text for no rows, and the query the server sorts by. The pages also need `react` 19 and `@inertiajs/react` 3.
 
+After a change the package flashes a toast, `flash.toast`, whose `message` is a key of its wording, such as `permissions.roles.saved`. A toast shows on whichever page the change leads to, so the wording of the toasts alone is in `@/vendor/permissions/toasts` (`toasts`, by language), small enough to load with every page; the rest of the wording comes with the pages. Look a toast's key up there when your translations have none.
+
 ## Checking permissions
 
 ```rust,ignore
@@ -199,6 +201,33 @@ A client that asks for JSON (`Accept: application/json`) always gets JSON. Error
 | `laravel permissions:ui` | Writes the pages into `resources/js` (with `ui`). |
 
 The console acts as the operator, who may grant anything, so you can set up the first administrator.
+
+## Without Inertia
+
+Leave the `ui` feature off: the same routes answer JSON for a client of your own (see [The routes](#the-routes)), and the core's Rust functions serve pages of your own. Two handlers with plain HTML views, `resources/views/roles/index.html`:
+
+```rust,ignore
+use laravel::auth::Auth;
+use laravel::prelude::*;
+use laravel::view::{View, data, view};
+use laravel_rust_permissions::{Role, RoleInput};
+
+pub async fn index() -> laravel::Result<View> {
+    let roles = Role::query().order_by(Role::name.asc()).get().await?;
+
+    Ok(view("roles.index", data! { roles }))
+}
+
+pub async fn store(auth: Auth<User>, Valid(input): Valid<RoleInput>) -> laravel::Result<Redirect> {
+    let me = auth.user().await?.or_abort(401)?;
+    // As whoever is signed in: a permission they don't hold is an error on the field.
+    Role::create_as(&me, input).await?;
+
+    Ok(Redirect::to("/team/roles"))
+}
+```
+
+`update_as` and `delete_as` change and delete a role the same way, and `user.sync_roles(..)` gives roles after `may_change` said the person may.
 
 ## Updating
 

@@ -37,6 +37,7 @@ ui = ["laravel-rust/inertia"]
 
 [dependencies]
 laravel-rust = { version = "0.2.0", default-features = false, features = ["database"] }
+# Comes with the framework already: the JSON answers and the Inertia props.
 serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]

@@ -148,6 +148,8 @@ import { PermissionsUi } from '@/vendor/permissions/ui';
 
 `DataTable` bekommt `PermissionsTableProps` aus derselben Datei: Spalten, Zeilen, eine Beschriftung, den Text für keine Zeilen und die Abfrage, nach der der Server sortiert. Außerdem brauchen die Seiten `react` 19 und `@inertiajs/react` 3.
 
+Nach einer Änderung flasht das Paket einen Toast, `flash.toast`, dessen `message` ein Schlüssel seiner Texte ist, etwa `permissions.roles.saved`. Ein Toast erscheint auf der Seite, zu der die Änderung führt, deshalb liegen nur die Texte der Toasts in `@/vendor/permissions/toasts` (`toasts`, nach Sprache), klein genug, um mit jeder Seite zu laden; die übrigen Texte kommen mit den Seiten. Schlag den Schlüssel eines Toasts dort nach, wenn deine Übersetzungen keinen haben.
+
 ## Rechte prüfen
 
 ```rust,ignore
@@ -199,6 +201,33 @@ Ein Client, der JSON verlangt (`Accept: application/json`), bekommt immer JSON. 
 | `laravel permissions:ui` | Schreibt die Seiten nach `resources/js` (mit `ui`). |
 
 Die Konsole handelt als Betreiber, der alles vergeben darf. So richtest du den ersten Administrator ein.
+
+## Ohne Inertia
+
+Lass das Feature `ui` aus: Dieselben Routen antworten mit JSON für einen eigenen Client (siehe [Die Routen](#die-routen)), und die Rust-Funktionen des Kerns tragen eigene Seiten. Zwei Handler mit einfachen HTML-Views, `resources/views/roles/index.html`:
+
+```rust,ignore
+use laravel::auth::Auth;
+use laravel::prelude::*;
+use laravel::view::{View, data, view};
+use laravel_rust_permissions::{Role, RoleInput};
+
+pub async fn index() -> laravel::Result<View> {
+    let roles = Role::query().order_by(Role::name.asc()).get().await?;
+
+    Ok(view("roles.index", data! { roles }))
+}
+
+pub async fn store(auth: Auth<User>, Valid(input): Valid<RoleInput>) -> laravel::Result<Redirect> {
+    let me = auth.user().await?.or_abort(401)?;
+    // Als wer angemeldet ist: ein Recht, das er nicht hat, wird ein Fehler am Feld.
+    Role::create_as(&me, input).await?;
+
+    Ok(Redirect::to("/team/roles"))
+}
+```
+
+`update_as` und `delete_as` ändern und löschen eine Rolle genauso, und `user.sync_roles(..)` vergibt Rollen, nachdem `may_change` gesagt hat, dass die Person darf.
 
 ## Aktualisieren
 
