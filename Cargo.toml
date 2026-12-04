@@ -21,12 +21,16 @@ features = ["laravel-rust/database-postgres"]
 [package.metadata.cargo-shear]
 ignored-paths = ["database/migrations/*.rs", "tests/migrations/*.rs"]
 
+[features]
+# The pages for managing roles, rendered with Inertia. Without it the same routes answer JSON.
+ui = ["laravel-rust/inertia"]
+
 [dependencies]
-laravel-rust = { version = "0.2.0", default-features = false, features = ["database", "inertia"] }
+laravel-rust = { version = "0.2.0", default-features = false, features = ["database"] }
 serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
-laravel-rust = { version = "0.2.0", default-features = false, features = ["database", "database-postgres", "inertia"] }
+laravel-rust = { version = "0.2.0", default-features = false, features = ["database", "database-postgres"] }
 
 # Lint set of the Pragmatic Rust Guidelines (M-STATIC-VERIFICATION), plus the rules of AGENTS.md.
 [lints.rust]

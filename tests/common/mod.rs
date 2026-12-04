@@ -1,9 +1,11 @@
 use laravel::auth::{Authenticatable, RememberToken};
 use laravel::foundation::ApplicationBuilder;
 use laravel::hash::PasswordHash;
+#[cfg(feature = "ui")]
 use laravel::inertia;
 use laravel::model::{self, create, model};
 use laravel::testing::prelude::*;
+#[cfg(feature = "ui")]
 use laravel::view::Html;
 use laravel_rust_permissions::{
     Catalog, HasPermissions, HolderTables, Permission, PermissionGroup, PermissionsServiceProvider, RequirePermission,
@@ -72,8 +74,10 @@ impl HasPermissions for Robot {
     }
 }
 
+#[cfg(feature = "ui")]
 pub struct Pages;
 
+#[cfg(feature = "ui")]
 impl inertia::Middleware for Pages {
     fn root_view(&self, page: &inertia::RootPage<'_>) -> laravel::Result<Html> {
         Ok(Html::raw(format!(
@@ -124,9 +128,12 @@ pub fn configure() -> ApplicationBuilder {
             });
         })
         .with_middleware(|middleware, _| {
+            #[cfg(feature = "ui")]
             middleware.web(|web| {
                 web.append(inertia::middleware(Pages));
             });
+            #[cfg(not(feature = "ui"))]
+            let _ = middleware;
         })
         .with_envs([
             ("DB_CONNECTION", "postgres"),

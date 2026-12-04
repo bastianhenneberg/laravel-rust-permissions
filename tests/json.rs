@@ -1,0 +1,195 @@
+//! The routes for managing roles, as a client that asks for JSON uses them, with or without the `ui` feature, and
+//! the `administration` switch in front of them.
+
+mod common;
+
+use common::{DELETE_CONTACTS, MANAGE_ROLES, User, VIEW_CONTACTS};
+use laravel::feature;
+use laravel::model::create;
+use laravel::testing::prelude::*;
+use laravel_rust_permissions::{
+    GRANT_EXCEEDS_OWN, HasPermissions, NAME_TAKEN, Role, SYSTEM_ROLE_LOCKED, administration,
+};
+
+const JSON: (&str, &str) = ("accept", "application/json");
+
+async fn manager() -> laravel::Result<User> {
+    let user = User::named("Ada").await?;
+    user.give_permission(&MANAGE_ROLES).await?;
+    user.give_permission(&VIEW_CONTACTS).await?;
+
+    Ok(user)
+}
+
+#[laravel::test(app = common::create)]
+async fn a_guest_and_someone_without_the_permission_get_no_roles(app: Application) -> laravel::Result<()> {
+    app.get("/admin/roles")
+        .header(JSON.0, JSON.1)
+        .await
+        .assert_unauthorized();
+    app.get("/admin/roles")
+        .header(JSON.0, JSON.1)
+        .acting_as(&User::named("Grace").await?)
+        .await
+        .assert_forbidden();
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn the_list_and_a_role_come_as_json(app: Application) -> laravel::Result<()> {
+    let sales = create!(Role { name: "Sales" }).await?;
+    sales.sync_permissions(&[VIEW_CONTACTS, DELETE_CONTACTS]).await?;
+    create!(Role {
+        name: "Administrator",
+        is_system: true
+    })
+    .await?;
+    let ada = manager().await?;
+
+    app.get("/admin/roles?sort=permissions&direction=desc")
+        .header(JSON.0, JSON.1)
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .assert_json(json!([
+            { "name": "Administrator", "is_system": true, "permissions": 3 },
+            { "name": "Sales", "is_system": false, "permissions": 2 },
+        ]))
+        .assert_json_count(2);
+
+    app.get(format!("/admin/roles/{}", sales.id))
+        .header(JSON.0, JSON.1)
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .assert_json(json!({
+            "id": sales.id,
+            "name": "Sales",
+            "is_system": false,
+            "permissions": ["crm.contacts.delete", "crm.contacts.view"],
+        }));
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn a_role_is_created_changed_and_deleted_as_json(app: Application) -> laravel::Result<()> {
+    let ada = manager().await?;
+
+    let created = app
+        .post("/admin/roles")
+        .header(JSON.0, JSON.1)
+        .acting_as(&ada)
+        .json(json!({ "name": "Sales", "permissions": ["crm.contacts.view"] }))
+        .await;
+    created
+        .assert_created()
+        .assert_json(json!({ "name": "Sales", "permissions": ["crm.contacts.view"] }));
+    let sales = Role::query().filter(Role::name.eq("Sales")).first_or_fail().await?;
+    assert_eq!(sales.permissions().await?, ["crm.contacts.view"]);
+
+    app.put(format!("/admin/roles/{}", sales.id))
+        .header(JSON.0, JSON.1)
+        .acting_as(&ada)
+        .json(json!({ "name": "Field sales", "permissions": [] }))
+        .await
+        .assert_ok()
+        .assert_json(json!({ "id": sales.id, "name": "Field sales", "permissions": [] }));
+    let renamed = Role::find_or_fail(sales.id).await?;
+    assert_eq!(renamed.name, "Field sales");
+    assert_eq!(renamed.permissions().await?, Vec::<String>::new());
+
+    app.delete(format!("/admin/roles/{}", sales.id))
+        .header(JSON.0, JSON.1)
+        .acting_as(&ada)
+        .await
+        .assert_no_content();
+    app.assert_model_missing(&renamed).await;
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn invalid_input_and_a_system_role_get_the_errors_by_field(app: Application) -> laravel::Result<()> {
+    let ada = manager().await?;
+    create!(Role { name: "Sales" }).await?;
+    let administrator = create!(Role {
+        name: "Administrator",
+        is_system: true
+    })
+    .await?;
+
+    app.post("/admin/roles")
+        .header(JSON.0, JSON.1)
+        .acting_as(&ada)
+        .json(json!({ "name": "Sales" }))
+        .await
+        .assert_unprocessable()
+        .assert_json_path("errors.name.0", NAME_TAKEN);
+    app.post("/admin/roles")
+        .header(JSON.0, JSON.1)
+        .acting_as(&ada)
+        .json(json!({ "name": "Cleanup", "permissions": ["crm.contacts.delete"] }))
+        .await
+        .assert_unprocessable()
+        .assert_json_path("errors.permissions.0", GRANT_EXCEEDS_OWN);
+    assert_eq!(Role::query().count().await?, 2);
+
+    app.put(format!("/admin/roles/{}", administrator.id))
+        .header(JSON.0, JSON.1)
+        .acting_as(&ada)
+        .json(json!({ "name": "Renamed" }))
+        .await
+        .assert_unprocessable()
+        .assert_json_path("errors.role.0", SYSTEM_ROLE_LOCKED);
+    app.delete(format!("/admin/roles/{}", administrator.id))
+        .header(JSON.0, JSON.1)
+        .acting_as(&ada)
+        .await
+        .assert_unprocessable()
+        .assert_json_path("errors.role.0", SYSTEM_ROLE_LOCKED);
+    assert_eq!(Role::find_or_fail(administrator.id).await?.name, "Administrator");
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn switched_off_the_routes_are_missing_and_checks_still_work(app: Application) -> laravel::Result<()> {
+    let ada = manager().await?;
+    let sales = create!(Role { name: "Sales" }).await?;
+    feature::deactivate(administration).await?;
+
+    app.get("/admin/roles")
+        .header(JSON.0, JSON.1)
+        .acting_as(&ada)
+        .await
+        .assert_not_found();
+    app.delete(format!("/admin/roles/{}", sales.id))
+        .header(JSON.0, JSON.1)
+        .acting_as(&ada)
+        .await
+        .assert_not_found();
+    app.assert_model_exists(&sales).await;
+    app.get("/contacts").acting_as(&ada).await.assert_ok();
+
+    feature::activate(administration).await?;
+    app.get("/admin/roles")
+        .header(JSON.0, JSON.1)
+        .acting_as(&ada)
+        .await
+        .assert_ok();
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+fn the_menu_names_the_roles_page_where_it_is_mounted(_app: Application) -> laravel::Result<()> {
+    let [roles] = laravel_rust_permissions::menu()?.try_into().expect("one page");
+
+    assert_eq!(roles.label, "permissions.roles.title");
+    assert!(roles.href.ends_with("/admin/roles"), "{}", roles.href);
+    assert_eq!(roles.flag, "permissions");
+
+    Ok(())
+}

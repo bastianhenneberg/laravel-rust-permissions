@@ -1,3 +1,5 @@
+#![cfg(feature = "ui")]
+
 mod common;
 
 use common::{DELETE_CONTACTS, MANAGE_ROLES, User, VIEW_CONTACTS};

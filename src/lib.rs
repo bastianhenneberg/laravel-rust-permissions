@@ -18,12 +18,15 @@
 
 mod access;
 mod catalog;
+mod commands;
 mod grant;
 mod holdings;
 mod kept;
+mod menu;
 mod middleware;
 mod role;
 pub mod roles;
+mod switch;
 mod user;
 
 use laravel::auth::Authenticatable;
@@ -39,8 +42,10 @@ pub use grant::{
     may_change, read_permissions_of,
 };
 pub use kept::{KEPT_FOR_SELF, KeptForSelf};
+pub use menu::{MenuItem, menu};
 pub use middleware::RequirePermission;
 pub use role::{NAME_TAKEN, Role, RoleInput, SYSTEM_ROLE_LOCKED};
+pub use switch::administration;
 pub use user::{HasPermissions, HolderTables};
 
 laravel::db::migrations!(fn migrations = "database/migrations");
@@ -83,18 +88,25 @@ impl PermissionsServiceProvider {
 impl ServiceProvider for PermissionsServiceProvider {
     fn register(&self, app: &mut Registrar) {
         app.migrations().add(migrations());
+        app.discover(env!("CARGO_CRATE_NAME"));
         app.instance(self.catalog.clone());
         app.instance(self.kept.clone());
     }
 }
 
-/// The pages for managing roles under `/roles`. Mount them in a group that checks who may use them:
+/// The routes for managing roles under `/roles`, answering while [`administration`] is on. Mount them under the
+/// prefix you choose, in a group that checks who may use them:
 ///
 /// ```ignore
 /// route.prefix("/admin").middleware(RequirePermission::<User>::new(MANAGE_ROLES)).group(laravel_rust_permissions::routes);
 /// ```
 pub fn routes(route: &mut Router) {
-    resource!(roles);
+    route.middleware(switch::WhileSwitchedOn).group(|route| {
+        #[cfg(feature = "ui")]
+        resource!(roles);
+        #[cfg(not(feature = "ui"))]
+        resource!(roles::{index, show, store, update, destroy});
+    });
 }
 
 /// A permission as declared in code, such as `crm.contacts.view`.
