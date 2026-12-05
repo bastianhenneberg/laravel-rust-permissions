@@ -293,7 +293,7 @@ Nach `cargo update` mit `ui` `laravel permissions:ui` ausführen, damit die Seit
 4. `PASSWORD_REQUIRED` übersetzen: In `MESSAGES` heißt es `permissions_password_required`.
 5. Mit `ui` `laravel permissions:ui` ausführen.
 
-Sonst ändert sich für deinen eigenen Code nichts: `RoleInput` und die Funktionen wie `Role::update_as` bleiben, wie sie waren. Nur eine eigene Route, die `roles::destroy` selbst einhängt, bekommt den Body jetzt als `ValidRequest<RoleDeletion>`.
+Sonst ändert sich für deinen eigenen Code nichts: `RoleInput` und die Funktionen wie `Role::update_as` bleiben, wie sie waren. Ändern muss sich nur eine eigene Route, die die Handler des Pakets einzeln einhängt: `roles::update` bekommt den Body jetzt als `ValidRequest<RoleForm>`, die Felder von `RoleInput` und `current_password`, und `roles::destroy` als `ValidRequest<RoleDeletion>`.
 
 ## Grenzen
 
