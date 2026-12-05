@@ -10,8 +10,8 @@ use laravel::db::{self, col};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel_rust_permissions::{
-    GRANT_EXCEEDS_OWN, HasPermissions, KEPT_FOR_SELF, KeptForSelf, NAME_TAKEN, Permission, Role, TAKING_EXCEEDS_OWN,
-    UNDECLARED, assert_ui_current,
+    GRANT_EXCEEDS_OWN, HasPermissions, KEPT_FOR_SELF, KeptForSelf, NAME_TAKEN, PERMISSIONS_AS_LIST, Permission, Role,
+    TAKING_EXCEEDS_OWN, UNDECLARED, assert_ui_current,
 };
 
 /// How the package's page sends its form: an Inertia visit, with the fields as JSON.
@@ -217,6 +217,28 @@ async fn a_role_keeps_its_name_and_unticking_everything_clears_it(app: Applicati
     assert_eq!(
         Vec::from_iter(Role::find_or_fail(sales.id).await?.permissions().await?),
         Vec::<Permission>::new()
+    );
+
+    Ok(())
+}
+
+/// A classic form can't send an empty list: its `PUT` without a ticked box is refused, not taken for "none".
+#[laravel::test(app = common::create)]
+async fn a_form_that_sends_no_permissions_is_refused(app: Application) -> laravel::Result<()> {
+    let sales = create!(Role { name: "Sales" }).await?;
+    sales.grant(&VIEW_CONTACTS).await?;
+    let manager = manager().await?;
+    manager.give_permission(&VIEW_CONTACTS).await?;
+
+    app.put(format!("/admin/roles/{}", sales.id))
+        .acting_as(&manager)
+        .form([("name", "Sales")])
+        .await
+        .assert_invalid_messages(&[("permissions", PERMISSIONS_AS_LIST)]);
+
+    assert_eq!(
+        Vec::from_iter(Role::find_or_fail(sales.id).await?.permissions().await?),
+        [VIEW_CONTACTS]
     );
 
     Ok(())
