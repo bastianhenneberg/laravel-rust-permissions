@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.1.1 – 2026-12-05
+
+A security release: update from 0.1.0.
+
+### Security
+
+- The role routes no longer let a role manager grant themselves everything. Without `keep_for_self::<User>(..)` they took every request for the console, which may grant anything, so whoever could manage roles could give their own role every permission. Now they answer a change with a server error that names the missing call, and a guest gets 401 there even where the application mounts them without a guard. This only refuses what was a free pass; register the provider with `keep_for_self::<User>([..])` (`[]` keeps nothing for yourself), as the README now says is required.
+- `RequirePermission::any([])` and `all([])` let nobody through and answer with a server error. Before, `all([])` let every signed-in user through and `any([])` every super admin.
+
+### Added
+
+- `MESSAGES`, the package's errors with a name each (`permissions_name_taken`, …), for the application's translations.
+- `INVISIBLE_CHARACTERS`, the error on a role name with control or invisible characters, which until now had no constant.
+
 ## 0.1.0 – 2026-12-04
 
 First release. The package grew inside an application and moved into a repository of its own.

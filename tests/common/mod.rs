@@ -88,7 +88,24 @@ impl inertia::Middleware for Pages {
     }
 }
 
+pub fn catalog() -> Catalog {
+    Catalog::new([
+        PermissionGroup {
+            label: "CRM",
+            permissions: &[VIEW_CONTACTS, DELETE_CONTACTS],
+        },
+        PermissionGroup {
+            label: "Administration",
+            permissions: &[MANAGE_ROLES],
+        },
+    ])
+}
+
 pub fn configure() -> ApplicationBuilder {
+    configure_with(PermissionsServiceProvider::new(catalog()).keep_for_self::<User>([MANAGE_ROLES]))
+}
+
+pub fn configure_with(permissions: PermissionsServiceProvider) -> ApplicationBuilder {
     Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_migrations(migrations())
@@ -96,19 +113,7 @@ pub fn configure() -> ApplicationBuilder {
             auth.session::<model::Users<User>>();
         })
         .with_providers(|providers| {
-            providers.add(
-                PermissionsServiceProvider::new(Catalog::new([
-                    PermissionGroup {
-                        label: "CRM",
-                        permissions: &[VIEW_CONTACTS, DELETE_CONTACTS],
-                    },
-                    PermissionGroup {
-                        label: "Administration",
-                        permissions: &[MANAGE_ROLES],
-                    },
-                ]))
-                .keep_for_self::<User>([MANAGE_ROLES]),
-            );
+            providers.add(permissions);
         })
         .with_routing(|routing, _| {
             routing.web(|route| {
@@ -121,6 +126,12 @@ pub fn configure() -> ApplicationBuilder {
                 route
                     .get("/contacts/both", async || "both")
                     .middleware(RequirePermission::<User>::all([VIEW_CONTACTS, DELETE_CONTACTS]));
+                route
+                    .get("/nothing/either", async || "either")
+                    .middleware(RequirePermission::<User>::any([]));
+                route
+                    .get("/nothing/all", async || "all")
+                    .middleware(RequirePermission::<User>::all([]));
                 route
                     .prefix("/admin")
                     .middleware(RequirePermission::<User>::new(MANAGE_ROLES))

@@ -215,7 +215,7 @@ pub async fn create(catalog: Inject<Catalog>) -> laravel::Result<inertia::Page> 
 /// `POST /roles`: create the role with the chosen permissions.
 pub async fn store(input: ValidRequest<RoleInput>) -> laravel::Result<Response> {
     let (form, request) = input.into_parts();
-    let acting = laravel::resolve::<KeptForSelf>().await?.acting(&request).await?;
+    let acting = Some(laravel::resolve::<KeptForSelf>().await?.acting(&request).await?);
     let role = Role::create_for(acting, form).await?;
 
     #[cfg(feature = "ui")]
@@ -256,7 +256,7 @@ pub async fn update(mut role: Role, input: ValidRequest<RoleInput>) -> laravel::
         return back_to_list("error", "permissions.roles.system_locked");
     }
 
-    let acting = laravel::resolve::<KeptForSelf>().await?.acting(&request).await?;
+    let acting = Some(laravel::resolve::<KeptForSelf>().await?.acting(&request).await?);
     role.update_for(acting, form).await?;
 
     #[cfg(feature = "ui")]
@@ -278,7 +278,7 @@ pub async fn destroy(role: Role, request: Request) -> laravel::Result<Response> 
         return back_to_list("error", "permissions.roles.system_locked");
     }
 
-    let acting = laravel::resolve::<KeptForSelf>().await?.acting(&request).await?;
+    let acting = Some(laravel::resolve::<KeptForSelf>().await?.acting(&request).await?);
     role.delete_for(acting).await?;
 
     #[cfg(feature = "ui")]

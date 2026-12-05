@@ -5,8 +5,8 @@ use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel::validation::{InvalidInput, Validate};
 use laravel_rust_permissions::{
-    GRANT_EXCEEDS_OWN, HasPermissions, KEPT_FOR_SELF, NAME_TAKEN, Role, RoleInput, SYSTEM_ROLE_LOCKED,
-    TAKING_EXCEEDS_OWN,
+    GRANT_EXCEEDS_OWN, HasPermissions, INVISIBLE_CHARACTERS, KEPT_FOR_SELF, NAME_TAKEN, Role, RoleInput,
+    SYSTEM_ROLE_LOCKED, TAKING_EXCEEDS_OWN,
 };
 
 fn input(name: &str, permissions: &[&str]) -> RoleInput {
@@ -141,6 +141,15 @@ async fn the_rules_of_the_form_hold_without_a_request(_app: Application) -> lara
     Role::create_as(&ada, input("Sales", &[])).await?;
 
     assert!(input("", &[]).validate().await.is_err());
+    assert_eq!(
+        refusal(
+            input("Sales\u{202E}", &[])
+                .validate()
+                .await
+                .map_err(laravel::Error::from)
+        ),
+        [("name".to_owned(), INVISIBLE_CHARACTERS.replace(":attribute", "name"))]
+    );
     assert_eq!(
         refusal(Role::create_as(&ada, input("Sales", &[])).await),
         [("name".to_owned(), NAME_TAKEN.to_owned())]

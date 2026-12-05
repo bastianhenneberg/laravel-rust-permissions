@@ -63,3 +63,23 @@ async fn a_super_admin_gets_through_everywhere(app: Application) -> laravel::Res
 
     Ok(())
 }
+
+#[laravel::test(app = common::create)]
+async fn without_any_permission_named_nobody_gets_through(app: Application) -> laravel::Result<()> {
+    let ada = User::named("Ada").await?;
+    ada.give_permission(&VIEW_CONTACTS).await?;
+    let root = laravel::model::create!(User {
+        name: "Root",
+        password: "secret",
+        is_super_admin: true,
+    })
+    .await?;
+
+    for path in ["/nothing/either", "/nothing/all"] {
+        app.get(path).acting_as(&ada).await.assert_server_error();
+        app.get(path).acting_as(&root).await.assert_server_error();
+        app.get(path).await.assert_server_error();
+    }
+
+    Ok(())
+}

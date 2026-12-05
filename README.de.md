@@ -68,7 +68,7 @@ Application::configure()
     })
 ```
 
-`keep_for_self` nennt die Rechte, die sich niemand selbst nehmen kann. So sperrt sich niemand aus der Rollenverwaltung aus.
+`keep_for_self::<User>` ist Pflicht: Es nennt dem Paket deinen Benutzertyp. Nur so wissen die Rollen-Routen, wer eine Rolle ändert, und lehnen ab, mehr zu vergeben oder zu nehmen, als diese Person hat. Ohne den Aufruf beantworten die Rollen-Routen jede Änderung mit einem Serverfehler, ein Gast bekommt 401. Außerdem nennt es die Rechte, die sich niemand selbst nehmen kann. So sperrt sich niemand aus der Rollenverwaltung aus; mit `[]` behält niemand etwas für sich.
 
 ## 3. Migrieren
 
@@ -159,7 +159,7 @@ user.has_all_permissions(&[VIEW_CONTACTS, DELETE_CONTACTS]).await?;
 user.permissions().await?;  // alles, was er hat, nach Namen
 ```
 
-Als Middleware: `RequirePermission::<User>::new(..)`, `::any([..])` und `::all([..])`. Ein Gast wird zur Anmeldung geschickt wie auf jeder Route hinter `auth`, wer das Recht nicht hat, bekommt 403.
+Als Middleware: `RequirePermission::<User>::new(..)`, `::any([..])` und `::all([..])`. Ein Gast wird zur Anmeldung geschickt wie auf jeder Route hinter `auth`, wer das Recht nicht hat, bekommt 403. Ohne ein einziges Recht gebaut (`any([])`, `all([])`) lässt sie niemanden durch und antwortet mit einem Serverfehler.
 
 ## Vergeben und wegnehmen
 
@@ -186,7 +186,7 @@ Diese Methoden ändern, was man ihnen sagt. Wo ein Mensch entscheidet, prüfe vo
 | PUT | `/roles/{role}` | zurück zur Liste | die Rolle |
 | DELETE | `/roles/{role}` | zurück zur Liste | 204 |
 
-Ein Client, der JSON verlangt (`Accept: application/json`), bekommt immer JSON. Fehler kommen als 422 mit den Meldungen je Feld: `GRANT_EXCEEDS_OWN`, `TAKING_EXCEEDS_OWN`, `KEPT_FOR_SELF`, `NAME_TAKEN`, `SYSTEM_ROLE_LOCKED` und `UNDECLARED`.
+Ein Client, der JSON verlangt (`Accept: application/json`), bekommt immer JSON. Fehler kommen als 422 mit den Meldungen je Feld: `GRANT_EXCEEDS_OWN`, `TAKING_EXCEEDS_OWN`, `KEPT_FOR_SELF`, `NAME_TAKEN`, `SYSTEM_ROLE_LOCKED`, `UNDECLARED` und `INVISIBLE_CHARACTERS`. `MESSAGES` führt sie mit je einem Namen, etwa `permissions_name_taken`: Gib die Liste deinen Übersetzungen und übersetze sie unter `validation.<name>`. So geht keine Übersetzung verloren, wenn ein Update den Wortlaut ändert.
 
 ## Konsole
 

@@ -15,6 +15,10 @@ pub const NAME_TAKEN: &str = "Another role already has this name.";
 /// The error on `role` when a [system role](Role::is_system) was to be changed or deleted. Translate it by this text.
 pub const SYSTEM_ROLE_LOCKED: &str = "A system role can't be changed or deleted.";
 
+/// The error on `name` when it contains a control character such as NUL or a format character such as a
+/// right-to-left override. Translate it by this text.
+pub const INVISIBLE_CHARACTERS: &str = "The :attribute field can't contain control or invisible characters.";
+
 /// A role's name and permissions, as the role form submits them, or as anything else that changes roles
 /// reads them, such as a tool of an MCP server. Its rules run without a request, too.
 #[laravel::input]
@@ -22,8 +26,8 @@ pub const SYSTEM_ROLE_LOCKED: &str = "A system role can't be changed or deleted.
 #[validate(authenticated)]
 pub struct RoleInput {
     /// The role's name, unique among roles, without control characters such as NUL nor format characters such as a
-    /// right-to-left override, apart from the zero width joiner and non-joiner that some scripts and emoji need. That
-    /// error reads "The :attribute field can't contain control or invisible characters."; translate it by this text.
+    /// right-to-left override, apart from the zero width joiner and non-joiner that some scripts and emoji need, else
+    /// [`INVISIBLE_CHARACTERS`].
     #[validate(
         required,
         max_length(255),

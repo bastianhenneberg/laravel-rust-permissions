@@ -68,7 +68,7 @@ Application::configure()
     })
 ```
 
-`keep_for_self` names the permissions nobody can take from themselves, so no one locks themselves out of managing roles.
+`keep_for_self::<User>` is required: it tells the package your user type, so the role routes know who is changing a role and refuse to grant or take more than that person holds. Without it the role routes answer every change with a server error, and a guest gets 401. It also names the permissions nobody can take from themselves, so no one locks themselves out of managing roles; pass `[]` to keep none.
 
 ## 3. Migrate
 
@@ -159,7 +159,7 @@ user.has_all_permissions(&[VIEW_CONTACTS, DELETE_CONTACTS]).await?;
 user.permissions().await?;  // everything they hold, by name
 ```
 
-As middleware: `RequirePermission::<User>::new(..)`, `::any([..])` and `::all([..])`. A guest is asked to sign in like on any route behind `auth`, someone without the permission gets 403.
+As middleware: `RequirePermission::<User>::new(..)`, `::any([..])` and `::all([..])`. A guest is asked to sign in like on any route behind `auth`, someone without the permission gets 403. Built without any permission (`any([])`, `all([])`) it lets nobody through and answers with a server error.
 
 ## Giving and taking
 
@@ -186,7 +186,7 @@ These change what they are told to. Where a person decides, check first that the
 | PUT | `/roles/{role}` | back to the list | the role |
 | DELETE | `/roles/{role}` | back to the list | 204 |
 
-A client that asks for JSON (`Accept: application/json`) always gets JSON. Errors come as 422 with the messages by field: `GRANT_EXCEEDS_OWN`, `TAKING_EXCEEDS_OWN`, `KEPT_FOR_SELF`, `NAME_TAKEN`, `SYSTEM_ROLE_LOCKED` and `UNDECLARED`.
+A client that asks for JSON (`Accept: application/json`) always gets JSON. Errors come as 422 with the messages by field: `GRANT_EXCEEDS_OWN`, `TAKING_EXCEEDS_OWN`, `KEPT_FOR_SELF`, `NAME_TAKEN`, `SYSTEM_ROLE_LOCKED`, `UNDECLARED` and `INVISIBLE_CHARACTERS`. `MESSAGES` lists them with a name each, such as `permissions_name_taken`: hand the list to your translations and translate them under `validation.<name>`, so a changed wording in an update doesn't lose your translation.
 
 ## Console
 

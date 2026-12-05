@@ -2,6 +2,7 @@
 
 use std::pin::Pin;
 
+use laravel::OrAbort;
 use laravel::auth::Authenticatable;
 use laravel::http::Request;
 use laravel::validation::invalid;
@@ -15,7 +16,11 @@ pub const KEPT_FOR_SELF: &str = "You cannot take this permission from yourself."
 /// Who holds permissions: their key and whether they are a super admin.
 pub(crate) type Holder = (Key, bool);
 
-type Actor<'a> = Pin<Box<dyn Future<Output = laravel::Result<Option<Holder>>> + Send + 'a>>;
+type Actor<'a> = Pin<Box<dyn Future<Output = laravel::Result<Holder>> + Send + 'a>>;
+
+/// Why the role routes refuse when the application never named its user type, so they can't tell who is asking.
+const USER_TYPE_MISSING: &str = "The role routes need the application's user type: register \
+                                 PermissionsServiceProvider::new(catalog).keep_for_self::<User>([..]).";
 
 /// The permissions [`keep_for_self`](crate::PermissionsServiceProvider::keep_for_self) set up, for an
 /// application's own pages that change what someone holds. Resolve it from the container:
@@ -66,12 +71,14 @@ impl KeptForSelf {
         self.ensure_still_held_for(Some(holder(user)), before).await
     }
 
-    /// Who sends the request, for the role pages, which don't know the application's user type.
-    pub(crate) async fn acting(&self, request: &Request) -> laravel::Result<Option<Holder>> {
-        match self.actor {
-            Some(actor) => actor(request).await,
-            None => Ok(None),
-        }
+    /// Who sends the request, for the role pages, which don't know the application's user type. Never the
+    /// console's free hand: without the user type it fails, and a guest gets `401`.
+    pub(crate) async fn acting(&self, request: &Request) -> laravel::Result<Holder> {
+        let Some(actor) = self.actor else {
+            return Err(laravel::Error::msg(USER_TYPE_MISSING));
+        };
+
+        actor(request).await
     }
 
     pub(crate) async fn ensure_still_held_for(
@@ -121,5 +128,9 @@ fn actor<U>(request: &Request) -> Actor<'_>
 where
     U: Authenticatable + HasPermissions + Send + 'static,
 {
-    Box::pin(async move { Ok(request.user::<U>().await?.map(|user| holder(&user))) })
+    Box::pin(async move {
+        let user = request.user::<U>().await?.or_abort(401)?;
+
+        Ok(holder(&user))
+    })
 }

@@ -46,13 +46,28 @@ pub use grant::{
 pub use kept::{KEPT_FOR_SELF, KeptForSelf};
 pub use menu::{MenuItem, menu};
 pub use middleware::RequirePermission;
-pub use role::{NAME_TAKEN, Role, RoleInput, SYSTEM_ROLE_LOCKED};
+pub use role::{INVISIBLE_CHARACTERS, NAME_TAKEN, Role, RoleInput, SYSTEM_ROLE_LOCKED};
 pub use switch::administration;
 #[cfg(feature = "ui")]
 pub use ui::assert_ui_current;
 pub use user::{HasPermissions, HolderTables};
 
 laravel::db::migrations!(fn migrations = "database/migrations");
+
+/// The messages of the package's own errors, each with a name to translate it under, such as
+/// `validation.permissions_grant_exceeds_own`.
+///
+/// Translate them by these names, not by their English text, which may change in a patch release; a message added
+/// later joins the list.
+pub const MESSAGES: &[(&str, &str)] = &[
+    ("permissions_undeclared", UNDECLARED),
+    ("permissions_grant_exceeds_own", GRANT_EXCEEDS_OWN),
+    ("permissions_taking_exceeds_own", TAKING_EXCEEDS_OWN),
+    ("permissions_kept_for_self", KEPT_FOR_SELF),
+    ("permissions_name_taken", NAME_TAKEN),
+    ("permissions_system_role_locked", SYSTEM_ROLE_LOCKED),
+    ("permissions_invisible_characters", INVISIBLE_CHARACTERS),
+];
 
 /// Registers the package's tables and the application's [`Catalog`]; add it in the app's `with_providers`.
 #[derive(Debug)]

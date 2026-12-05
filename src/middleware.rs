@@ -5,9 +5,14 @@ use laravel::http::{Middleware, Next, Request, Response};
 
 use crate::{HasPermissions, Permission};
 
+/// Why a [`RequirePermission`] without permissions refuses: `all([])` would let every user through, `any([])` only
+/// super admins.
+const NO_PERMISSION_NAMED: &str = "RequirePermission needs at least one permission.";
+
 /// Lets a request through only when the user holds the required permissions, otherwise 403.
 ///
-/// A guest gets the same answer as from `Authenticate`: a redirect to the login page, or a 401.
+/// A guest gets the same answer as from `Authenticate`: a redirect to the login page, or a 401. Built without any
+/// permission, it lets nobody through: every request fails with a server error that names the mistake.
 pub struct RequirePermission<U> {
     permissions: Vec<Permission>,
     needs_all: bool,
@@ -53,6 +58,9 @@ where
     U: Authenticatable + HasPermissions + Send + 'static,
 {
     async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+        if self.permissions.is_empty() {
+            return Err(laravel::Error::msg(NO_PERMISSION_NAMED));
+        }
         let Some(user) = request.user::<U>().await? else {
             return Authenticate.handle(request, next).await;
         };
