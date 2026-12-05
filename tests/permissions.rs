@@ -90,7 +90,7 @@ async fn granting_twice_keeps_a_single_entry(_app: Application) -> laravel::Resu
     user.assign_role(&sales).await?;
     user.give_permission(&VIEW_CONTACTS).await?;
 
-    assert_eq!(sales.permissions().await?, ["crm.contacts.view"]);
+    assert_eq!(Vec::from_iter(sales.permissions().await?), [VIEW_CONTACTS]);
     assert_eq!(user.roles().await?.len(), 1);
     assert_eq!(user.permissions().await?.len(), 1);
 
@@ -140,12 +140,9 @@ async fn syncing_replaces_exactly(_app: Application) -> laravel::Result<()> {
     user.sync_roles(&[support.clone(), support]).await?;
     user.sync_permissions(&[VIEW_CONTACTS, VIEW_CONTACTS]).await?;
 
-    assert_eq!(sales.permissions().await?, ["crm.contacts.delete"]);
+    assert_eq!(Vec::from_iter(sales.permissions().await?), [DELETE_CONTACTS]);
     assert_eq!(user.roles().await?.len(), 1);
-    assert_eq!(
-        user.permissions().await?.into_iter().collect::<Vec<_>>(),
-        ["crm.contacts.view"]
-    );
+    assert_eq!(Vec::from_iter(user.permissions().await?), [VIEW_CONTACTS]);
 
     Ok(())
 }
@@ -197,14 +194,17 @@ async fn a_system_role_holds_the_whole_catalog_without_entries_of_its_own(_app: 
     ada.assign_role(&administrator).await?;
     bob.assign_role(&sales).await?;
 
-    assert_eq!(administrator.permissions().await?, Vec::<String>::new());
+    assert_eq!(
+        administrator.permissions().await?,
+        [MANAGE_ROLES, DELETE_CONTACTS, VIEW_CONTACTS]
+    );
     assert!(
         ada.has_all_permissions(&[VIEW_CONTACTS, DELETE_CONTACTS, MANAGE_ROLES])
             .await?
     );
     assert_eq!(
-        ada.permissions().await?.into_iter().collect::<Vec<_>>(),
-        ["admin.roles.manage", "crm.contacts.delete", "crm.contacts.view"]
+        Vec::from_iter(ada.permissions().await?),
+        [MANAGE_ROLES, DELETE_CONTACTS, VIEW_CONTACTS]
     );
     assert!(!bob.has_permission(&DELETE_CONTACTS).await?);
 
@@ -278,7 +278,7 @@ async fn the_permissions_of_many_are_read_at_once(_app: Application) -> laravel:
 
     let mut held = Vec::new();
     for user in [&ada, &bob, &cy, &dee] {
-        held.push(user.permissions().await?.into_iter().collect::<Vec<_>>());
+        held.push(Vec::from_iter(user.permissions().await?));
     }
     assert!(!may_change(&ada, &bob).await?);
     assert!(may_change(&cy, &bob).await?);
@@ -287,9 +287,9 @@ async fn the_permissions_of_many_are_read_at_once(_app: Application) -> laravel:
     assert_eq!(
         held,
         [
-            vec!["admin.roles.manage"],
-            vec!["crm.contacts.delete", "crm.contacts.view"],
-            vec!["admin.roles.manage", "crm.contacts.delete", "crm.contacts.view"],
+            vec![MANAGE_ROLES],
+            vec![DELETE_CONTACTS, VIEW_CONTACTS],
+            vec![MANAGE_ROLES, DELETE_CONTACTS, VIEW_CONTACTS],
             vec![],
         ]
     );
@@ -315,14 +315,11 @@ async fn another_kind_of_holder_keeps_its_own_roles_and_permissions(_app: Applic
     robot.give_permission(&DELETE_CONTACTS).await?;
 
     assert_eq!(
-        robot.permissions().await?.into_iter().collect::<Vec<_>>(),
-        ["crm.contacts.delete", "crm.contacts.view"]
+        Vec::from_iter(robot.permissions().await?),
+        [DELETE_CONTACTS, VIEW_CONTACTS]
     );
-    assert_eq!(
-        ada.permissions().await?.into_iter().collect::<Vec<_>>(),
-        ["admin.roles.manage"]
-    );
-    assert_eq!(robot.direct_permissions().await?, ["crm.contacts.delete"]);
+    assert_eq!(Vec::from_iter(ada.permissions().await?), [MANAGE_ROLES]);
+    assert_eq!(Vec::from_iter(robot.direct_permissions().await?), [DELETE_CONTACTS]);
     assert_eq!(laravel::db::table("robot_roles").count().await?, 1);
     assert_eq!(laravel::db::table("user_roles").count().await?, 0);
     assert_eq!(
@@ -338,10 +335,7 @@ async fn another_kind_of_holder_keeps_its_own_roles_and_permissions(_app: Applic
     robot.sync_roles(&[]).await?;
     robot.sync_permissions(&[VIEW_CONTACTS]).await?;
     read_permissions_of(ROBOT_TABLES, &[robot.id]).await?;
-    assert_eq!(
-        robot.permissions().await?.into_iter().collect::<Vec<_>>(),
-        ["crm.contacts.view"]
-    );
+    assert_eq!(Vec::from_iter(robot.permissions().await?), [VIEW_CONTACTS]);
     robot.revoke_permission(&VIEW_CONTACTS).await?;
     assert!(!robot.has_permission(&VIEW_CONTACTS).await?);
     assert!(ada.has_permission(&MANAGE_ROLES).await?);

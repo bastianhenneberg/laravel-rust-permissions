@@ -92,14 +92,8 @@ impl inertia::Middleware for Pages {
 
 pub fn catalog() -> Catalog {
     Catalog::new([
-        PermissionGroup {
-            label: "CRM",
-            permissions: &[VIEW_CONTACTS, DELETE_CONTACTS],
-        },
-        PermissionGroup {
-            label: "Administration",
-            permissions: &[MANAGE_ROLES],
-        },
+        PermissionGroup::new("CRM", &[VIEW_CONTACTS, DELETE_CONTACTS]),
+        PermissionGroup::new("Administration", &[MANAGE_ROLES]),
     ])
 }
 
@@ -121,8 +115,8 @@ impl PasswordConfirmation for CurrentPassword {
 
 pub fn configure() -> ApplicationBuilder {
     configure_with(
-        PermissionsServiceProvider::new(catalog())
-            .keep_for_self::<User>([MANAGE_ROLES])
+        PermissionsServiceProvider::new::<User>(catalog())
+            .keep_for_self([MANAGE_ROLES])
             .confirm_passwords_with(CurrentPassword)
             .other_holders([ROBOT_TABLES]),
     )

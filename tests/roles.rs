@@ -6,11 +6,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use common::{DELETE_CONTACTS, MANAGE_ROLES, User, VIEW_CONTACTS};
+use laravel::db::{self, col};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel_rust_permissions::{
-    GRANT_EXCEEDS_OWN, HasPermissions, KEPT_FOR_SELF, KeptForSelf, NAME_TAKEN, Role, TAKING_EXCEEDS_OWN, UNDECLARED,
-    assert_ui_current,
+    GRANT_EXCEEDS_OWN, HasPermissions, KEPT_FOR_SELF, KeptForSelf, NAME_TAKEN, Permission, Role, TAKING_EXCEEDS_OWN,
+    UNDECLARED, assert_ui_current,
 };
 
 async fn manager() -> laravel::Result<User> {
@@ -159,7 +160,10 @@ async fn a_role_is_created_with_its_permissions(app: Application) -> laravel::Re
 
     let sales = Role::query().filter(Role::name.eq("Sales")).first_or_fail().await?;
 
-    assert_eq!(sales.permissions().await?, ["crm.contacts.delete", "crm.contacts.view"]);
+    assert_eq!(
+        Vec::from_iter(sales.permissions().await?),
+        [DELETE_CONTACTS, VIEW_CONTACTS]
+    );
 
     Ok(())
 }
@@ -186,7 +190,7 @@ async fn a_role_is_renamed_and_its_permissions_replaced(app: Application) -> lar
     let sales = Role::find_or_fail(sales.id).await?;
 
     assert_eq!(sales.name, "Field sales");
-    assert_eq!(sales.permissions().await?, ["crm.contacts.view"]);
+    assert_eq!(Vec::from_iter(sales.permissions().await?), [VIEW_CONTACTS]);
 
     Ok(())
 }
@@ -205,8 +209,8 @@ async fn a_role_keeps_its_name_and_unticking_everything_clears_it(app: Applicati
         .assert_redirect_to("/admin/roles");
 
     assert_eq!(
-        Role::find_or_fail(sales.id).await?.permissions().await?,
-        Vec::<String>::new()
+        Vec::from_iter(Role::find_or_fail(sales.id).await?.permissions().await?),
+        Vec::<Permission>::new()
     );
 
     Ok(())
@@ -307,7 +311,10 @@ async fn nobody_takes_a_kept_permission_from_themselves_through_a_role(app: Appl
     // Both are undone whole, the name included...
     let admins = Role::find_or_fail(admins.id).await?;
     assert_eq!(admins.name, "Admins");
-    assert_eq!(admins.permissions().await?, ["admin.roles.manage", "crm.contacts.view"]);
+    assert_eq!(
+        Vec::from_iter(admins.permissions().await?),
+        [MANAGE_ROLES, VIEW_CONTACTS]
+    );
     assert!(ada.has_permission(&MANAGE_ROLES).await?);
 
     Ok(())
@@ -328,8 +335,8 @@ async fn a_kept_permission_held_another_way_or_by_a_super_admin_may_go(app: Appl
         .assert_redirect_to("/admin/roles");
 
     assert_eq!(
-        Role::find_or_fail(admins.id).await?.permissions().await?,
-        Vec::<String>::new()
+        Vec::from_iter(Role::find_or_fail(admins.id).await?.permissions().await?),
+        Vec::<Permission>::new()
     );
 
     let root = create!(User {
@@ -395,7 +402,7 @@ async fn the_form_shows_a_system_role_with_every_permission(app: Application) ->
         .equals("held", false)
         .equals(
             "granted",
-            json!(["crm.contacts.view", "crm.contacts.delete", "admin.roles.manage"]),
+            json!(["admin.roles.manage", "crm.contacts.delete", "crm.contacts.view"]),
         );
 
     Ok(())
@@ -439,7 +446,12 @@ async fn a_system_role_is_neither_changed_nor_deleted(app: Application) -> larav
     let administrator = Role::find_or_fail(administrator.id).await?;
     assert_eq!(administrator.name, "Administrator");
     assert!(administrator.is_system);
-    assert_eq!(administrator.permissions().await?, Vec::<String>::new());
+    assert!(
+        !db::table("role_permissions")
+            .filter(col("role_id").eq(administrator.id))
+            .exists()
+            .await?
+    );
 
     Ok(())
 }
@@ -534,8 +546,8 @@ async fn the_role_form_takes_only_what_its_user_holds(app: Application) -> larav
         .assert_invalid_messages(&[("permissions", TAKING_EXCEEDS_OWN)]);
 
     assert_eq!(
-        Role::find_or_fail(cleaners.id).await?.permissions().await?,
-        ["crm.contacts.delete", "crm.contacts.view"]
+        Vec::from_iter(Role::find_or_fail(cleaners.id).await?.permissions().await?),
+        [DELETE_CONTACTS, VIEW_CONTACTS]
     );
 
     Ok(())

@@ -13,7 +13,7 @@ pub const PASSWORD_REQUIRED: &str = "Confirm changes to access with your passwor
 
 /// Why the role routes refuse to change a role someone holds when the application never said how to check a password.
 const CONFIRMATION_MISSING: &str = "Changing a role someone holds needs the application's password check: register \
-                                    PermissionsServiceProvider::new(catalog).confirm_passwords_with(..).";
+                                    PermissionsServiceProvider::new::<User>(catalog).confirm_passwords_with(..).";
 
 /// How the application checks the password of whoever sends a request.
 ///
@@ -32,8 +32,8 @@ const CONFIRMATION_MISSING: &str = "Changing a role someone holds needs the appl
 ///     }
 /// }
 ///
-/// PermissionsServiceProvider::new(catalog)
-///     .keep_for_self::<User>([MANAGE_ROLES])
+/// PermissionsServiceProvider::new::<User>(catalog)
+///     .keep_for_self([MANAGE_ROLES])
 ///     .confirm_passwords_with(CurrentPassword)
 /// ```
 pub trait PasswordConfirmation: Send + Sync + 'static {

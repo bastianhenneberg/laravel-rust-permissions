@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use laravel::validation::invalid;
 
-use crate::kept::{Holder, holder};
+use crate::actor::Actor;
 use crate::role::RolePermission;
 use crate::{Catalog, HasPermissions, HolderTables, Permission, Role, holdings};
 
@@ -36,7 +36,7 @@ pub async fn ensure_may_grant(
     roles: &[Role],
     permissions: &[Permission],
 ) -> laravel::Result<()> {
-    ensure_may_grant_for(Some(holder(by)), roles, permissions).await
+    ensure_may_grant_for(Actor::of(by), roles, permissions).await
 }
 
 /// As [`ensure_may_grant`], for a change of what `holder` holds: only the roles and permissions it doesn't hold yet
@@ -61,7 +61,7 @@ pub async fn ensure_may_grant_to(
         holder.roles().await?
     };
     let held_permissions = if permissions.is_empty() {
-        Vec::new()
+        BTreeSet::new()
     } else {
         holder.direct_permissions().await?
     };
@@ -72,7 +72,7 @@ pub async fn ensure_may_grant_to(
         .collect();
     let added_permissions: Vec<Permission> = permissions
         .iter()
-        .filter(|permission| !held_permissions.iter().any(|held| held == permission.name))
+        .filter(|permission| !held_permissions.contains(*permission))
         .copied()
         .collect();
 
@@ -86,11 +86,11 @@ pub fn is_same_holder(a: &impl HasPermissions, b: &impl HasPermissions) -> bool 
 }
 
 pub(crate) async fn ensure_may_grant_for(
-    holder: Option<Holder>,
+    actor: Actor,
     roles: &[Role],
     permissions: &[Permission],
 ) -> laravel::Result<()> {
-    let Some((key, false)) = holder else {
+    let Actor::Holder(key) = actor else {
         return Ok(());
     };
     if roles.is_empty() && permissions.is_empty() {
@@ -98,10 +98,10 @@ pub(crate) async fn ensure_may_grant_for(
     }
     let held = holdings::of(key).await?;
 
-    if !granted_by(roles).await?.iter().all(|name| held.contains(name)) {
+    if !granted_by(roles).await?.is_subset(&held) {
         invalid!(roles => GRANT_EXCEEDS_OWN);
     }
-    if !permissions.iter().all(|permission| held.contains(permission.name)) {
+    if !permissions.iter().all(|permission| held.contains(permission)) {
         invalid!(permissions => GRANT_EXCEEDS_OWN);
     }
 
@@ -110,22 +110,22 @@ pub(crate) async fn ensure_may_grant_for(
 
 /// Every permission these roles grant, in one query however many roles. Holds the roles as they are until the
 /// transaction ends, so what is checked is what is given.
-async fn granted_by(roles: &[Role]) -> laravel::Result<BTreeSet<String>> {
+async fn granted_by(roles: &[Role]) -> laravel::Result<BTreeSet<Permission>> {
     if roles.is_empty() {
         return Ok(BTreeSet::new());
     }
     Role::hold_for_giving(roles.iter().map(|role| role.id)).await?;
+    let catalog = laravel::resolve::<Catalog>().await?;
     if roles.iter().any(|role| role.is_system) {
-        let catalog = laravel::resolve::<Catalog>().await?;
-        return Ok(catalog.names().map(str::to_owned).collect());
+        return Ok(catalog.all().collect());
     }
 
-    Ok(RolePermission::query()
+    let names = RolePermission::query()
         .filter(RolePermission::role_id.is_in(roles.iter().map(|role| role.id).collect::<Vec<_>>()))
         .pluck(RolePermission::permission)
-        .await?
-        .into_iter()
-        .collect())
+        .await?;
+
+    Ok(catalog.declared(names.iter().map(String::as_str)))
 }
 
 /// Whether `by` may change `account` at all, such as rename, deactivate or take roles from it: only when `account`
@@ -140,9 +140,7 @@ async fn granted_by(roles: &[Role]) -> laravel::Result<BTreeSet<String>> {
 ///
 /// When the permissions can't be read.
 pub async fn may_change(by: &impl HasPermissions, account: &impl HasPermissions) -> laravel::Result<bool> {
-    let (by_key, by_super_admin) = holder(by);
-    let (key, super_admin) = holder(account);
-    if super_admin && !by_super_admin && key != by_key {
+    if account.is_super_admin() && !by.is_super_admin() && !is_same_holder(by, account) {
         return Ok(false);
     }
 
@@ -168,28 +166,23 @@ pub async fn read_permissions_of(tables: HolderTables, ids: &[i64]) -> laravel::
 ///
 /// When the permissions can't be read.
 pub async fn held_beyond(by: &impl HasPermissions, account: &impl HasPermissions) -> laravel::Result<Vec<Permission>> {
-    let (by_key, by_super_admin) = holder(by);
-    let (key, _) = holder(account);
-    if by_super_admin || key == by_key {
+    if by.is_super_admin() || is_same_holder(by, account) {
         return Ok(Vec::new());
     }
 
-    let held = holdings::of(by_key).await?;
-    let theirs = holdings::of(key).await?;
+    let held = holdings::of(holdings::key(by)).await?;
+    let theirs = holdings::of(holdings::key(account)).await?;
     let catalog = laravel::resolve::<Catalog>().await?;
-    // A permission no module declares any more grants nothing, so it makes nobody stronger...
+
     Ok(catalog
-        .groups()
-        .iter()
-        .flat_map(|group| group.permissions)
-        .filter(|permission| theirs.contains(permission.name) && !held.contains(permission.name))
-        .copied()
+        .all()
+        .filter(|permission| theirs.contains(permission) && !held.contains(permission))
         .collect())
 }
 
-/// Fails on `permissions` with [`TAKING_EXCEEDS_OWN`] unless the holder holds every one of `taken`.
-pub(crate) async fn ensure_may_take_for(holder: Option<Holder>, taken: &[String]) -> laravel::Result<()> {
-    let Some((key, false)) = holder else {
+/// Fails on `permissions` with [`TAKING_EXCEEDS_OWN`] unless the actor holds every one of `taken`.
+pub(crate) async fn ensure_may_take_for(actor: Actor, taken: &[Permission]) -> laravel::Result<()> {
+    let Actor::Holder(key) = actor else {
         return Ok(());
     };
     if taken.is_empty() {
@@ -197,7 +190,7 @@ pub(crate) async fn ensure_may_take_for(holder: Option<Holder>, taken: &[String]
     }
 
     let held = holdings::of(key).await?;
-    if !taken.iter().all(|name| held.contains(name)) {
+    if !taken.iter().all(|permission| held.contains(permission)) {
         invalid!(permissions => TAKING_EXCEEDS_OWN);
     }
 

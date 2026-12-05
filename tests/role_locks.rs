@@ -15,7 +15,7 @@ use laravel::hash::Password;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel_rust_permissions::{
-    HasPermissions, PasswordConfirmation, PermissionsServiceProvider, Role, ensure_may_grant,
+    HasPermissions, PasswordConfirmation, Permission, PermissionsServiceProvider, Role, ensure_may_grant,
 };
 
 /// Every statement from now on, lowercased.
@@ -116,7 +116,7 @@ async fn changing_a_role_asks_whether_anyone_holds_it_under_a_lock(app: Applicat
         .assert_ok();
 
     assert_held_asked_under_lock(&taken(&statements), r#"delete from "role_permissions""#);
-    assert_eq!(support.permissions().await?, ["crm.contacts.view"]);
+    assert_eq!(Vec::from_iter(support.permissions().await?), [VIEW_CONTACTS]);
 
     Ok(())
 }
@@ -206,8 +206,8 @@ impl PasswordConfirmation for DeletedMeanwhile {
 
 fn deleting_while_the_password_is_checked() -> Application {
     common::configure_with(
-        PermissionsServiceProvider::new(catalog())
-            .keep_for_self::<User>([MANAGE_ROLES])
+        PermissionsServiceProvider::new::<User>(catalog())
+            .keep_for_self([MANAGE_ROLES])
             .confirm_passwords_with(DeletedMeanwhile)
             .other_holders([ROBOT_TABLES]),
     )
@@ -225,7 +225,7 @@ async fn a_role_deleted_before_the_lock_is_not_found(app: Application) -> larave
         .await
         .assert_not_found();
     app.assert_model_missing(&support).await;
-    assert_eq!(support.permissions().await?, Vec::<String>::new());
+    assert_eq!(Vec::from_iter(support.permissions().await?), Vec::<Permission>::new());
 
     let support = create!(Role { name: "Support" }).await?;
     app.delete(format!("/admin/roles/{}", support.id))

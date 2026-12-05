@@ -3,14 +3,14 @@ use std::collections::HashMap;
 use serde::Serialize;
 
 use crate::role::RolePermission;
-use crate::{Catalog, HasPermissions, PermissionGroup, Role};
+use crate::{Catalog, HasPermissions, Permission, PermissionGroup, Role};
 
 /// What the form for one user's roles and direct permissions needs, ready to pass as a page prop.
 #[derive(Debug, Serialize)]
 pub struct Access {
     roles: Vec<RoleChoice>,
     assigned: Vec<i64>,
-    direct: Vec<String>,
+    direct: Vec<&'static str>,
     groups: Vec<PermissionGroup>,
 }
 
@@ -18,7 +18,7 @@ pub struct Access {
 struct RoleChoice {
     id: i64,
     name: String,
-    permissions: Vec<String>,
+    permissions: Vec<&'static str>,
 }
 
 impl Access {
@@ -41,9 +41,14 @@ impl Access {
             .into_iter()
             .map(|role| RoleChoice {
                 permissions: if role.is_system {
-                    catalog.names().map(str::to_owned).collect()
+                    catalog.names().collect()
                 } else {
-                    granted.remove(&role.id).unwrap_or_default()
+                    let names = granted.remove(&role.id).unwrap_or_default();
+                    catalog
+                        .declared(names.iter().map(String::as_str))
+                        .iter()
+                        .map(Permission::name)
+                        .collect()
                 },
                 id: role.id,
                 name: role.name,
@@ -53,7 +58,7 @@ impl Access {
         let (assigned, direct) = match user {
             Some(user) => (
                 user.roles().await?.iter().map(|role| role.id).collect(),
-                user.direct_permissions().await?,
+                user.direct_permissions().await?.iter().map(Permission::name).collect(),
             ),
             None => (Vec::new(), Vec::new()),
         };

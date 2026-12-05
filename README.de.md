@@ -60,17 +60,21 @@ use laravel_rust_permissions::{Catalog, PermissionGroup, PermissionsServiceProvi
 Application::configure()
     .with_providers(|providers| {
         providers.add(
-            PermissionsServiceProvider::new(Catalog::new([
-                PermissionGroup { label: "CRM", permissions: &[VIEW_CONTACTS, DELETE_CONTACTS] },
-                PermissionGroup { label: "Administration", permissions: &[MANAGE_ROLES] },
+            PermissionsServiceProvider::new::<User>(Catalog::new([
+                PermissionGroup::new("CRM", &[VIEW_CONTACTS, DELETE_CONTACTS]),
+                PermissionGroup::new("Administration", &[MANAGE_ROLES]),
             ]))
-            .keep_for_self::<User>([MANAGE_ROLES])
+            .keep_for_self([MANAGE_ROLES])
             .confirm_passwords_with(CurrentPassword),
         );
     })
 ```
 
-`keep_for_self::<User>` ist Pflicht: Es nennt dem Paket deinen Benutzertyp. Nur so wissen die Rollen-Routen, wer eine Rolle ändert, und lehnen ab, mehr zu vergeben oder zu nehmen, als diese Person hat. Ohne den Aufruf beantworten die Rollen-Routen jede Änderung mit einem Serverfehler, ein Gast bekommt 401. Außerdem nennt es die Rechte, die sich niemand selbst nehmen kann. So sperrt sich niemand aus der Rollenverwaltung aus; mit `[]` behält niemand etwas für sich.
+`new::<User>` nennt deinen Benutzertyp: Die Rollen-Routen fragen ihn, wer eine Rolle ändert, und lehnen ab, mehr zu vergeben oder zu nehmen, als diese Person hat; ein Gast bekommt 401. Ohne Benutzertyp kompiliert der Provider nicht, so wird keine Anfrage je für die Konsole gehalten, die alles vergeben darf. Ein Recht, das im Katalog doppelt deklariert ist, hält die Anwendung beim Start an.
+
+`keep_for_self` nennt die Rechte, die sich niemand selbst nehmen kann. So sperrt sich niemand aus der Rollenverwaltung aus; lässt du es weg, behält niemand etwas für sich.
+
+Ein Recht, dessen Bezeichnung der Schlüssel seiner Übersetzung ist, geht mit `permission!` kürzer: `permission!("crm.contacts.view")` ist `Permission::new("crm.contacts.view", "permissions.crm.contacts.view")`.
 
 Auch `confirm_passwords_with` ist Pflicht: Wer die Rechte einer vergebenen Rolle ändert oder sie löscht, ändert, was ihre Inhaber dürfen. Deshalb verlangen die Rollen-Routen dafür das Passwort dieser Person in `current_password`, damit ein Fremder am offenen Bildschirm nichts vergibt. Die Prüfung gehört deiner Anwendung, mit ihrer eigenen Grenze für Fehlversuche:
 
@@ -207,7 +211,7 @@ Nach einer Änderung flasht das Paket einen Toast, `flash.toast`, dessen `messag
 user.has_permission(&VIEW_CONTACTS).await?;
 user.has_any_permission(&[VIEW_CONTACTS, DELETE_CONTACTS]).await?;
 user.has_all_permissions(&[VIEW_CONTACTS, DELETE_CONTACTS]).await?;
-user.permissions().await?;  // alles, was er hat, nach Namen
+user.permissions().await?;  // alles, was er hat, nach Namen sortiert
 ```
 
 Als Middleware: `RequirePermission::<User>::new(..)`, `::any([..])` und `::all([..])`. Ein Gast wird zur Anmeldung geschickt wie auf jeder Route hinter `auth`, wer das Recht nicht hat, bekommt 403. Ohne ein einziges Recht gebaut (`any([])`, `all([])`) lässt sie niemanden durch und antwortet mit einem Serverfehler.
@@ -247,6 +251,8 @@ db::transaction(async |_| {
 | GET | `/roles/{role}/edit` | das Formular | – |
 | PUT | `/roles/{role}` | zurück zur Liste | die Rolle |
 | DELETE | `/roles/{role}` | zurück zur Liste | 204 |
+
+`POST` und `PUT` nehmen `name` und `permissions`, die Namen der Rechte, die die Rolle gewährt; fehlt das Feld, gewährt sie keine, so wie ein Formular kein leeres Kästchen schickt. Wer behalten will, was eine Rolle gewährt, schickt ihre Rechte wieder mit.
 
 Ein Client, der JSON verlangt (`Accept: application/json`), bekommt immer JSON. Fehler kommen als 422 mit den Meldungen je Feld: `GRANT_EXCEEDS_OWN`, `TAKING_EXCEEDS_OWN`, `KEPT_FOR_SELF`, `NAME_TAKEN`, `SYSTEM_ROLE_LOCKED`, `UNDECLARED`, `INVISIBLE_CHARACTERS` und `PASSWORD_REQUIRED`, dazu deine eigenen auf `current_password`. `MESSAGES` führt sie mit je einem Namen, etwa `permissions_name_taken`: Gib die Liste deinen Übersetzungen und übersetze sie unter `validation.<name>`. So geht keine Übersetzung verloren, wenn ein Update den Wortlaut ändert.
 
@@ -294,6 +300,18 @@ pub async fn store(auth: Auth<User>, Valid(input): Valid<RoleInput>) -> laravel:
 ## Aktualisieren
 
 Nach `cargo update` mit `ui` `laravel permissions:ui` ausführen, damit die Seiten in `resources/js` zur neuen Version passen; `assert_ui_current` scheitert, bis das geschehen ist.
+
+### Von 0.2 auf 0.3
+
+`cargo update` bleibt bei 0.2, die Version hebst du selbst auf `0.3`. Danach zeigt der Compiler jede Stelle, die sich ändert:
+
+1. Der Provider nimmt deinen Benutzertyp, `keep_for_self` nicht mehr: `PermissionsServiceProvider::new::<User>(catalog).keep_for_self([MANAGE_ROLES])`. Ohne Rechte, die jemand für sich behält, lässt du `keep_for_self` weg.
+2. `PermissionGroup` entsteht mit `PermissionGroup::new(label, &[..])`; die Felder von `Permission` und `PermissionGroup` liest du mit `name()`, `label()` und `permissions()`.
+3. `permissions()` und `direct_permissions()` von `HasPermissions` geben ein `BTreeSet<Permission>` zurück, `Role::permissions()` einen `Vec<Permission>`, jeweils nach Namen sortiert und nur mit Rechten, die der Katalog deklariert. Wo du Namen brauchst, etwa in JSON: `.iter().map(Permission::name)`. `Role::permissions()` einer Systemrolle ist der ganze Katalog.
+4. `RoleInput::permissions` ist ein `Vec<String>`: `RoleInput { name, permissions: vec![..] }` statt `Some(vec![..])`. Fehlt das Feld in einer Anfrage, ist es leer, wie bisher.
+5. Ein Recht, das im Katalog doppelt deklariert ist, hält die Anwendung beim Start an; gib jedem einen eigenen Namen.
+
+Was eine Rolle gewährt und was jemand hat, lässt jetzt Rechte aus, die kein Modul mehr deklariert: Sie gewähren nichts und halten niemanden, der sie nicht hat, mehr davon ab, eine Rolle zu speichern, die noch eines davon trägt. Beim nächsten Speichern einer solchen Rolle verschwinden sie aus der Datenbank.
 
 ### Von 0.1 auf 0.2
 

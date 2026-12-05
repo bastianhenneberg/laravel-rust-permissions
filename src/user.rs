@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use laravel::db::{self, Values, col};
 
-use crate::{Permission, Role, holdings};
+use crate::{Catalog, Permission, Role, holdings};
 
 /// Where a kind of holder keeps its roles and its direct permissions: two tables keyed by the holder.
 ///
@@ -87,7 +87,7 @@ pub trait HasPermissions: Sync {
 
             let held = holdings::of(holdings::key(self)).await?;
 
-            Ok(permissions.iter().any(|permission| held.contains(permission.name)))
+            Ok(permissions.iter().any(|permission| held.contains(permission)))
         }
     }
 
@@ -100,26 +100,30 @@ pub trait HasPermissions: Sync {
 
             let held = holdings::of(holdings::key(self)).await?;
 
-            Ok(permissions.iter().all(|permission| held.contains(permission.name)))
+            Ok(permissions.iter().all(|permission| held.contains(permission)))
         }
     }
 
-    /// Every permission the holder holds, through roles and directly. A super admin's own entries only.
-    fn permissions(&self) -> impl Future<Output = laravel::Result<BTreeSet<String>>> + Send {
+    /// Every permission the holder holds, through roles and directly, sorted by name. A super admin's own entries
+    /// only. A permission the application no longer declares grants nothing and isn't among them.
+    fn permissions(&self) -> impl Future<Output = laravel::Result<BTreeSet<Permission>>> + Send {
         async move { Ok(holdings::of(holdings::key(self)).await?.as_ref().clone()) }
     }
 
-    /// The names of the permissions given to the holder directly, without those of their roles, sorted.
-    fn direct_permissions(&self) -> impl Future<Output = laravel::Result<Vec<String>>> + Send {
+    /// The permissions given to the holder directly, without those of their roles, sorted by name. As
+    /// [`permissions`](Self::permissions), only those the application declares.
+    fn direct_permissions(&self) -> impl Future<Output = laravel::Result<BTreeSet<Permission>>> + Send {
         async move {
             let tables = self.holder_tables();
-
-            db::table(tables.permissions)
+            let names: Vec<String> = db::table(tables.permissions)
                 .select(["permission"])
                 .filter(col(tables.key).eq(self.permission_holder_id()))
-                .order_by("permission")
                 .pluck("permission")
-                .await
+                .await?;
+
+            Ok(laravel::resolve::<Catalog>()
+                .await?
+                .declared(names.iter().map(String::as_str)))
         }
     }
 
@@ -207,7 +211,7 @@ pub trait HasPermissions: Sync {
             let id = self.permission_holder_id();
 
             db::table(tables.permissions)
-                .insert_or_ignore(Values::new().set(tables.key, id).set("permission", permission.name))
+                .insert_or_ignore(Values::new().set(tables.key, id).set("permission", permission.name()))
                 .await?;
             holdings::forget(holdings::key(self)).await;
 
@@ -221,7 +225,7 @@ pub trait HasPermissions: Sync {
             let tables = self.holder_tables();
 
             db::table(tables.permissions)
-                .filter(col(tables.key).eq(self.permission_holder_id()) & col("permission").eq(permission.name))
+                .filter(col(tables.key).eq(self.permission_holder_id()) & col("permission").eq(permission.name()))
                 .delete()
                 .await?;
             holdings::forget(holdings::key(self)).await;
@@ -235,7 +239,7 @@ pub trait HasPermissions: Sync {
         async move {
             let tables = self.holder_tables();
             let id = self.permission_holder_id();
-            let names: BTreeSet<&str> = permissions.iter().map(|permission| permission.name).collect();
+            let names: BTreeSet<&str> = permissions.iter().map(Permission::name).collect();
 
             db::transaction(async |_| {
                 db::table(tables.permissions)

@@ -6,8 +6,15 @@ use laravel::db::{self, col};
 use laravel::prelude::*;
 use laravel::validation::Validate;
 
+use crate::actor::Actor;
 use crate::roles::{RoleDirection, RoleSort, listed};
-use crate::{Catalog, HasPermissions, Role, RoleInput};
+use crate::{Catalog, HasPermissions, Permission, Role, RoleInput};
+
+/// Proof that a change comes from the console, the only place that makes an [`Actor::Operator`].
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct AtTheConsole(());
+
+const OPERATOR: Actor = Actor::Operator(AtTheConsole(()));
 
 /// A user of the application, by the key its tables store.
 struct UserKey(i64);
@@ -61,12 +68,9 @@ pub async fn create_role(
     permissions: Vec<String>,
     console: &mut Console,
 ) -> laravel::Result<()> {
-    let input = RoleInput {
-        name,
-        permissions: Some(permissions),
-    };
+    let input = RoleInput { name, permissions };
     input.validate().await?;
-    let role = Role::create_for(None, input).await?;
+    let role = Role::create_for(OPERATOR, input).await?;
 
     console.success(format!("Role `{}` created.", role.name));
 
@@ -80,7 +84,7 @@ pub async fn delete_role(
     name: String,
     console: &mut Console,
 ) -> laravel::Result<()> {
-    role_named(&name).await?.delete_for(None).await?;
+    role_named(&name).await?.delete_for(OPERATOR).await?;
 
     console.success(format!("Role `{name}` deleted."));
 
@@ -134,8 +138,13 @@ pub async fn show(
 ) -> laravel::Result<()> {
     let holder = UserKey::existing(user).await?;
     let roles: Vec<String> = holder.roles().await?.into_iter().map(|role| role.name).collect();
-    let direct = holder.direct_permissions().await?;
-    let held: Vec<String> = holder.permissions().await?.into_iter().collect();
+    let direct: Vec<&str> = holder
+        .direct_permissions()
+        .await?
+        .iter()
+        .map(Permission::name)
+        .collect();
+    let held: Vec<&str> = holder.permissions().await?.iter().map(Permission::name).collect();
 
     console.table(
         ["", ""],

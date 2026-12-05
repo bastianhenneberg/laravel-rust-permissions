@@ -60,17 +60,21 @@ use laravel_rust_permissions::{Catalog, PermissionGroup, PermissionsServiceProvi
 Application::configure()
     .with_providers(|providers| {
         providers.add(
-            PermissionsServiceProvider::new(Catalog::new([
-                PermissionGroup { label: "CRM", permissions: &[VIEW_CONTACTS, DELETE_CONTACTS] },
-                PermissionGroup { label: "Administration", permissions: &[MANAGE_ROLES] },
+            PermissionsServiceProvider::new::<User>(Catalog::new([
+                PermissionGroup::new("CRM", &[VIEW_CONTACTS, DELETE_CONTACTS]),
+                PermissionGroup::new("Administration", &[MANAGE_ROLES]),
             ]))
-            .keep_for_self::<User>([MANAGE_ROLES])
+            .keep_for_self([MANAGE_ROLES])
             .confirm_passwords_with(CurrentPassword),
         );
     })
 ```
 
-`keep_for_self::<User>` is required: it tells the package your user type, so the role routes know who is changing a role and refuse to grant or take more than that person holds. Without it the role routes answer every change with a server error, and a guest gets 401. It also names the permissions nobody can take from themselves, so no one locks themselves out of managing roles; pass `[]` to keep none.
+`new::<User>` names your user type: the role routes ask it who is changing a role, and refuse to grant or take more than that person holds; a guest gets 401. Without a user type the provider doesn't compile, so no request is ever taken for the console, which may grant anything. A permission declared twice in the catalog stops the application from starting.
+
+`keep_for_self` names the permissions nobody can take from themselves, so no one locks themselves out of managing roles; leave it out to keep none.
+
+A permission whose label is the key of its translation is shorter with `permission!`: `permission!("crm.contacts.view")` is `Permission::new("crm.contacts.view", "permissions.crm.contacts.view")`.
 
 `confirm_passwords_with` is required as well: changing the permissions of a role someone holds, or deleting it, changes what they may do, so the role routes ask for the password of whoever does it, in `current_password`, so that a stranger at an open screen hands out nothing. The check is your application's, with its own limit on wrong guesses:
 
@@ -207,7 +211,7 @@ After a change the package flashes a toast, `flash.toast`, whose `message` is a 
 user.has_permission(&VIEW_CONTACTS).await?;
 user.has_any_permission(&[VIEW_CONTACTS, DELETE_CONTACTS]).await?;
 user.has_all_permissions(&[VIEW_CONTACTS, DELETE_CONTACTS]).await?;
-user.permissions().await?;  // everything they hold, by name
+user.permissions().await?;  // everything they hold, sorted by name
 ```
 
 As middleware: `RequirePermission::<User>::new(..)`, `::any([..])` and `::all([..])`. A guest is asked to sign in like on any route behind `auth`, someone without the permission gets 403. Built without any permission (`any([])`, `all([])`) it lets nobody through and answers with a server error.
@@ -247,6 +251,8 @@ db::transaction(async |_| {
 | GET | `/roles/{role}/edit` | the form | – |
 | PUT | `/roles/{role}` | back to the list | the role |
 | DELETE | `/roles/{role}` | back to the list | 204 |
+
+`POST` and `PUT` take `name` and `permissions`, the names of the permissions the role grants; left out, it grants none, as a form sends no unticked checkbox. To keep what a role grants, send its permissions again.
 
 A client that asks for JSON (`Accept: application/json`) always gets JSON. Errors come as 422 with the messages by field: `GRANT_EXCEEDS_OWN`, `TAKING_EXCEEDS_OWN`, `KEPT_FOR_SELF`, `NAME_TAKEN`, `SYSTEM_ROLE_LOCKED`, `UNDECLARED`, `INVISIBLE_CHARACTERS` and `PASSWORD_REQUIRED`, besides your own on `current_password`. `MESSAGES` lists them with a name each, such as `permissions_name_taken`: hand the list to your translations and translate them under `validation.<name>`, so a changed wording in an update doesn't lose your translation.
 
@@ -294,6 +300,18 @@ pub async fn store(auth: Auth<User>, Valid(input): Valid<RoleInput>) -> laravel:
 ## Updating
 
 After `cargo update`, run `laravel permissions:ui` with `ui`, so the pages in `resources/js` match the new version; `assert_ui_current` fails until you do.
+
+### From 0.2 to 0.3
+
+`cargo update` stays within 0.2, so raise the version yourself, to `0.3`. The compiler then shows every place to change:
+
+1. The provider takes your user type, `keep_for_self` no longer does: `PermissionsServiceProvider::new::<User>(catalog).keep_for_self([MANAGE_ROLES])`. Without permissions to keep, leave `keep_for_self` out.
+2. `PermissionGroup` is built with `PermissionGroup::new(label, &[..])`; a `Permission`'s and a `PermissionGroup`'s fields are read with `name()`, `label()` and `permissions()`.
+3. `permissions()` and `direct_permissions()` of `HasPermissions` return a `BTreeSet<Permission>`, `Role::permissions()` a `Vec<Permission>`, each sorted by name and only with permissions the catalog declares. Where you need names, as in JSON, map them: `.iter().map(Permission::name)`. `Role::permissions()` of a system role is the whole catalog.
+4. `RoleInput::permissions` is a `Vec<String>`: `RoleInput { name, permissions: vec![..] }` instead of `Some(vec![..])`. Left out of a request, it is empty, as before.
+5. A permission declared twice in the catalog stops the application from starting; give each its own name.
+
+What a role grants and what someone holds now skip permissions no module declares any more: they grant nothing, and they no longer keep someone who doesn't hold them from saving a role that still has one. The next save of such a role drops them from the database.
 
 ### From 0.1 to 0.2
 

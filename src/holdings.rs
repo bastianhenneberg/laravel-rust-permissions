@@ -5,9 +5,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use laravel::db::{self, col};
 
-use crate::{Catalog, HasPermissions, HolderTables};
+use crate::{Catalog, HasPermissions, HolderTables, Permission};
 
-pub(crate) type Held = Arc<BTreeSet<String>>;
+/// What a holder holds, each permission declared in the [`Catalog`].
+pub(crate) type Held = Arc<BTreeSet<Permission>>;
 
 /// A holder among all kinds of holders: user 5 and service account 5 are two.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -74,22 +75,24 @@ pub(crate) async fn remember(tables: HolderTables, ids: &[i64]) -> laravel::Resu
     .get()
     .await?;
 
-    let mut held: HashMap<i64, (BTreeSet<String>, bool)> = missing.iter().map(|&id| (id, Default::default())).collect();
+    let mut held: HashMap<i64, (Vec<String>, bool)> = missing.iter().map(|&id| (id, Default::default())).collect();
     for (id, permission, through_system_role) in rows {
-        let (permissions, everything) = held.entry(id).or_default();
+        let (names, everything) = held.entry(id).or_default();
         if through_system_role {
             *everything = true;
         } else {
-            permissions.insert(permission);
+            names.push(permission);
         }
     }
 
     let catalog = laravel::resolve::<Catalog>().await?;
     let mut known = lock(&remembered);
-    for (id, (mut permissions, everything)) in held {
-        if everything {
-            permissions.extend(catalog.names().map(str::to_owned));
-        }
+    for (id, (names, everything)) in held {
+        let permissions = if everything {
+            catalog.all().collect()
+        } else {
+            catalog.declared(names.iter().map(String::as_str))
+        };
         known.entry(Key { tables, id }).or_insert_with(|| Arc::new(permissions));
     }
 

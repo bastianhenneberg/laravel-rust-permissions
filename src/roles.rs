@@ -27,9 +27,9 @@ use laravel::prelude::*;
 use laravel::validation::ValidRequest;
 use serde::{Deserialize, Serialize};
 
-use crate::kept::KeptForSelf;
+use crate::actor::Acting;
 use crate::password::Passwords;
-use crate::{Catalog, Role, RoleInput};
+use crate::{Catalog, Permission, Role, RoleInput};
 
 /// A role in the list: what it is called and how many permissions it grants.
 #[derive(Debug, Serialize)]
@@ -45,16 +45,12 @@ pub(crate) struct ListedRole {
 struct RoleDetail {
     #[serde(flatten)]
     role: Role,
-    permissions: Vec<String>,
+    permissions: Vec<&'static str>,
 }
 
 impl RoleDetail {
-    async fn of(role: Role, catalog: &Catalog) -> laravel::Result<Self> {
-        let permissions = if role.is_system {
-            catalog.names().map(str::to_owned).collect()
-        } else {
-            role.permissions().await?
-        };
+    async fn of(role: Role) -> laravel::Result<Self> {
+        let permissions = role.permissions().await?.iter().map(Permission::name).collect();
 
         Ok(Self { role, permissions })
     }
@@ -230,8 +226,8 @@ pub async fn index(
 }
 
 /// `GET /roles/{role}`: the role with the names of the permissions it grants.
-pub async fn show(catalog: Inject<Catalog>, role: Role) -> laravel::Result<Json<impl Serialize>> {
-    Ok(Json(RoleDetail::of(role, &catalog).await?))
+pub async fn show(role: Role) -> laravel::Result<Json<impl Serialize>> {
+    Ok(Json(RoleDetail::of(role).await?))
 }
 
 /// `GET /roles/create`: the form for a new role.
@@ -242,7 +238,7 @@ pub async fn create(catalog: Inject<Catalog>) -> laravel::Result<inertia::Page> 
         props! {
             role => None::<Role>,
             held => false,
-            granted => Vec::<String>::new(),
+            granted => Vec::<&str>::new(),
             groups => catalog.groups(),
             action => route!(store)?,
             back => route!(index)?,
@@ -253,16 +249,15 @@ pub async fn create(catalog: Inject<Catalog>) -> laravel::Result<inertia::Page> 
 /// `POST /roles`: create the role with the chosen permissions.
 pub async fn store(input: ValidRequest<RoleInput>) -> laravel::Result<Response> {
     let (form, request) = input.into_parts();
-    let acting = Some(laravel::resolve::<KeptForSelf>().await?.acting(&request).await?);
-    let role = Role::create_for(acting, form).await?;
+    let actor = laravel::resolve::<Acting>().await?.of(&request).await?;
+    let role = Role::create_for(actor, form).await?;
 
     #[cfg(feature = "ui")]
     if !request.wants_json() {
         return back_to_list(Toast::Created);
     }
 
-    let catalog = laravel::resolve::<Catalog>().await?;
-    Ok(Created(RoleDetail::of(role, &catalog).await?).into_response())
+    Ok(Created(RoleDetail::of(role).await?).into_response())
 }
 
 /// `GET /roles/{role}/edit`: the form for an existing role, locked for a system role.
@@ -270,7 +265,7 @@ pub async fn store(input: ValidRequest<RoleInput>) -> laravel::Result<Response> 
 pub async fn edit(catalog: Inject<Catalog>, role: Role) -> laravel::Result<inertia::Page> {
     let action = route!(update, &role)?;
     let held = !role.is_system && role.is_held().await?;
-    let RoleDetail { role, permissions } = RoleDetail::of(role, &catalog).await?;
+    let RoleDetail { role, permissions } = RoleDetail::of(role).await?;
 
     Ok(inertia::render(
         "vendor/permissions/roles/Form",
@@ -300,7 +295,7 @@ pub async fn update(mut role: Role, input: ValidRequest<RoleForm>) -> laravel::R
         return back_to_list(Toast::SystemLocked);
     }
 
-    let acting = Some(laravel::resolve::<KeptForSelf>().await?.acting(&request).await?);
+    let actor = laravel::resolve::<Acting>().await?.of(&request).await?;
     let passwords = laravel::resolve::<Passwords>().await?;
     // A password is looked at before the transaction, so a wrong guess the application counts isn't undone with it...
     let password_checked = current_password.is_some() || role.changes_access(&form, &role.permissions().await?).await?;
@@ -316,7 +311,7 @@ pub async fn update(mut role: Role, input: ValidRequest<RoleForm>) -> laravel::R
             passwords.require()?;
         }
 
-        Box::pin(role.update_from(acting, form, before)).await
+        Box::pin(role.update_from(actor, form, before)).await
     })
     .await?;
 
@@ -325,8 +320,7 @@ pub async fn update(mut role: Role, input: ValidRequest<RoleForm>) -> laravel::R
         return back_to_list(Toast::Saved);
     }
 
-    let catalog = laravel::resolve::<Catalog>().await?;
-    Ok(Json(RoleDetail::of(role, &catalog).await?).into_response())
+    Ok(Json(RoleDetail::of(role).await?).into_response())
 }
 
 /// What the form for an existing role saves: a [`RoleInput`], with the same rules, and the password of whoever
@@ -343,9 +337,10 @@ pub struct RoleForm {
             .message("The :attribute field can't contain control or invisible characters.")
     )]
     pub name: String,
-    /// As [`RoleInput::permissions`].
+    /// As [`RoleInput::permissions`]: left out, the role grants none.
     #[validate(distinct)]
-    pub permissions: Option<Vec<String>>,
+    #[serde(default)]
+    pub permissions: Vec<String>,
     /// Needed when the role's holders gain or lose a permission
     /// ([`confirm_passwords_with`](crate::PermissionsServiceProvider::confirm_passwords_with)).
     pub current_password: Option<Password>,
@@ -386,7 +381,7 @@ pub async fn destroy(role: Role, input: ValidRequest<RoleDeletion>) -> laravel::
         return back_to_list(Toast::SystemLocked);
     }
 
-    let acting = Some(laravel::resolve::<KeptForSelf>().await?.acting(&request).await?);
+    let actor = laravel::resolve::<Acting>().await?.of(&request).await?;
     let passwords = laravel::resolve::<Passwords>().await?;
     // As in `update`: the password before the transaction, whether it's needed once more under the lock.
     let password_checked = deletion.current_password.is_some() || (!role.is_system && role.is_held().await?);
@@ -400,7 +395,7 @@ pub async fn destroy(role: Role, input: ValidRequest<RoleDeletion>) -> laravel::
             passwords.require()?;
         }
 
-        Box::pin(role.delete_for(acting)).await
+        Box::pin(role.delete_for(actor)).await
     })
     .await?;
 

@@ -7,8 +7,9 @@ use laravel::time::Timestamp;
 use laravel::validation::invalid;
 use unicode_security::skeleton;
 
+use crate::actor::Actor;
 use crate::grant::{ensure_may_grant_for, ensure_may_take_for};
-use crate::kept::{Holder, KeptForSelf, holder};
+use crate::kept::KeptForSelf;
 use crate::user::Holders;
 use crate::{Catalog, HasPermissions, HolderTables, Permission, holdings};
 
@@ -39,9 +40,11 @@ pub struct RoleInput {
             .message("The :attribute field can't contain control or invisible characters.")
     )]
     pub name: String,
-    /// The names of the permissions it grants, each declared in the [`Catalog`].
+    /// The names of the permissions it grants, each declared in the [`Catalog`]. Left out, it grants none, as a form
+    /// sends no checkbox that is unticked: to keep what a role grants, send its permissions again.
     #[validate(distinct)]
-    pub permissions: Option<Vec<String>>,
+    #[serde(default)]
+    pub permissions: Vec<String>,
 }
 
 /// A named bundle of permissions, such as "Sales", that users are given.
@@ -80,12 +83,12 @@ impl Role {
     /// [`UNDECLARED`](crate::UNDECLARED) or [`GRANT_EXCEEDS_OWN`](crate::GRANT_EXCEEDS_OWN); otherwise when the
     /// database can't be written.
     pub async fn create_as(by: &impl HasPermissions, input: RoleInput) -> laravel::Result<Self> {
-        Self::create_for(Some(holder(by)), input).await
+        Self::create_for(Actor::of(by), input).await
     }
 
-    pub(crate) async fn create_for(holder: Option<Holder>, input: RoleInput) -> laravel::Result<Self> {
-        let permissions = granted(input.permissions.as_deref()).await?;
-        ensure_may_grant_for(holder, &[], &permissions).await?;
+    pub(crate) async fn create_for(actor: Actor, input: RoleInput) -> laravel::Result<Self> {
+        let permissions = granted(&input.permissions).await?;
+        ensure_may_grant_for(actor, &[], &permissions).await?;
 
         db::transaction(async |_| {
             lock_names().await?;
@@ -108,47 +111,47 @@ impl Role {
     /// permission it adds that `by` doesn't hold, [`GRANT_EXCEEDS_OWN`](crate::GRANT_EXCEEDS_OWN), or for one it
     /// takes away, [`TAKING_EXCEEDS_OWN`](crate::TAKING_EXCEEDS_OWN); otherwise when the database can't be written.
     pub async fn update_as(&mut self, by: &impl HasPermissions, input: RoleInput) -> laravel::Result<()> {
-        self.update_for(Some(holder(by)), input).await
+        self.update_for(Actor::of(by), input).await
     }
 
-    pub(crate) async fn update_for(&mut self, holder: Option<Holder>, input: RoleInput) -> laravel::Result<()> {
+    pub(crate) async fn update_for(&mut self, actor: Actor, input: RoleInput) -> laravel::Result<()> {
         ensure_not_system(self)?;
         let before = self.permissions().await?;
 
-        Box::pin(self.update_from(holder, input, before)).await
+        Box::pin(self.update_from(actor, input, before)).await
     }
 
     /// [`update_for`](Self::update_for) for a caller that has read the role's permissions, `before`, already.
     pub(crate) async fn update_from(
         &mut self,
-        holder: Option<Holder>,
+        actor: Actor,
         input: RoleInput,
-        before: Vec<String>,
+        before: Vec<Permission>,
     ) -> laravel::Result<()> {
         ensure_not_system(self)?;
-        let permissions = granted(input.permissions.as_deref()).await?;
+        let permissions = granted(&input.permissions).await?;
         let added: Vec<Permission> = permissions
             .iter()
-            .filter(|permission| !before.iter().any(|name| name == permission.name))
+            .filter(|permission| !before.contains(permission))
             .copied()
             .collect();
-        ensure_may_grant_for(holder, &[], &added).await?;
-        let taken: Vec<String> = before
+        ensure_may_grant_for(actor, &[], &added).await?;
+        let taken: Vec<Permission> = before
             .into_iter()
-            .filter(|name| !permissions.iter().any(|permission| permission.name == name))
+            .filter(|permission| !permissions.contains(permission))
             .collect();
-        ensure_may_take_for(holder, &taken).await?;
+        ensure_may_take_for(actor, &taken).await?;
         let kept = laravel::resolve::<KeptForSelf>().await?;
 
         undone_whole(db::transaction(async |_| {
             lock_names().await?;
             ensure_name_free(&input.name, Some(self.id)).await?;
-            let held = kept.held_for(holder).await?;
+            let held = kept.held_for(actor).await?;
 
             update!(self { name: input.name }).await?;
             self.sync_permissions(&permissions).await?;
 
-            kept.ensure_still_held_for(holder, &held).await
+            kept.ensure_still_held_for(actor, &held).await
         }))
         .await
     }
@@ -162,21 +165,21 @@ impl Role {
     /// [`TAKING_EXCEEDS_OWN`](crate::TAKING_EXCEEDS_OWN) or [`KEPT_FOR_SELF`](crate::KEPT_FOR_SELF); otherwise when
     /// the database can't be written.
     pub async fn delete_as(self, by: &impl HasPermissions) -> laravel::Result<()> {
-        self.delete_for(Some(holder(by))).await
+        self.delete_for(Actor::of(by)).await
     }
 
-    pub(crate) async fn delete_for(self, holder: Option<Holder>) -> laravel::Result<()> {
+    pub(crate) async fn delete_for(self, actor: Actor) -> laravel::Result<()> {
         ensure_not_system(&self)?;
-        ensure_may_take_for(holder, &self.permissions().await?).await?;
+        ensure_may_take_for(actor, &self.permissions().await?).await?;
         let kept = laravel::resolve::<KeptForSelf>().await?;
 
         undone_whole(db::transaction(async |_| {
-            let held = kept.held_for(holder).await?;
+            let held = kept.held_for(actor).await?;
 
             self.delete().await?;
             holdings::forget_everyone().await;
 
-            kept.ensure_still_held_for(holder, &held).await
+            kept.ensure_still_held_for(actor, &held).await
         }))
         .await
     }
@@ -188,10 +191,10 @@ impl Role {
     /// Fails when the database can't be written.
     pub async fn grant(&self, permission: &Permission) -> laravel::Result<()> {
         RolePermission::first_or_create(
-            RolePermission::role_id.eq(self.id) & RolePermission::permission.eq(permission.name),
+            RolePermission::role_id.eq(self.id) & RolePermission::permission.eq(permission.name()),
             create!(RolePermission {
                 role_id: self.id,
-                permission: permission.name,
+                permission: permission.name(),
             }),
         )
         .await?;
@@ -208,7 +211,7 @@ impl Role {
     /// Fails when the database can't be written.
     pub async fn revoke(&self, permission: &Permission) -> laravel::Result<()> {
         RolePermission::query()
-            .filter(RolePermission::role_id.eq(self.id) & RolePermission::permission.eq(permission.name))
+            .filter(RolePermission::role_id.eq(self.id) & RolePermission::permission.eq(permission.name()))
             .delete()
             .await?;
 
@@ -229,7 +232,7 @@ impl Role {
                 .delete()
                 .await?;
 
-            let names: BTreeSet<&str> = permissions.iter().map(|permission| permission.name).collect();
+            let names: BTreeSet<&str> = permissions.iter().map(Permission::name).collect();
 
             for permission in names {
                 create!(RolePermission {
@@ -336,42 +339,45 @@ impl Role {
 
     /// Whether saving `input` over the permissions the role grants now, `before`, changes what its holders may do:
     /// someone holds it, and its permissions change.
-    pub(crate) async fn changes_access(&self, input: &RoleInput, before: &[String]) -> laravel::Result<bool> {
+    pub(crate) async fn changes_access(&self, input: &RoleInput, before: &[Permission]) -> laravel::Result<bool> {
         if self.is_system {
             return Ok(false);
         }
 
-        let after: BTreeSet<&str> = granted(input.permissions.as_deref())
-            .await?
-            .iter()
-            .map(|permission| permission.name)
-            .collect();
-        if after == before.iter().map(String::as_str).collect() {
+        let after: BTreeSet<Permission> = granted(&input.permissions).await?.into_iter().collect();
+        if after == before.iter().copied().collect() {
             return Ok(false);
         }
 
         self.is_held().await
     }
 
-    /// The names of the permissions stored for the role, sorted. A [system role](Self::is_system)
-    /// grants the whole catalog instead.
+    /// The permissions the role grants, sorted by name: the whole [`Catalog`] for a [system role](Self::is_system),
+    /// else those stored for it that the application declares. A permission no module declares any more grants
+    /// nothing and isn't among them.
     ///
     /// # Errors
     ///
     /// Fails when the database can't be read.
-    pub async fn permissions(&self) -> laravel::Result<Vec<String>> {
-        RolePermission::query()
+    pub async fn permissions(&self) -> laravel::Result<Vec<Permission>> {
+        let catalog = laravel::resolve::<Catalog>().await?;
+        if self.is_system {
+            let mut everything: Vec<Permission> = catalog.all().collect();
+            everything.sort_unstable();
+            return Ok(everything);
+        }
+
+        let names = RolePermission::query()
             .filter(RolePermission::role_id.eq(self.id))
-            .order_by(RolePermission::permission)
             .pluck(RolePermission::permission)
-            .await
+            .await?;
+
+        Ok(catalog.declared(names.iter().map(String::as_str)).into_iter().collect())
     }
 }
 
-async fn granted(names: Option<&[String]>) -> laravel::Result<Vec<Permission>> {
-    laravel::resolve::<Catalog>()
-        .await?
-        .permissions(names.unwrap_or_default())
+async fn granted(names: &[String]) -> laravel::Result<Vec<Permission>> {
+    laravel::resolve::<Catalog>().await?.permissions(names)
 }
 
 /// The permissions read inside a transaction that was rolled back are gone with it, so later checks in

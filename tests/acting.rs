@@ -1,14 +1,12 @@
-//! Who changes a role on the role routes: a user the provider knows the type of, never nobody.
+//! Who changes a role on the role routes: a user of the type the provider is given, never a guest.
 
 mod common;
 
-use common::{DELETE_CONTACTS, MANAGE_ROLES, User, VIEW_CONTACTS, catalog};
+use common::{MANAGE_ROLES, User, VIEW_CONTACTS};
 use laravel::testing::prelude::*;
-use laravel_rust_permissions::{GRANT_EXCEEDS_OWN, HasPermissions, PermissionsServiceProvider, Role};
-
-fn without_user_type() -> Application {
-    common::configure_with(PermissionsServiceProvider::new(catalog())).create()
-}
+use laravel_rust_permissions::{
+    Catalog, GRANT_EXCEEDS_OWN, HasPermissions, Permission, PermissionGroup, PermissionsServiceProvider, Role,
+};
 
 fn with_unguarded_routes() -> Application {
     common::configure()
@@ -25,55 +23,6 @@ async fn managers() -> laravel::Result<Role> {
     role.grant(&MANAGE_ROLES).await?;
 
     Ok(role)
-}
-
-#[laravel::test(app = without_user_type)]
-async fn without_the_user_type_a_role_manager_cant_grant_themselves_more(app: Application) -> laravel::Result<()> {
-    let managers = managers().await?;
-    let ada = User::named("Ada").await?;
-    ada.assign_role(&managers).await?;
-
-    app.put(format!("/admin/roles/{}", managers.id))
-        .header("accept", "application/json")
-        .acting_as(&ada)
-        .json(json!({
-            "name": "Managers",
-            "permissions": ["admin.roles.manage", "crm.contacts.view", "crm.contacts.delete"],
-        }))
-        .await
-        .assert_server_error();
-
-    assert_eq!(managers.permissions().await?, ["admin.roles.manage"]);
-    assert!(!ada.has_permission(&DELETE_CONTACTS).await?);
-
-    Ok(())
-}
-
-#[laravel::test(app = without_user_type)]
-async fn without_the_user_type_no_role_is_created_or_deleted(app: Application) -> laravel::Result<()> {
-    let managers = managers().await?;
-    let ada = User::named("Ada").await?;
-    ada.assign_role(&managers).await?;
-    ada.give_permission(&VIEW_CONTACTS).await?;
-
-    app.post("/admin/roles")
-        .header("accept", "application/json")
-        .acting_as(&ada)
-        .json(json!({ "name": "Viewers", "permissions": ["crm.contacts.view"] }))
-        .await
-        .assert_server_error();
-    app.delete(format!("/admin/roles/{}", managers.id))
-        .header("accept", "application/json")
-        .acting_as(&ada)
-        .await
-        .assert_server_error();
-
-    assert_eq!(
-        Role::query().order_by(Role::name).pluck(Role::name).await?,
-        ["Managers"]
-    );
-
-    Ok(())
 }
 
 #[laravel::test(app = with_unguarded_routes)]
@@ -101,7 +50,7 @@ async fn a_guest_changes_no_role_even_where_the_app_forgot_to_guard_the_routes(
         Role::query().order_by(Role::name).pluck(Role::name).await?,
         ["Managers"]
     );
-    assert_eq!(managers.permissions().await?, ["admin.roles.manage"]);
+    assert_eq!(Vec::from_iter(managers.permissions().await?), [MANAGE_ROLES]);
 
     Ok(())
 }
@@ -127,9 +76,25 @@ async fn with_the_user_type_a_role_manager_changes_what_they_hold(app: Applicati
         .assert_invalid_messages(&[("permissions", GRANT_EXCEEDS_OWN)]);
 
     assert_eq!(
-        managers.permissions().await?,
-        ["admin.roles.manage", "crm.contacts.view"]
+        Vec::from_iter(managers.permissions().await?),
+        [MANAGE_ROLES, VIEW_CONTACTS]
     );
 
     Ok(())
+}
+
+fn with_a_permission_declared_twice() -> Application {
+    const SEE_CONTACTS: Permission = Permission::new("crm.contacts.view", "See contacts");
+
+    common::configure_with(PermissionsServiceProvider::new::<User>(Catalog::new([
+        PermissionGroup::new("CRM", &[VIEW_CONTACTS]),
+        PermissionGroup::new("Contacts", &[SEE_CONTACTS]),
+    ])))
+    .create()
+}
+
+#[laravel::test(app = with_a_permission_declared_twice)]
+#[should_panic(expected = "The permission `crm.contacts.view` is declared twice in the catalog.")]
+async fn the_application_doesnt_start_with_a_permission_declared_twice(app: Application) {
+    app.command("permissions:roles").await.assert_failed();
 }

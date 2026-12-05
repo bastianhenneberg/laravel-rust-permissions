@@ -6,20 +6,20 @@ use common::{CurrentPassword, MANAGE_ROLES, Robot, User, VIEW_CONTACTS, WRONG_PA
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel_rust_permissions::{
-    HasPermissions, INVISIBLE_CHARACTERS, PASSWORD_REQUIRED, PermissionsServiceProvider, Role,
+    HasPermissions, INVISIBLE_CHARACTERS, PASSWORD_REQUIRED, Permission, PermissionsServiceProvider, Role,
 };
 
 fn without_other_holders() -> Application {
     common::configure_with(
-        PermissionsServiceProvider::new(catalog())
-            .keep_for_self::<User>([MANAGE_ROLES])
+        PermissionsServiceProvider::new::<User>(catalog())
+            .keep_for_self([MANAGE_ROLES])
             .confirm_passwords_with(CurrentPassword),
     )
     .create()
 }
 
 fn without_password_check() -> Application {
-    common::configure_with(PermissionsServiceProvider::new(catalog()).keep_for_self::<User>([MANAGE_ROLES])).create()
+    common::configure_with(PermissionsServiceProvider::new::<User>(catalog()).keep_for_self([MANAGE_ROLES])).create()
 }
 
 async fn admin() -> laravel::Result<User> {
@@ -55,7 +55,7 @@ async fn the_role_page_asks_for_the_password_before_changing_what_people_hold(ap
             .await
             .assert_invalid_messages(&[("current_password", error)]);
     }
-    assert_eq!(sales.permissions().await?, Vec::<String>::new());
+    assert_eq!(Vec::from_iter(sales.permissions().await?), Vec::<Permission>::new());
 
     app.put(format!("/admin/roles/{}", sales.id))
         .acting_as(&ada)
@@ -109,7 +109,7 @@ async fn deleting_a_held_role_takes_the_password(app: Application) -> laravel::R
             .await
             .assert_invalid_messages(&[("current_password", error)]);
     }
-    assert_eq!(sales.permissions().await?, ["crm.contacts.view"]);
+    assert_eq!(Vec::from_iter(sales.permissions().await?), [VIEW_CONTACTS]);
 
     app.delete(format!("/admin/roles/{}", sales.id))
         .acting_as(&ada)
@@ -138,7 +138,7 @@ async fn a_password_sent_along_is_checked_where_none_is_needed(app: Application)
         .json(json!({ "current_password": "wrong" }))
         .await
         .assert_invalid_messages(&[("current_password", WRONG_PASSWORD)]);
-    assert_eq!(support.permissions().await?, Vec::<String>::new());
+    assert_eq!(Vec::from_iter(support.permissions().await?), Vec::<Permission>::new());
     app.assert_model_exists(&support).await;
 
     app.put(format!("/admin/roles/{}", support.id))
@@ -146,7 +146,7 @@ async fn a_password_sent_along_is_checked_where_none_is_needed(app: Application)
         .json(json!({ "name": "Support", "permissions": ["crm.contacts.view"], "current_password": "secret" }))
         .await
         .assert_ok();
-    assert_eq!(support.permissions().await?, ["crm.contacts.view"]);
+    assert_eq!(Vec::from_iter(support.permissions().await?), [VIEW_CONTACTS]);
 
     Ok(())
 }
@@ -171,8 +171,8 @@ async fn without_the_applications_password_check_a_held_role_keeps_its_permissio
 
     assert!(!bob.has_permission(&VIEW_CONTACTS).await?);
     assert_eq!(
-        Role::find_or_fail(sales.id).await?.permissions().await?,
-        Vec::<String>::new()
+        Vec::from_iter(Role::find_or_fail(sales.id).await?.permissions().await?),
+        Vec::<Permission>::new()
     );
 
     Ok(())
@@ -202,14 +202,14 @@ async fn a_role_only_another_kind_of_holder_holds_takes_the_password_too(app: Ap
         .json(json!({}))
         .await
         .assert_invalid_messages(&[("current_password", PASSWORD_REQUIRED)]);
-    assert_eq!(machines.permissions().await?, Vec::<String>::new());
+    assert_eq!(Vec::from_iter(machines.permissions().await?), Vec::<Permission>::new());
 
     app.put(format!("/admin/roles/{}", machines.id))
         .acting_as(&ada)
         .json(granting(Some("secret")))
         .await
         .assert_ok();
-    assert_eq!(machines.permissions().await?, ["crm.contacts.view"]);
+    assert_eq!(Vec::from_iter(machines.permissions().await?), [VIEW_CONTACTS]);
 
     Ok(())
 }
@@ -224,7 +224,7 @@ async fn a_kind_of_holder_the_application_did_not_name_does_not_count(app: Appli
         .json(json!({ "name": "Machines", "permissions": ["crm.contacts.view"] }))
         .await
         .assert_ok();
-    assert_eq!(machines.permissions().await?, ["crm.contacts.view"]);
+    assert_eq!(Vec::from_iter(machines.permissions().await?), [VIEW_CONTACTS]);
 
     Ok(())
 }
@@ -247,7 +247,10 @@ async fn the_same_permissions_in_another_order_need_no_password(app: Application
         .await
         .assert_ok();
 
-    assert_eq!(sales.permissions().await?, ["admin.roles.manage", "crm.contacts.view"]);
+    assert_eq!(
+        Vec::from_iter(sales.permissions().await?),
+        [MANAGE_ROLES, VIEW_CONTACTS]
+    );
 
     Ok(())
 }

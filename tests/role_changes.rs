@@ -1,18 +1,19 @@
 mod common;
 
-use common::{MANAGE_ROLES, User, VIEW_CONTACTS};
+use common::{DELETE_CONTACTS, MANAGE_ROLES, User, VIEW_CONTACTS};
+use laravel::db::{self, Values};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel::validation::{InvalidInput, Validate};
 use laravel_rust_permissions::{
-    GRANT_EXCEEDS_OWN, HasPermissions, INVISIBLE_CHARACTERS, KEPT_FOR_SELF, NAME_TAKEN, Role, RoleInput,
+    GRANT_EXCEEDS_OWN, HasPermissions, INVISIBLE_CHARACTERS, KEPT_FOR_SELF, NAME_TAKEN, Permission, Role, RoleInput,
     SYSTEM_ROLE_LOCKED, TAKING_EXCEEDS_OWN,
 };
 
 fn input(name: &str, permissions: &[&str]) -> RoleInput {
     RoleInput {
         name: name.to_owned(),
-        permissions: Some(permissions.iter().map(|&name| name.to_owned()).collect()),
+        permissions: permissions.iter().map(|&name| name.to_owned()).collect(),
     }
 }
 
@@ -56,7 +57,7 @@ async fn nobody_grants_a_role_more_than_they_hold(_app: Application) -> laravel:
         ),
         [("permissions".to_owned(), GRANT_EXCEEDS_OWN.to_owned())]
     );
-    assert_eq!(sales.permissions().await?, ["crm.contacts.view"]);
+    assert_eq!(Vec::from_iter(sales.permissions().await?), [VIEW_CONTACTS]);
 
     // What the role already grants may stay, even when its editor lost it since...
     let mut cleaners = Role::create_as(&root().await?, input("Cleaners", &["crm.contacts.delete"])).await?;
@@ -94,8 +95,8 @@ async fn nobody_takes_from_a_role_what_they_dont_hold(_app: Application) -> lara
         [("permissions".to_owned(), TAKING_EXCEEDS_OWN.to_owned())]
     );
     assert_eq!(
-        cleaners.permissions().await?,
-        ["crm.contacts.delete", "crm.contacts.view"]
+        Vec::from_iter(cleaners.permissions().await?),
+        [DELETE_CONTACTS, VIEW_CONTACTS]
     );
     assert_eq!(
         refusal(cleaners.clone().delete_as(&ada).await),
@@ -107,7 +108,7 @@ async fn nobody_takes_from_a_role_what_they_dont_hold(_app: Application) -> lara
     cleaners
         .update_as(&ada, input("Cleaners", &["crm.contacts.delete"]))
         .await?;
-    assert_eq!(cleaners.permissions().await?, ["crm.contacts.delete"]);
+    assert_eq!(Vec::from_iter(cleaners.permissions().await?), [DELETE_CONTACTS]);
 
     // ...and a super admin anything.
     cleaners.delete_as(&root().await?).await?;
@@ -122,14 +123,41 @@ async fn roles_change_without_a_request(_app: Application) -> laravel::Result<()
     ada.give_permission(&VIEW_CONTACTS).await?;
 
     let mut sales = Role::create_as(&ada, input("Sales", &["crm.contacts.view"])).await?;
-    assert_eq!(sales.permissions().await?, ["crm.contacts.view"]);
+    assert_eq!(Vec::from_iter(sales.permissions().await?), [VIEW_CONTACTS]);
 
     sales.update_as(&ada, input("Sales", &[])).await?;
     assert_eq!(sales.name, "Sales");
-    assert_eq!(sales.permissions().await?, Vec::<String>::new());
+    assert_eq!(Vec::from_iter(sales.permissions().await?), Vec::<Permission>::new());
 
     sales.clone().delete_as(&ada).await?;
     assert_eq!(Role::query().count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn a_permission_no_module_declares_any_more_grants_nothing_and_blocks_nothing(
+    _app: Application,
+) -> laravel::Result<()> {
+    let ada = User::named("Ada").await?;
+    ada.give_permission(&VIEW_CONTACTS).await?;
+    let mut sales = Role::create_as(&ada, input("Sales", &["crm.contacts.view"])).await?;
+    let bob = User::named("Bob").await?;
+    bob.assign_role(&sales).await?;
+    db::table("role_permissions")
+        .insert(Values::new().set("role_id", sales.id).set("permission", "crm.removed"))
+        .await?;
+    db::table("user_permissions")
+        .insert(Values::new().set("user_id", bob.id).set("permission", "crm.removed"))
+        .await?;
+
+    assert_eq!(sales.permissions().await?, [VIEW_CONTACTS]);
+    assert_eq!(Vec::from_iter(bob.permissions().await?), [VIEW_CONTACTS]);
+    assert!(bob.direct_permissions().await?.is_empty());
+
+    // Ada doesn't hold it, which mustn't keep her from saving the role.
+    sales.update_as(&ada, input("Sellers", &["crm.contacts.view"])).await?;
+    assert_eq!(sales.name, "Sellers");
 
     Ok(())
 }

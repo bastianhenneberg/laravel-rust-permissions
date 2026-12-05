@@ -17,6 +17,7 @@
 )]
 
 mod access;
+mod actor;
 mod catalog;
 mod commands;
 mod grant;
@@ -32,12 +33,16 @@ mod switch;
 mod ui;
 mod user;
 
+use std::cmp::Ordering;
+use std::hash::{Hash, Hasher};
+
 use laravel::auth::Authenticatable;
-use laravel::container::Registrar;
+use laravel::container::{Container, Registrar};
 use laravel::foundation::ServiceProvider;
 use laravel::routing::{Router, resource};
 use serde::Serialize;
 
+use crate::actor::Acting;
 use crate::password::Passwords;
 use crate::user::Holders;
 
@@ -79,17 +84,27 @@ pub const MESSAGES: &[(&str, &str)] = &[
 #[derive(Debug)]
 pub struct PermissionsServiceProvider {
     catalog: Catalog,
+    acting: Acting,
     kept: KeptForSelf,
     passwords: Passwords,
     holders: Holders,
 }
 
 impl PermissionsServiceProvider {
-    /// The provider for an application that declares these permissions.
+    /// The provider for an application whose users are of type `U` and that declares these permissions. The role
+    /// routes ask `U` who sends a request, and refuse a guest with `401`.
+    ///
+    /// ```ignore
+    /// PermissionsServiceProvider::new::<User>(permissions::catalog())
+    /// ```
     #[must_use]
-    pub fn new(catalog: Catalog) -> Self {
+    pub fn new<U>(catalog: Catalog) -> Self
+    where
+        U: Authenticatable + HasPermissions + Send + 'static,
+    {
         Self {
             catalog,
+            acting: Acting::new::<U>(),
             kept: KeptForSelf::default(),
             passwords: Passwords::default(),
             holders: Holders::default(),
@@ -98,18 +113,14 @@ impl PermissionsServiceProvider {
 
     /// Permissions that nobody can take from themselves, such as the one to manage roles: saving or
     /// deleting a role that would do it is undone, with [`KEPT_FOR_SELF`] as the error on
-    /// `permissions`. The application's own pages check the same through [`KeptForSelf`]. `U` is the
-    /// application's user type. A super admin is exempt.
+    /// `permissions`. The application's own pages check the same through [`KeptForSelf`]. A super admin is exempt.
     ///
     /// ```ignore
-    /// PermissionsServiceProvider::new(catalog).keep_for_self::<User>([MANAGE_USERS, MANAGE_ROLES])
+    /// PermissionsServiceProvider::new::<User>(catalog).keep_for_self([MANAGE_USERS, MANAGE_ROLES])
     /// ```
     #[must_use]
-    pub fn keep_for_self<U>(mut self, permissions: impl IntoIterator<Item = Permission>) -> Self
-    where
-        U: Authenticatable + HasPermissions + Send + 'static,
-    {
-        self.kept = KeptForSelf::new::<U>(permissions.into_iter().collect());
+    pub fn keep_for_self(mut self, permissions: impl IntoIterator<Item = Permission>) -> Self {
+        self.kept = KeptForSelf::new(permissions.into_iter().collect());
         self
     }
 
@@ -126,8 +137,8 @@ impl PermissionsServiceProvider {
     /// of a role one of them holds, or deleting it, then needs the password as well, as for a role a user holds.
     ///
     /// ```ignore
-    /// PermissionsServiceProvider::new(catalog)
-    ///     .keep_for_self::<User>([MANAGE_ROLES])
+    /// PermissionsServiceProvider::new::<User>(catalog)
+    ///     .keep_for_self([MANAGE_ROLES])
     ///     .confirm_passwords_with(CurrentPassword)
     ///     .other_holders([SERVICE_ACCOUNT_TABLES])
     /// ```
@@ -143,9 +154,15 @@ impl ServiceProvider for PermissionsServiceProvider {
         app.migrations().add(migrations());
         app.discover(env!("CARGO_CRATE_NAME"));
         app.instance(self.catalog.clone());
+        app.instance(self.acting);
         app.instance(self.kept.clone());
         app.instance(self.passwords.clone());
         app.instance(self.holders.clone());
+    }
+
+    /// Refuses to start with a permission declared twice, which would make two permissions one in the database.
+    fn boot(&self, _app: &Container) -> impl Future<Output = laravel::Result<()>> + Send {
+        std::future::ready(self.catalog.ensure_names_unique())
     }
 }
 
@@ -171,7 +188,7 @@ pub fn routes(route: &mut Router) {
 ///
 /// const VIEW_CONTACTS: Permission = permission!("crm.contacts.view");
 ///
-/// assert_eq!(VIEW_CONTACTS.label, "permissions.crm.contacts.view");
+/// assert_eq!(VIEW_CONTACTS.label(), "permissions.crm.contacts.view");
 /// ```
 #[macro_export]
 macro_rules! permission {
@@ -180,19 +197,57 @@ macro_rules! permission {
     };
 }
 
-/// A permission as declared in code, such as `crm.contacts.view`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+/// A permission as declared in code, such as `crm.contacts.view`. Two permissions with the same name are the same
+/// permission, whatever their labels; they sort by name.
+#[derive(Debug, Clone, Copy, Serialize)]
 pub struct Permission {
-    /// The stable key stored in the database, such as `crm.contacts.view`.
-    pub name: &'static str,
-    /// What people read in the interface, such as "View contacts", or the key of its translation.
-    pub label: &'static str,
+    name: &'static str,
+    label: &'static str,
 }
 
 impl Permission {
-    /// Declare a permission, usually as a `const` in the module it belongs to.
+    /// Declare a permission, usually as a `const` in the module it belongs to, or with [`permission!`].
     #[must_use]
     pub const fn new(name: &'static str, label: &'static str) -> Self {
         Self { name, label }
+    }
+
+    /// The stable key stored in the database, such as `crm.contacts.view`.
+    #[must_use]
+    pub const fn name(&self) -> &'static str {
+        self.name
+    }
+
+    /// What people read in the interface, such as "View contacts", or the key of its translation, such as
+    /// `permissions.crm.contacts.view`.
+    #[must_use]
+    pub const fn label(&self) -> &'static str {
+        self.label
+    }
+}
+
+impl PartialEq for Permission {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name
+    }
+}
+
+impl Eq for Permission {}
+
+impl Hash for Permission {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.name.hash(state);
+    }
+}
+
+impl PartialOrd for Permission {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Permission {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.name.cmp(other.name)
     }
 }

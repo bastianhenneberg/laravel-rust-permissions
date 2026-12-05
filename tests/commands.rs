@@ -14,7 +14,10 @@ async fn a_role_is_created_listed_and_deleted(app: Application) -> laravel::Resu
         .assert_successful()
         .assert_error_output_contains("Role `Sales` created.");
     let sales = Role::query().filter(Role::name.eq("Sales")).first_or_fail().await?;
-    assert_eq!(sales.permissions().await?, ["crm.contacts.delete", "crm.contacts.view"]);
+    assert_eq!(
+        Vec::from_iter(sales.permissions().await?),
+        [DELETE_CONTACTS, VIEW_CONTACTS]
+    );
 
     app.command("permissions:roles")
         .await
@@ -98,7 +101,7 @@ async fn a_user_is_given_a_role_shown_and_has_it_taken_again(app: Application) -
     app.command(&format!("permissions:remove-role {} Sales", grace.id))
         .await
         .assert_successful();
-    assert_eq!(roles_of(&grace).await?, Vec::<String>::new());
+    assert_eq!(roles_of(&grace).await?, Vec::<&str>::new());
 
     Ok(())
 }

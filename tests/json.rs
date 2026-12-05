@@ -9,7 +9,7 @@ use laravel::feature;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel_rust_permissions::{
-    GRANT_EXCEEDS_OWN, HasPermissions, NAME_TAKEN, Role, SYSTEM_ROLE_LOCKED, administration,
+    GRANT_EXCEEDS_OWN, HasPermissions, NAME_TAKEN, Permission, Role, SYSTEM_ROLE_LOCKED, administration,
 };
 
 const JSON: (&str, &str) = ("accept", "application/json");
@@ -94,7 +94,7 @@ async fn a_role_is_created_changed_and_deleted_as_json(app: Application) -> lara
         .assert_created()
         .assert_json(json!({ "name": "Sales", "permissions": ["crm.contacts.view"] }));
     let sales = Role::query().filter(Role::name.eq("Sales")).first_or_fail().await?;
-    assert_eq!(sales.permissions().await?, ["crm.contacts.view"]);
+    assert_eq!(Vec::from_iter(sales.permissions().await?), [VIEW_CONTACTS]);
 
     app.put(format!("/admin/roles/{}", sales.id))
         .header(JSON.0, JSON.1)
@@ -105,7 +105,7 @@ async fn a_role_is_created_changed_and_deleted_as_json(app: Application) -> lara
         .assert_json(json!({ "id": sales.id, "name": "Field sales", "permissions": [] }));
     let renamed = Role::find_or_fail(sales.id).await?;
     assert_eq!(renamed.name, "Field sales");
-    assert_eq!(renamed.permissions().await?, Vec::<String>::new());
+    assert_eq!(Vec::from_iter(renamed.permissions().await?), Vec::<Permission>::new());
 
     app.delete(format!("/admin/roles/{}", sales.id))
         .header(JSON.0, JSON.1)
