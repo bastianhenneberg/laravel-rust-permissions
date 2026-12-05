@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.3.0 – 2026-12-05
+
+Who changes roles, and what anyone holds, is in the types now: a request can't be taken for the console, and a permission read from the database is one the application declares.
+
+### Changed
+
+- **Breaking:** `PermissionsServiceProvider::new::<User>(catalog)` takes the application's user type, and `keep_for_self([..])` no longer does. The role routes ask that type who sends a request; without it the provider doesn't compile, where 0.1.1 to 0.2.2 refused every change with a server error at run time. Inside, who acts is an `Operator` that only the console commands can make, a super admin, or a holder bound by what they hold, instead of an `Option` whose `None` meant "may grant anything".
+- **Breaking:** `HasPermissions::permissions()` and `direct_permissions()` return a `BTreeSet<Permission>`, `Role::permissions()` a `Vec<Permission>`, sorted by name, instead of names. They go through the catalog, so a permission no module declares any more is left out everywhere alike. Before, such a permission still counted as taken from a role, so saving a role that had one failed with `TAKING_EXCEEDS_OWN` for whoever didn't hold it, though the form didn't show it. `Role::permissions()` of a system role is the whole catalog.
+- **Breaking:** `Permission` and `PermissionGroup` keep their fields to themselves: read them with `name()`, `label()` and `permissions()`, build a group with `PermissionGroup::new`. Two permissions with the same name are equal, whatever their labels.
+- **Breaking:** `RoleInput::permissions` and `roles::RoleForm::permissions` are a `Vec<String>`, empty when a request leaves the field out, as the `Option` was taken before. The type no longer reads as "left out keeps them".
+- **Breaking:** a permission declared twice in the catalog stops the application from starting, with a message that names it.
+- **Breaking:** the handler `roles::show` takes only the role; a route of your own that calls it directly drops the catalog.
+- The JSON of a system role lists its permissions sorted by name, like any other role's.
+
+### Updating from 0.2
+
+`cargo update` stays within 0.2. Raise the version in `Cargo.toml` to `0.3`; the compiler shows the rest. The README has the steps in English and German.
+
 ## 0.2.2 – 2026-12-05
 
 ### Security
