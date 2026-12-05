@@ -39,6 +39,9 @@ ui = ["laravel-rust/inertia"]
 laravel-rust = { version = "0.2.0", default-features = false, features = ["database"] }
 # Comes with the framework already: the JSON answers and the Inertia props.
 serde = { version = "1", features = ["derive"] }
+# The skeletons of Unicode Technical Standard #39, to tell role names that look the same apart: the unicode-rs
+# crate rustc's `confusable_idents` lint uses, MIT/Apache-2.0. The framework has no confusables data.
+unicode-security = { version = "0.1.3", default-features = false }
 
 [dev-dependencies]
 laravel-rust = { version = "0.2.0", default-features = false, features = ["database", "database-postgres"] }

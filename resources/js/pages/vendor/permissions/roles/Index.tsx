@@ -22,7 +22,7 @@ interface IndexProps {
 }
 
 export default function Index({ roles, query, create }: IndexProps) {
-    const { t } = useTranslation();
+    const { t, count } = useTranslation();
     const DataTable = useDataTable();
     const { url } = usePage();
     const title = t('permissions.roles.title');
@@ -54,10 +54,7 @@ export default function Index({ roles, query, create }: IndexProps) {
             header: t('permissions.roles.permissions'),
             sortable: 'desc-first',
             className: 'text-right text-muted-foreground',
-            cell: (role) =>
-                t(role.permissions === 1 ? 'permissions.roles.count_one' : 'permissions.roles.count_other', {
-                    count: role.permissions,
-                }),
+            cell: (role) => count('permissions.roles.count', role.permissions),
         },
     ];
 

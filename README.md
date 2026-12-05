@@ -20,6 +20,7 @@ if user.has_permission(&VIEW_CONTACTS).await? {
 
 - **Permissions in code.** A `Permission` is a `const` next to the code it guards, so a typo doesn't compile and a permission nobody declared can't be granted.
 - **Roles in the database.** Create, rename and delete them on the package's pages, as JSON, or in the console. System roles can't be changed.
+- **Names nobody mistakes.** A role can't take a name that looks like another's, such as "Аdmin" with a Cyrillic "А" next to "Admin" (Unicode Technical Standard #39).
 - **No escalation.** Granting a permission you don't hold, or taking one away that you don't hold, is refused with an error on the field. A super admin holds everything.
 - **One query per request.** A holder's permissions are read once and remembered for the rest of the request; every change forgets them again.
 - **Pages with your application's look.** With the `ui` feature, Inertia pages for roles that Vite builds with your own.
@@ -224,6 +225,17 @@ role.sync_permissions(&[VIEW_CONTACTS]).await?;
 
 These change what they are told to. Where a person decides, check first that they may: `ensure_may_grant` refuses a permission they don't hold, `may_change` tells whether they may change an account at all, and `held_beyond` what stands in the way. The package's own routes do this already.
 
+Check and give in one transaction, the check first. `ensure_may_grant` holds the roles it looks at until that transaction ends, so nobody changes one of them between the check and the giving; outside it, the check reads a state the role may have left by the time you give it:
+
+```rust,ignore
+db::transaction(async |_| {
+    ensure_may_grant_to(&me, &user, &roles, &permissions).await?;
+    user.sync_roles(&roles).await?;
+    user.sync_permissions(&permissions).await
+})
+.await?;
+```
+
 ## The routes
 
 | Method | Path | With `ui` | As JSON |
@@ -277,7 +289,7 @@ pub async fn store(auth: Auth<User>, Valid(input): Valid<RoleInput>) -> laravel:
 }
 ```
 
-`update_as` and `delete_as` change and delete a role the same way, and `user.sync_roles(..)` gives roles after `may_change` said the person may. Before changing the permissions of a role someone holds, or deleting it, check the password as the package's routes do, and ask whether anyone holds the role in the transaction that changes it, after locking its row (`db::table("roles").filter(col("id").eq(role.id)).lock_for_update()`), so someone given the role meanwhile is counted. When that lock finds no row, the role was deleted meanwhile: stop there, as the routes do with `404`. The routes read it from their own bodies, `roles::RoleForm` for `PUT` and `roles::RoleDeletion` for `DELETE`; `RoleInput` stays the role alone.
+`update_as` and `delete_as` change and delete a role the same way, and `user.sync_roles(..)` gives roles after `may_change` said the person may and `ensure_may_grant_to` checked what they give, in one transaction as above. Before changing the permissions of a role someone holds, or deleting it, check the password as the package's routes do, and ask whether anyone holds the role in the transaction that changes it, after locking its row (`db::table("roles").filter(col("id").eq(role.id)).lock_for_update()`), so someone given the role meanwhile is counted. When that lock finds no row, the role was deleted meanwhile: stop there, as the routes do with `404`. The routes read it from their own bodies, `roles::RoleForm` for `PUT` and `roles::RoleDeletion` for `DELETE`; `RoleInput` stays the role alone.
 
 ## Updating
 
@@ -299,6 +311,7 @@ Nothing else changes for code of your own: `RoleInput` and the functions such as
 
 - **One guard.** Roles belong to the application, not to a guard or a team.
 - **No wildcards.** `crm.*` is a name like any other, not a pattern.
+- **Look-alike names on MySQL and MariaDB.** A role's name may not look like another's (the skeletons of [Unicode Technical Standard #39](https://www.unicode.org/reports/tr39/#Confusable_Detection)): "Аdmin" with a Cyrillic "А" is taken when "Admin" exists. On PostgreSQL and SQLite two roles saved at the same moment can't get round it; MySQL and MariaDB have no lock that ends with the transaction, so there they can.
 
 ## Developing
 

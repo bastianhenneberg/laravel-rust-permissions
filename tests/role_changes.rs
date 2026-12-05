@@ -135,6 +135,27 @@ async fn roles_change_without_a_request(_app: Application) -> laravel::Result<()
 }
 
 #[laravel::test(app = common::create)]
+async fn a_name_that_looks_like_another_is_taken(_app: Application) -> laravel::Result<()> {
+    let ada = User::named("Ada").await?;
+    let mut support = Role::create_as(&ada, input("Support", &[])).await?;
+    Role::create_as(&ada, input("Admin", &[])).await?;
+    let taken = [("name".to_owned(), NAME_TAKEN.to_owned())];
+
+    // A Cyrillic "А", a Ukrainian "і", a zero width joiner, and "rn" for "m".
+    for look_alike in ["\u{0410}dmin", "Adm\u{0456}n", "Ad\u{200D}min", "Adrnin"] {
+        assert_eq!(refusal(Role::create_as(&ada, input(look_alike, &[])).await), taken);
+        assert_eq!(refusal(support.update_as(&ada, input(look_alike, &[])).await), taken);
+    }
+
+    Role::create_as(&ada, input("admin", &[])).await?;
+    Role::create_as(&ada, input("Admins", &[])).await?;
+    support.update_as(&ada, input("Support", &[])).await?;
+    assert_eq!(Role::query().count().await?, 4);
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
 async fn the_rules_of_the_form_hold_without_a_request(_app: Application) -> laravel::Result<()> {
     let ada = User::named("Ada").await?;
     let mut support = Role::create_as(&ada, input("Support", &[])).await?;

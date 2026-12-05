@@ -164,6 +164,22 @@ pub fn routes(route: &mut Router) {
     });
 }
 
+/// Declares a [`Permission`] whose label is the key of its translation: `permissions.` and its name.
+///
+/// ```
+/// use laravel_rust_permissions::{Permission, permission};
+///
+/// const VIEW_CONTACTS: Permission = permission!("crm.contacts.view");
+///
+/// assert_eq!(VIEW_CONTACTS.label, "permissions.crm.contacts.view");
+/// ```
+#[macro_export]
+macro_rules! permission {
+    ($name:literal) => {
+        $crate::Permission::new($name, concat!("permissions.", $name))
+    };
+}
+
 /// A permission as declared in code, such as `crm.contacts.view`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 pub struct Permission {

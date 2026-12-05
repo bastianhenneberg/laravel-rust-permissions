@@ -14,7 +14,9 @@ use laravel::db::{self, col};
 use laravel::hash::Password;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use laravel_rust_permissions::{HasPermissions, PasswordConfirmation, PermissionsServiceProvider, Role};
+use laravel_rust_permissions::{
+    HasPermissions, PasswordConfirmation, PermissionsServiceProvider, Role, ensure_may_grant,
+};
 
 /// Every statement from now on, lowercased.
 fn record_statements() -> Arc<Mutex<Vec<String>>> {
@@ -59,6 +61,37 @@ fn assert_held_asked_under_lock(statements: &[String], writing: &str) {
         committed_between,
         Some(false),
         "not asked whether the role is held under a lock, in the transaction that writes: {statements:#?}"
+    );
+}
+
+/// Fails unless, in one transaction, the role names are locked, then read, then `writing` runs.
+fn assert_names_read_under_lock(statements: &[String], writing: &str) {
+    let after = |from: usize, found: &dyn Fn(&str) -> bool| {
+        statements[from..]
+            .iter()
+            .position(|statement| found(statement))
+            .map(|at| from + at)
+    };
+    let begin = after(0, &|statement| statement == "begin");
+    let lock = begin.and_then(|begin| {
+        after(begin, &|statement| {
+            statement.starts_with("select pg_advisory_xact_lock(")
+        })
+    });
+    let read = lock.and_then(|lock| {
+        after(lock, &|statement| {
+            statement.starts_with(r#"select "roles"."name" from "roles""#)
+        })
+    });
+    let written = read.and_then(|read| after(read, &|statement| statement.starts_with(writing)));
+
+    let committed_between = begin
+        .zip(written)
+        .map(|(begin, written)| statements[begin..written].iter().any(|statement| statement == "commit"));
+    assert_eq!(
+        committed_between,
+        Some(false),
+        "the role names not read under a lock, in the transaction that writes: {statements:#?}"
     );
 }
 
@@ -132,6 +165,33 @@ async fn giving_roles_locks_them_before_the_holders_rows(_app: Application) -> l
     Ok(())
 }
 
+#[laravel::test(app = common::create)]
+async fn checking_what_roles_grant_holds_them_until_they_are_given(_app: Application) -> laravel::Result<()> {
+    let ada = admin().await?;
+    let sales = create!(Role { name: "Sales" }).await?;
+    sales.grant(&VIEW_CONTACTS).await?;
+    let statements = record_statements();
+
+    db::transaction(async |_| ensure_may_grant(&ada, std::slice::from_ref(&sales), &[]).await).await?;
+
+    let statements = taken(&statements);
+    let position = |found: &dyn Fn(&str) -> bool| statements.iter().position(|statement| found(statement));
+    let begin = position(&|statement| statement == "begin");
+    let lock = position(&|statement| {
+        statement.starts_with(r#"select "id" from "roles" where "id" in ("#) && statement.ends_with(" for share")
+    });
+    let read = position(&|statement| statement.contains(r#"from "role_permissions""#));
+    let commit = position(&|statement| statement == "commit");
+    match (begin, lock, read, commit) {
+        (Some(begin), Some(lock), Some(read), Some(commit)) => {
+            assert!(begin < lock && lock < read && read < commit, "{statements:#?}");
+        }
+        _ => panic!("what the roles grant read without holding them: {statements:#?}"),
+    }
+
+    Ok(())
+}
+
 /// Another administrator deletes "Support" and commits while the password is checked, before the change locks the
 /// role's row: what a change finds once it got the lock after waiting for that deletion.
 struct DeletedMeanwhile;
@@ -174,6 +234,29 @@ async fn a_role_deleted_before_the_lock_is_not_found(app: Application) -> larave
         .await
         .assert_not_found();
     app.assert_model_missing(&support).await;
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn creating_or_renaming_a_role_reads_the_names_under_a_lock(app: Application) -> laravel::Result<()> {
+    let ada = admin().await?;
+    let statements = record_statements();
+
+    app.post("/admin/roles")
+        .acting_as(&ada)
+        .json(json!({ "name": "Support" }))
+        .await
+        .assert_created();
+    assert_names_read_under_lock(&taken(&statements), r#"insert into "roles""#);
+
+    let support = Role::query().first_or_fail().await?;
+    app.put(format!("/admin/roles/{}", support.id))
+        .acting_as(&ada)
+        .json(json!({ "name": "Helpdesk" }))
+        .await
+        .assert_ok();
+    assert_names_read_under_lock(&taken(&statements), r#"update "roles""#);
 
     Ok(())
 }

@@ -1,17 +1,19 @@
 use std::collections::{BTreeSet, HashMap};
 
 use laravel::OrAbort;
-use laravel::db::{self, col};
+use laravel::db::{self, Driver, col};
 use laravel::model::{create, model, update};
 use laravel::time::Timestamp;
 use laravel::validation::invalid;
+use unicode_security::skeleton;
 
 use crate::grant::{ensure_may_grant_for, ensure_may_take_for};
 use crate::kept::{Holder, KeptForSelf, holder};
 use crate::user::Holders;
 use crate::{Catalog, HasPermissions, HolderTables, Permission, holdings};
 
-/// The error on `name` when another role already has it. Translate it by this text.
+/// The error on `name` when another role already has it, or a name that looks the same, such as "Admin" with a
+/// Cyrillic "а". Translate it by this text.
 pub const NAME_TAKEN: &str = "Another role already has this name.";
 
 /// The error on `role` when a [system role](Role::is_system) was to be changed or deleted. Translate it by this text.
@@ -86,6 +88,7 @@ impl Role {
         ensure_may_grant_for(holder, &[], &permissions).await?;
 
         db::transaction(async |_| {
+            lock_names().await?;
             ensure_name_free(&input.name, None).await?;
             let role = create!(Role { name: input.name }).await?;
             role.sync_permissions(&permissions).await?;
@@ -138,6 +141,7 @@ impl Role {
         let kept = laravel::resolve::<KeptForSelf>().await?;
 
         undone_whole(db::transaction(async |_| {
+            lock_names().await?;
             ensure_name_free(&input.name, Some(self.id)).await?;
             let held = kept.held_for(holder).await?;
 
@@ -262,14 +266,37 @@ impl Role {
             .get()
             .await?;
 
+        let mut holders_of: HashMap<i64, Vec<i64>> = HashMap::new();
+        for (holder, role_id) in held {
+            holders_of.entry(role_id).or_default().push(holder);
+        }
+
         let mut by_holder: HashMap<i64, Vec<Self>> = HashMap::new();
         for role in roles {
-            for &(holder, _) in held.iter().filter(|&&(_, role_id)| role_id == role.id) {
+            for &holder in holders_of.get(&role.id).into_iter().flatten() {
                 by_holder.entry(holder).or_default().push(role.clone());
             }
         }
 
         Ok(by_holder)
+    }
+
+    /// Holds the rows of the roles with these ids until the transaction ends, before they are given: changing or
+    /// deleting one of them meanwhile waits, as [`lock_for_change`](Self::lock_for_change) locks the row for update,
+    /// and one that came first is read once it commits.
+    pub(crate) async fn hold_for_giving(ids: impl IntoIterator<Item = i64>) -> laravel::Result<()> {
+        let ids: Vec<i64> = ids.into_iter().collect();
+        if ids.is_empty() {
+            return Ok(());
+        }
+
+        db::table("roles")
+            .filter(col("id").is_in(ids))
+            .shared_lock()
+            .pluck::<i64>("id")
+            .await?;
+
+        Ok(())
     }
 
     /// Locks the role's row until the transaction ends, so whether anyone holds it stays true while it changes:
@@ -366,13 +393,38 @@ fn ensure_not_system(role: &Role) -> laravel::Result<()> {
     Ok(())
 }
 
+/// The key of the lock [`lock_names`] takes: "rolename" in ASCII, which an application's own locks are unlikely to use.
+const NAMES_LOCK: i64 = 0x726f_6c65_6e61_6d65;
+
+/// Holds the role names until the transaction ends, so two roles saved at the same moment can't take names that look
+/// the same: the second waits, and then reads the first one's name. On PostgreSQL a transaction-level advisory lock.
+/// SQLite writes one transaction at a time, and one that read the names before another's commit fails instead of
+/// writing. MySQL and MariaDB have no lock that ends with the transaction, so there two roles saved at the same moment
+/// may take names that look the same.
+async fn lock_names() -> laravel::Result<()> {
+    if db::default_connection()?.driver() == Driver::Postgres {
+        db::query!("SELECT pg_advisory_xact_lock({NAMES_LOCK})")
+            .statement()
+            .await?;
+    }
+
+    Ok(())
+}
+
+/// Fails on `name` with [`NAME_TAKEN`] when another role's name looks the same: when both have the same skeleton,
+/// as Unicode Technical Standard #39 defines it for confusable strings. Equal names have the same skeleton too.
+///
+/// The skeletons are compared here, never stored, as the standard asks to compute stored ones again with every new
+/// version of its data. Roles are few, so reading every name costs little.
 async fn ensure_name_free(name: &str, except: Option<i64>) -> laravel::Result<()> {
-    let mut others = Role::query().filter(Role::name.eq(name));
+    let mut others = Role::query();
     if let Some(id) = except {
         others = others.filter(Role::id.ne(id));
     }
 
-    if others.count().await? > 0 {
+    let looks: String = skeleton(name).collect();
+    let names: Vec<String> = others.pluck(Role::name).await?;
+    if names.iter().any(|other| skeleton(other).eq(looks.chars())) {
         invalid!(name => NAME_TAKEN);
     }
 

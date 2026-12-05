@@ -1,5 +1,6 @@
 //! The package's pages for the application's menu, as data: where they show up is the application's decision.
 
+use laravel::feature::Feature;
 use laravel::prelude::*;
 use serde::Serialize;
 
@@ -24,6 +25,6 @@ pub fn menu() -> laravel::Result<Vec<MenuItem>> {
     Ok(vec![MenuItem {
         label: "permissions.roles.title",
         href: route!(crate::roles::index)?,
-        flag: "permissions",
+        flag: <crate::administration as Feature>::NAME,
     }])
 }

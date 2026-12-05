@@ -4,6 +4,7 @@
 mod common;
 
 use common::{DELETE_CONTACTS, MANAGE_ROLES, User, VIEW_CONTACTS};
+use laravel::db::{self, Values};
 use laravel::feature;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -40,6 +41,11 @@ async fn a_guest_and_someone_without_the_permission_get_no_roles(app: Applicatio
 async fn the_list_and_a_role_come_as_json(app: Application) -> laravel::Result<()> {
     let sales = create!(Role { name: "Sales" }).await?;
     sales.sync_permissions(&[VIEW_CONTACTS, DELETE_CONTACTS]).await?;
+    // A permission of a module the application no longer has, which grants nothing and so isn't counted.
+    let old = create!(Role { name: "Old" }).await?;
+    db::table("role_permissions")
+        .insert(Values::new().set("role_id", old.id).set("permission", "crm.removed"))
+        .await?;
     create!(Role {
         name: "Administrator",
         is_system: true
@@ -55,8 +61,9 @@ async fn the_list_and_a_role_come_as_json(app: Application) -> laravel::Result<(
         .assert_json(json!([
             { "name": "Administrator", "is_system": true, "permissions": 3 },
             { "name": "Sales", "is_system": false, "permissions": 2 },
+            { "name": "Old", "is_system": false, "permissions": 0 },
         ]))
-        .assert_json_count(2);
+        .assert_json_count(3);
 
     app.get(format!("/admin/roles/{}", sales.id))
         .header(JSON.0, JSON.1)

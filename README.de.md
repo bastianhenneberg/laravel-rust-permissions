@@ -20,6 +20,7 @@ if user.has_permission(&VIEW_CONTACTS).await? {
 
 - **Rechte im Code.** Ein `Permission` ist eine `const` neben dem Code, den sie schützt. Ein Tippfehler kompiliert nicht, und ein Recht, das niemand deklariert hat, lässt sich nicht vergeben.
 - **Rollen in der Datenbank.** Anlegen, umbenennen und löschen auf den Seiten des Pakets, als JSON oder in der Konsole. Systemrollen lassen sich nicht ändern.
+- **Namen, die niemand verwechselt.** Eine Rolle bekommt keinen Namen, der wie der einer anderen aussieht, etwa „Аdmin“ mit kyrillischem „А“ neben „Admin“ (Unicode Technical Standard #39).
 - **Keine Ausweitung.** Wer ein Recht vergibt, das er nicht hat, oder eines wegnimmt, das er nicht hat, bekommt einen Fehler am Feld. Ein Super-Admin hat alles.
 - **Eine Abfrage je Anfrage.** Die Rechte eines Inhabers werden einmal gelesen und für den Rest der Anfrage gemerkt; jede Änderung vergisst sie wieder.
 - **Seiten im Aussehen deiner Anwendung.** Mit dem Feature `ui` Inertia-Seiten für Rollen, die Vite mit deinen eigenen baut.
@@ -224,6 +225,17 @@ role.sync_permissions(&[VIEW_CONTACTS]).await?;
 
 Diese Methoden ändern, was man ihnen sagt. Wo ein Mensch entscheidet, prüfe vorher, ob er darf: `ensure_may_grant` lehnt ein Recht ab, das er nicht hat, `may_change` sagt, ob er ein Konto überhaupt ändern darf, und `held_beyond`, was im Weg steht. Die Routen des Pakets tun das schon.
 
+Prüfe und vergib in einer Transaktion, die Prüfung zuerst. `ensure_may_grant` hält die Rollen, die es ansieht, bis diese Transaktion endet. So ändert niemand eine davon zwischen Prüfung und Vergabe. Außerhalb der Transaktion liest die Prüfung einen Stand, den die Rolle bis zur Vergabe schon verlassen haben kann:
+
+```rust,ignore
+db::transaction(async |_| {
+    ensure_may_grant_to(&me, &user, &roles, &permissions).await?;
+    user.sync_roles(&roles).await?;
+    user.sync_permissions(&permissions).await
+})
+.await?;
+```
+
 ## Die Routen
 
 | Methode | Pfad | Mit `ui` | Als JSON |
@@ -277,7 +289,7 @@ pub async fn store(auth: Auth<User>, Valid(input): Valid<RoleInput>) -> laravel:
 }
 ```
 
-`update_as` und `delete_as` ändern und löschen eine Rolle genauso, und `user.sync_roles(..)` vergibt Rollen, nachdem `may_change` gesagt hat, dass die Person darf. Bevor du die Rechte einer vergebenen Rolle änderst oder sie löschst, prüfe das Passwort wie die Routen des Pakets, und frage in der Transaktion, die die Rolle ändert, nachdem du ihre Zeile gesperrt hast (`db::table("roles").filter(col("id").eq(role.id)).lock_for_update()`), ob jemand sie hat. So zählt auch, wem die Rolle in diesem Moment gegeben wird. Findet die Sperre keine Zeile, wurde die Rolle in der Zwischenzeit gelöscht: Brich dort ab, wie die Routen mit `404`. Die Routen lesen es aus eigenen Bodys, `roles::RoleForm` für `PUT` und `roles::RoleDeletion` für `DELETE`; `RoleInput` bleibt die Rolle allein.
+`update_as` und `delete_as` ändern und löschen eine Rolle genauso, und `user.sync_roles(..)` vergibt Rollen, nachdem `may_change` gesagt hat, dass die Person darf, und `ensure_may_grant_to` geprüft hat, was sie vergibt, in einer Transaktion wie oben. Bevor du die Rechte einer vergebenen Rolle änderst oder sie löschst, prüfe das Passwort wie die Routen des Pakets, und frage in der Transaktion, die die Rolle ändert, nachdem du ihre Zeile gesperrt hast (`db::table("roles").filter(col("id").eq(role.id)).lock_for_update()`), ob jemand sie hat. So zählt auch, wem die Rolle in diesem Moment gegeben wird. Findet die Sperre keine Zeile, wurde die Rolle in der Zwischenzeit gelöscht: Brich dort ab, wie die Routen mit `404`. Die Routen lesen es aus eigenen Bodys, `roles::RoleForm` für `PUT` und `roles::RoleDeletion` für `DELETE`; `RoleInput` bleibt die Rolle allein.
 
 ## Aktualisieren
 
@@ -299,6 +311,7 @@ Sonst ändert sich für deinen eigenen Code nichts: `RoleInput` und die Funktion
 
 - **Ein Guard.** Rollen gehören der Anwendung, nicht einem Guard oder einem Team.
 - **Keine Platzhalter.** `crm.*` ist ein Name wie jeder andere, kein Muster.
+- **Verwechselbare Namen unter MySQL und MariaDB.** Der Name einer Rolle darf nicht wie der einer anderen aussehen (die Skeletons aus [Unicode Technical Standard #39](https://www.unicode.org/reports/tr39/#Confusable_Detection)): „Аdmin“ mit kyrillischem „А“ ist vergeben, wenn es „Admin“ gibt. Unter PostgreSQL und SQLite kommen auch zwei gleichzeitig gespeicherte Rollen nicht daran vorbei; MySQL und MariaDB haben keine Sperre, die mit der Transaktion endet, dort können sie es.
 
 ## Entwickeln
 

@@ -23,7 +23,9 @@ pub const TAKING_EXCEEDS_OWN: &str = "You can only take away what you hold yours
 /// everything and may grant anything.
 ///
 /// The user pages and roles of this package check it; an application calls it wherever it assigns roles or
-/// permissions, such as when it sets up an account.
+/// permissions, such as when it sets up an account. Call it in the transaction that gives them, before
+/// [`sync_roles`](HasPermissions::sync_roles): it holds the rows of `roles` until that transaction ends, so none of
+/// them changes between the check and the giving.
 ///
 /// # Errors
 ///
@@ -106,14 +108,16 @@ pub(crate) async fn ensure_may_grant_for(
     Ok(())
 }
 
-/// Every permission these roles grant, in one query however many roles.
+/// Every permission these roles grant, in one query however many roles. Holds the roles as they are until the
+/// transaction ends, so what is checked is what is given.
 async fn granted_by(roles: &[Role]) -> laravel::Result<BTreeSet<String>> {
+    if roles.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    Role::hold_for_giving(roles.iter().map(|role| role.id)).await?;
     if roles.iter().any(|role| role.is_system) {
         let catalog = laravel::resolve::<Catalog>().await?;
         return Ok(catalog.names().map(str::to_owned).collect());
-    }
-    if roles.is_empty() {
-        return Ok(BTreeSet::new());
     }
 
     Ok(RolePermission::query()

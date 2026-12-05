@@ -2,6 +2,7 @@
 //! user who may manage roles exists. They run as the operator, who may grant anything.
 
 use laravel::console::{Console, command};
+use laravel::db::{self, col};
 use laravel::prelude::*;
 use laravel::validation::Validate;
 
@@ -10,6 +11,17 @@ use crate::{Catalog, HasPermissions, Role, RoleInput};
 
 /// A user of the application, by the key its tables store.
 struct UserKey(i64);
+
+impl UserKey {
+    /// The user with this id, so a mistyped id names itself instead of failing on the database's foreign key.
+    async fn existing(id: i64) -> laravel::Result<Self> {
+        if !db::table("users").filter(col("id").eq(id)).exists().await? {
+            return Err(laravel::Error::msg(format!("No user has the id {id}.")));
+        }
+
+        Ok(Self(id))
+    }
+}
 
 impl HasPermissions for UserKey {
     fn permission_holder_id(&self) -> i64 {
@@ -84,7 +96,10 @@ pub async fn assign_role(
     role: String,
     console: &mut Console,
 ) -> laravel::Result<()> {
-    UserKey(user).assign_role(&role_named(&role).await?).await?;
+    UserKey::existing(user)
+        .await?
+        .assign_role(&role_named(&role).await?)
+        .await?;
 
     console.success(format!("User {user} has the role `{role}`."));
 
@@ -100,7 +115,10 @@ pub async fn remove_role(
     role: String,
     console: &mut Console,
 ) -> laravel::Result<()> {
-    UserKey(user).remove_role(&role_named(&role).await?).await?;
+    UserKey::existing(user)
+        .await?
+        .remove_role(&role_named(&role).await?)
+        .await?;
 
     console.success(format!("User {user} no longer has the role `{role}`."));
 
@@ -114,7 +132,7 @@ pub async fn show(
     user: i64,
     console: &mut Console,
 ) -> laravel::Result<()> {
-    let holder = UserKey(user);
+    let holder = UserKey::existing(user).await?;
     let roles: Vec<String> = holder.roles().await?.into_iter().map(|role| role.name).collect();
     let direct = holder.direct_permissions().await?;
     let held: Vec<String> = holder.permissions().await?.into_iter().collect();

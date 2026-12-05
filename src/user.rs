@@ -181,13 +181,7 @@ pub trait HasPermissions: Sync {
             let role_ids: BTreeSet<i64> = roles.iter().map(|role| role.id).collect();
 
             db::transaction(async |_| {
-                if !role_ids.is_empty() {
-                    db::table("roles")
-                        .filter(col("id").is_in(role_ids.iter().copied().collect::<Vec<_>>()))
-                        .shared_lock()
-                        .pluck::<i64>("id")
-                        .await?;
-                }
+                Role::hold_for_giving(role_ids.iter().copied()).await?;
                 db::table(tables.roles).filter(col(tables.key).eq(id)).delete().await?;
                 if !role_ids.is_empty() {
                     let rows: Vec<Values> = role_ids

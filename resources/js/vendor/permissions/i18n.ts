@@ -87,16 +87,31 @@ function shared(translations: Translations | undefined, key: string): string | u
     return typeof found === 'string' ? found : undefined;
 }
 
+// A wording with forms by count, such as `permissions.roles.count` for `…count_one` and `…count_other`.
+type CountedKey = { [K in MessageKey]: K extends `${infer Key}_other` ? Key : never }[MessageKey];
+
+function isMessageKey(key: string): key is MessageKey {
+    return key in en;
+}
+
 export function useTranslation() {
     const { locale, translations } = usePage<{ locale?: string; translations?: Translations }>().props;
     const language = locale?.split('-')[0] ?? 'en';
+    // `:count` and `:counter` are two placeholders, so each is replaced by its whole name...
+    const t = (key: MessageKey, replace: Record<string, string | number> = {}) =>
+        (shared(translations, key) ?? (messages[language] ?? en)[key]).replace(/:(\w+)/g, (placeholder, name: string) =>
+            name in replace ? String(replace[name]) : placeholder,
+        );
 
     return {
-        t: (key: MessageKey, replace: Record<string, string | number> = {}) =>
-            Object.entries(replace).reduce(
-                (result, [name, value]) => result.replaceAll(`:${name}`, String(value)),
-                shared(translations, key) ?? (messages[language] ?? en)[key],
-            ),
+        t,
+        // The form the language's plural rules (Unicode CLDR, as the browser has them) pick for `count`, such as
+        // `…_one` or `…_few`, or `…_other` where the package has no such form.
+        count: (key: CountedKey, count: number) => {
+            const form = `${key}_${new Intl.PluralRules(language).select(count)}`;
+
+            return t(isMessageKey(form) ? form : (`${key}_other` as const), { count });
+        },
         // An application declares its permissions with a label that is either the text itself or the key of
         // its translation...
         label: (label: string) => shared(translations, label) ?? label,

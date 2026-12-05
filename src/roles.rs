@@ -66,8 +66,10 @@ pub(crate) async fn listed(
     sort: RoleSort,
     direction: RoleDirection,
 ) -> laravel::Result<Vec<ListedRole>> {
+    // A permission no module declares any more grants nothing, so it isn't counted...
     let granted: HashMap<i64, i64> = db::table("role_permissions")
         .select(("role_id", col("id").count()))
+        .filter(col("permission").is_in(catalog.names().collect::<Vec<_>>()))
         .group_by(["role_id"])
         .get::<(i64, i64)>()
         .await?
@@ -103,17 +105,50 @@ pub(crate) async fn listed(
     Ok(roles)
 }
 
+/// What the pages say after a change, by the key of its wording in `toasts.ts`.
 #[cfg(feature = "ui")]
-#[derive(Serialize)]
-struct Toast {
-    r#type: &'static str,
+#[derive(Clone, Copy, Debug)]
+enum Toast {
+    Created,
+    Saved,
+    Deleted,
+    SystemLocked,
+}
+
+#[cfg(feature = "ui")]
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum ToastKind {
+    Success,
+    Error,
+}
+
+/// A toast as the pages get it under `flash.toast`.
+#[cfg(feature = "ui")]
+#[derive(Debug, Serialize)]
+struct Flashed {
+    r#type: ToastKind,
     message: &'static str,
+}
+
+#[cfg(feature = "ui")]
+impl Toast {
+    fn flashed(self) -> Flashed {
+        let (kind, message) = match self {
+            Self::Created => (ToastKind::Success, "permissions.roles.created"),
+            Self::Saved => (ToastKind::Success, "permissions.roles.saved"),
+            Self::Deleted => (ToastKind::Success, "permissions.roles.deleted"),
+            Self::SystemLocked => (ToastKind::Error, "permissions.roles.system_locked"),
+        };
+
+        Flashed { r#type: kind, message }
+    }
 }
 
 /// After a change in the browser: the list, with a toast saying what happened.
 #[cfg(feature = "ui")]
-fn back_to_list(kind: &'static str, message: &'static str) -> laravel::Result<Response> {
-    inertia::flash("toast", Toast { r#type: kind, message })?;
+fn back_to_list(toast: Toast) -> laravel::Result<Response> {
+    inertia::flash("toast", toast.flashed())?;
 
     Ok(redirect!(index).into_response())
 }
@@ -223,7 +258,7 @@ pub async fn store(input: ValidRequest<RoleInput>) -> laravel::Result<Response> 
 
     #[cfg(feature = "ui")]
     if !request.wants_json() {
-        return back_to_list("success", "permissions.roles.created");
+        return back_to_list(Toast::Created);
     }
 
     let catalog = laravel::resolve::<Catalog>().await?;
@@ -262,7 +297,7 @@ pub async fn update(mut role: Role, input: ValidRequest<RoleForm>) -> laravel::R
     // A JSON client gets the role's validation error from `update_for`.
     #[cfg(feature = "ui")]
     if role.is_system && !request.wants_json() {
-        return back_to_list("error", "permissions.roles.system_locked");
+        return back_to_list(Toast::SystemLocked);
     }
 
     let acting = Some(laravel::resolve::<KeptForSelf>().await?.acting(&request).await?);
@@ -287,7 +322,7 @@ pub async fn update(mut role: Role, input: ValidRequest<RoleForm>) -> laravel::R
 
     #[cfg(feature = "ui")]
     if !request.wants_json() {
-        return back_to_list("success", "permissions.roles.saved");
+        return back_to_list(Toast::Saved);
     }
 
     let catalog = laravel::resolve::<Catalog>().await?;
@@ -348,7 +383,7 @@ pub async fn destroy(role: Role, input: ValidRequest<RoleDeletion>) -> laravel::
     // A JSON client gets the role's validation error from `delete_for`.
     #[cfg(feature = "ui")]
     if role.is_system && !request.wants_json() {
-        return back_to_list("error", "permissions.roles.system_locked");
+        return back_to_list(Toast::SystemLocked);
     }
 
     let acting = Some(laravel::resolve::<KeptForSelf>().await?.acting(&request).await?);
@@ -371,8 +406,23 @@ pub async fn destroy(role: Role, input: ValidRequest<RoleDeletion>) -> laravel::
 
     #[cfg(feature = "ui")]
     if !request.wants_json() {
-        return back_to_list("success", "permissions.roles.deleted");
+        return back_to_list(Toast::Deleted);
     }
 
     Ok(NoContent.into_response())
+}
+
+#[cfg(all(test, feature = "ui"))]
+mod tests {
+    use super::Toast;
+
+    #[test]
+    fn every_toast_has_its_wording_in_both_languages() {
+        let wording = include_str!("../resources/js/vendor/permissions/toasts.ts");
+
+        for toast in [Toast::Created, Toast::Saved, Toast::Deleted, Toast::SystemLocked] {
+            let key = format!("'{}':", toast.flashed().message);
+            assert_eq!(wording.matches(&key).count(), 2, "{key} in toasts.ts");
+        }
+    }
 }

@@ -55,6 +55,24 @@ async fn a_taken_name_an_undeclared_permission_and_a_system_role_are_refused(app
     Ok(())
 }
 
+#[laravel::test(app = common::create)]
+async fn a_user_that_doesnt_exist_is_named(app: Application) -> laravel::Result<()> {
+    create!(Role { name: "Sales" }).await?;
+
+    for command in [
+        "permissions:assign-role 999 Sales",
+        "permissions:remove-role 999 Sales",
+        "permissions:show 999",
+    ] {
+        app.command(command)
+            .await
+            .assert_failed()
+            .assert_error_output_contains("No user has the id 999.");
+    }
+
+    Ok(())
+}
+
 async fn roles_of(user: &User) -> laravel::Result<Vec<String>> {
     Ok(user.roles().await?.into_iter().map(|role| role.name).collect())
 }
