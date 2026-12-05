@@ -231,6 +231,14 @@ async fn names_must_be_unique_and_permissions_declared(app: Application) -> lara
         .await
         .assert_invalid_messages(&[("name", NAME_TAKEN)]);
 
+    for look_alike in ["Sales\u{2800}", "Sal\u{0435}s"] {
+        app.post("/admin/roles")
+            .acting_as(&manager)
+            .form([("name", look_alike)])
+            .await
+            .assert_invalid_messages(&[("name", NAME_TAKEN)]);
+    }
+
     app.post("/admin/roles")
         .acting_as(&manager)
         .form([("name", "Service"), ("permissions[]", "crm.contacts.export")])

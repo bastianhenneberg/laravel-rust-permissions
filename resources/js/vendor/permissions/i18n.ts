@@ -96,7 +96,8 @@ function isMessageKey(key: string): key is MessageKey {
 
 export function useTranslation() {
     const { locale, translations } = usePage<{ locale?: string; translations?: Translations }>().props;
-    const language = locale?.split('-')[0] ?? 'en';
+    // Laravel names locales with an underscore ("pt_BR"), BCP 47 with a hyphen ("pt-BR"): the language comes first in both.
+    const language = locale?.split(/[-_]/)[0] || 'en';
     // `:count` and `:counter` are two placeholders, so each is replaced by its whole name...
     const t = (key: MessageKey, replace: Record<string, string | number> = {}) =>
         (shared(translations, key) ?? (messages[language] ?? en)[key]).replace(/:(\w+)/g, (placeholder, name: string) =>

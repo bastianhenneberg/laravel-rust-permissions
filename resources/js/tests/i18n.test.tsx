@@ -25,6 +25,10 @@ describe('useTranslation', () => {
         ['en', 2, '2 permissions'],
         ['de', 1, '1 Recht'],
         ['de', 0, '0 Rechte'],
+        ['de-AT', 1, '1 Recht'],
+        ['de_DE', 2, '2 Rechte'],
+        ['pt_BR', 2, '2 permissions'],
+        ['', 1, '1 permission'],
     ])('counts in %s by the language’s plural rules: %i', (locale, count, text) => {
         expect(translation({ locale }).count('permissions.roles.count', count)).toBe(text);
     });

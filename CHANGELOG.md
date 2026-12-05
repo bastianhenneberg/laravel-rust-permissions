@@ -8,8 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
-- A role can't take a name that looks like another role's any more, such as "Аdmin" with a Cyrillic "А" next to "Admin", which someone giving roles couldn't tell apart. Names compare by their skeletons from [Unicode Technical Standard #39](https://www.unicode.org/reports/tr39/#Confusable_Detection) (data of Unicode 18), through the `unicode-security` crate, and a name that looks taken fails with `NAME_TAKEN`, as a name that is taken does. Creating and renaming roles read the names under a lock on PostgreSQL, so two roles saved at the same moment can't get round it either; on MySQL and MariaDB they can (README, Limitations).
+- A role can't take a name that looks like another role's any more, such as "Аdmin" with a Cyrillic "А" next to "Admin", which someone giving roles couldn't tell apart. Names compare by their skeletons from [Unicode Technical Standard #39](https://www.unicode.org/reports/tr39/#Confusable_Detection) (data of Unicode 18), through the `unicode-security` crate, with spaces as a page shows them: none at either end and one between words, so "Admin " or "Admin" with a Braille blank is taken next to "Admin", and "Sales  Team" next to "Sales Team". A name that looks taken fails with `NAME_TAKEN`, as a name that is taken does. Creating and renaming roles read the names under a lock on PostgreSQL, so two roles saved at the same moment can't get round it either; on MySQL and MariaDB they can (README, Limitations).
 - `ensure_may_grant` and `ensure_may_grant_to` hold the rows of the roles they check until the transaction ends, as `sync_roles` does, so a role can't change between the check and the giving when both run in one transaction. The README says to run them there; outside a transaction the lock ends with the check.
+
+Two roles whose names look alike, saved before 0.2.2, both stay, but neither can be saved under its name any more, not even to change only what it grants: saving fails with `NAME_TAKEN`. Rename one of the two, in the role form or the database, and both save again.
 
 ### Added
 
@@ -19,7 +21,7 @@ All notable changes to this project are documented here. The format follows
 
 - The role list counts only permissions the application declares. A permission of a module the application no longer has stayed in the count, while it grants nothing.
 - `permissions:assign-role`, `permissions:remove-role` and `permissions:show` say "No user has the id …" for a user that doesn't exist, instead of failing on the database's foreign key or showing nothing.
-- The pages pick the plural form by the language's plural rules (`Intl.PluralRules`), and replace each placeholder by its whole name, so `:count` no longer replaces the start of `:counter`. Run `laravel permissions:ui` after updating.
+- The pages pick the plural form by the language's plural rules (`Intl.PluralRules`), and replace each placeholder by its whole name, so `:count` no longer replaces the start of `:counter`. A locale with an underscore, such as `pt_BR`, picks the rules of its language. Run `laravel permissions:ui` after updating.
 
 ## 0.2.1 – 2026-12-05
 

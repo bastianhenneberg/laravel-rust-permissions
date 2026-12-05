@@ -412,7 +412,8 @@ async fn lock_names() -> laravel::Result<()> {
 }
 
 /// Fails on `name` with [`NAME_TAKEN`] when another role's name looks the same: when both have the same skeleton,
-/// as Unicode Technical Standard #39 defines it for confusable strings. Equal names have the same skeleton too.
+/// as Unicode Technical Standard #39 defines it for confusable strings, and the same spaces as a page shows them.
+/// Equal names have the same skeleton too.
 ///
 /// The skeletons are compared here, never stored, as the standard asks to compute stored ones again with every new
 /// version of its data. Roles are few, so reading every name costs little.
@@ -422,11 +423,18 @@ async fn ensure_name_free(name: &str, except: Option<i64>) -> laravel::Result<()
         others = others.filter(Role::id.ne(id));
     }
 
-    let looks: String = skeleton(name).collect();
+    let looks = looks_like(name);
     let names: Vec<String> = others.pluck(Role::name).await?;
-    if names.iter().any(|other| skeleton(other).eq(looks.chars())) {
+    if names.iter().any(|other| looks_like(other) == looks) {
         invalid!(name => NAME_TAKEN);
     }
 
     Ok(())
+}
+
+/// The skeleton of `name`, with its spaces as a page shows them: none at either end, one between words.
+fn looks_like(name: &str) -> String {
+    let skeleton: String = skeleton(name).collect();
+
+    skeleton.split_whitespace().collect::<Vec<_>>().join(" ")
 }

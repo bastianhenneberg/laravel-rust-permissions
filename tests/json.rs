@@ -137,6 +137,13 @@ async fn invalid_input_and_a_system_role_get_the_errors_by_field(app: Applicatio
     app.post("/admin/roles")
         .header(JSON.0, JSON.1)
         .acting_as(&ada)
+        .json(json!({ "name": "Sales\u{2800}" }))
+        .await
+        .assert_unprocessable()
+        .assert_json_path("errors.name.0", NAME_TAKEN);
+    app.post("/admin/roles")
+        .header(JSON.0, JSON.1)
+        .acting_as(&ada)
         .json(json!({ "name": "Cleanup", "permissions": ["crm.contacts.delete"] }))
         .await
         .assert_unprocessable()

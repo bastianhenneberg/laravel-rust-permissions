@@ -295,6 +295,8 @@ pub async fn store(auth: Auth<User>, Valid(input): Valid<RoleInput>) -> laravel:
 
 After `cargo update`, run `laravel permissions:ui` with `ui`, so the pages in `resources/js` match the new version; `assert_ui_current` fails until you do.
 
+From 0.2.2 on, two roles whose names look alike, saved before, both stay, but neither can be saved under its name any more: saving fails with `NAME_TAKEN`, even to change only what it grants. Rename one of the two, and both save again.
+
 ### From 0.1 to 0.2
 
 `cargo update` stays within 0.1, so raise the version yourself:
@@ -311,7 +313,7 @@ Nothing else changes for code of your own: `RoleInput` and the functions such as
 
 - **One guard.** Roles belong to the application, not to a guard or a team.
 - **No wildcards.** `crm.*` is a name like any other, not a pattern.
-- **Look-alike names on MySQL and MariaDB.** A role's name may not look like another's (the skeletons of [Unicode Technical Standard #39](https://www.unicode.org/reports/tr39/#Confusable_Detection)): "Аdmin" with a Cyrillic "А" is taken when "Admin" exists. On PostgreSQL and SQLite two roles saved at the same moment can't get round it; MySQL and MariaDB have no lock that ends with the transaction, so there they can.
+- **Look-alike names, saved at the same moment, outside PostgreSQL.** A role's name may not look like another's (the skeletons of [Unicode Technical Standard #39](https://www.unicode.org/reports/tr39/#Confusable_Detection), with spaces as a page shows them): "Аdmin" with a Cyrillic "А" is taken when "Admin" exists. The standard also takes "Kem" for "Kern" ("rn" looks like "m"), so such a pair needs another name. On PostgreSQL creating and renaming wait for each other under an advisory lock, so two roles saved at the same moment can't get round it; that is tested. On SQLite the database writes one transaction at a time, but this package's tests don't run on SQLite, and the second save may fail with a database error instead of `NAME_TAKEN`. On MySQL and MariaDB the package takes no lock, so two roles saved at the same moment can both get through.
 
 ## Developing
 
