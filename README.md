@@ -72,11 +72,20 @@ Application::configure()
 
 ## 3. Migrate
 
+The routes' switch (see [Switch it on](#6-switch-it-on)) is a feature flag, kept in the framework's `features` table, which a new application doesn't have; without it the role routes answer 500. Add a migration for it, unless your application has one already:
+
+```rust,ignore
+// database/migrations/2026_01_01_000000_create_features_table.rs
+laravel::feature::table!();
+```
+
+Then migrate:
+
 ```sh
 laravel migrate
 ```
 
-This creates `roles`, `role_permissions`, `user_roles` and `user_permissions`.
+This creates `features`, and the package's `roles`, `role_permissions`, `user_roles` and `user_permissions`.
 
 ## 4. Connect users
 
@@ -89,11 +98,17 @@ impl HasPermissions for User {
     fn permission_holder_id(&self) -> i64 {
         self.id
     }
+}
+```
 
+`permission_holder_id` is an `i64`, as the package's tables store it. Where your `id` is a `u64`, as in a new application, return `self.id.cast_signed()`: a database key fits.
+
+A super admin holds every permission, whatever their roles say. Without one, leave `is_super_admin` out, as above: nobody is one. With a column for it, return it:
+
+```rust,ignore
     fn is_super_admin(&self) -> bool {
         self.is_super_admin
     }
-}
 ```
 
 Another kind of holder, such as a service account, brings two tables of its own and returns them from `holder_tables`.

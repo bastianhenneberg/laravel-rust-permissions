@@ -18,6 +18,10 @@ A security release: update from 0.1.0.
 - `MESSAGES`, the package's errors with a name each (`permissions_name_taken`, …), for the application's translations.
 - `INVISIBLE_CHARACTERS`, the error on a role name with control or invisible characters, which until now had no constant.
 
+### Fixed
+
+- The README's steps work in a new application: they add the framework's `features` table, which the routes' switch needs, and show `HasPermissions` for a `u64` id and without super admins.
+
 ## 0.1.0 – 2026-12-04
 
 First release. The package grew inside an application and moved into a repository of its own.

@@ -72,11 +72,20 @@ Application::configure()
 
 ## 3. Migrieren
 
+Der Schalter der Routen (siehe [Einschalten](#6-einschalten)) ist ein Feature-Flag. Es liegt in der Tabelle `features` des Frameworks, die eine neue Anwendung nicht hat; ohne sie antworten die Rollen-Routen mit 500. Lege dafür eine Migration an, falls deine Anwendung noch keine hat:
+
+```rust,ignore
+// database/migrations/2026_01_01_000000_create_features_table.rs
+laravel::feature::table!();
+```
+
+Dann migrieren:
+
 ```sh
 laravel migrate
 ```
 
-Das legt `roles`, `role_permissions`, `user_roles` und `user_permissions` an.
+Das legt `features` an und die Tabellen des Pakets: `roles`, `role_permissions`, `user_roles` und `user_permissions`.
 
 ## 4. Benutzer anbinden
 
@@ -89,11 +98,17 @@ impl HasPermissions for User {
     fn permission_holder_id(&self) -> i64 {
         self.id
     }
+}
+```
 
+`permission_holder_id` ist ein `i64`, so speichern es die Tabellen des Pakets. Ist deine `id` ein `u64` wie in einer neuen Anwendung, gib `self.id.cast_signed()` zurück: Ein Datenbankschlüssel passt hinein.
+
+Ein Super-Admin hat jedes Recht, egal was seine Rollen sagen. Ohne Super-Admins lass `is_super_admin` weg wie oben: Dann ist niemand einer. Mit einer Spalte dafür gib sie zurück:
+
+```rust,ignore
     fn is_super_admin(&self) -> bool {
         self.is_super_admin
     }
-}
 ```
 
 Eine andere Art von Inhaber, etwa ein Dienstkonto, bringt zwei eigene Tabellen mit und gibt sie aus `holder_tables` zurück.
