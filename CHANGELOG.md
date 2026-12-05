@@ -9,8 +9,9 @@ All notable changes to this project are documented here. The format follows
 ### Security
 
 - Changing or deleting a role on the role routes no longer slips past the password when someone is given the role at the same moment. They asked whether anyone holds the role before their transaction and without a lock, so a role given in between changed without confirmation, and its new holder gained what nobody confirmed. Now they lock the role's row and ask again in the transaction that changes it: a giving that comes first is counted once it commits and the change then asks for `current_password`; one that comes later waits until the change is done.
-- A `current_password` sent to `PUT` or `DELETE` on a role is checked even where the change wouldn't need it, so a client that sends it along isn't asked for it again when someone is given the role meanwhile. A wrong one fails on `current_password` as it does where it's needed.
+- A `current_password` sent to `PUT` or `DELETE` on a role is checked even where the change wouldn't need it, so a client that sends it along isn't asked for it again when someone is given the role meanwhile. A wrong one fails on `current_password` as it does where it's needed. Two applications notice: one that removed `ConvertEmptyStringsToNull` sends an empty password field as `""`, which now fails as a wrong password even when only renaming a role someone holds (keep the middleware, or leave the field out when it's empty); and one without `.confirm_passwords_with(..)` now answers a sent password with the server error that names the missing call, also for a role nobody holds.
 - `HasPermissions::sync_roles` holds the rows of the roles it gives before it touches the holder's own, so it waits for such a change instead of meeting it halfway.
+- Changing or deleting a role that was deleted while the change waited for its lock answers `404`. Before, a change failed with a server error, and a second deletion reported success though it deleted nothing.
 
 ## 0.2.0 – 2026-12-05
 

@@ -277,7 +277,7 @@ pub async fn store(auth: Auth<User>, Valid(input): Valid<RoleInput>) -> laravel:
 }
 ```
 
-`update_as` and `delete_as` change and delete a role the same way, and `user.sync_roles(..)` gives roles after `may_change` said the person may. Before changing the permissions of a role someone holds, or deleting it, check the password as the package's routes do, and ask whether anyone holds the role in the transaction that changes it, after locking its row (`db::table("roles").filter(col("id").eq(role.id)).lock_for_update()`), so someone given the role meanwhile is counted. The routes read it from their own bodies, `roles::RoleForm` for `PUT` and `roles::RoleDeletion` for `DELETE`; `RoleInput` stays the role alone.
+`update_as` and `delete_as` change and delete a role the same way, and `user.sync_roles(..)` gives roles after `may_change` said the person may. Before changing the permissions of a role someone holds, or deleting it, check the password as the package's routes do, and ask whether anyone holds the role in the transaction that changes it, after locking its row (`db::table("roles").filter(col("id").eq(role.id)).lock_for_update()`), so someone given the role meanwhile is counted. When that lock finds no row, the role was deleted meanwhile: stop there, as the routes do with `404`. The routes read it from their own bodies, `roles::RoleForm` for `PUT` and `roles::RoleDeletion` for `DELETE`; `RoleInput` stays the role alone.
 
 ## Updating
 

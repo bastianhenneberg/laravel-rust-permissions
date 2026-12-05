@@ -9,11 +9,12 @@ mod common;
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use common::{MANAGE_ROLES, User, VIEW_CONTACTS};
-use laravel::db;
+use common::{MANAGE_ROLES, ROBOT_TABLES, User, VIEW_CONTACTS, catalog};
+use laravel::db::{self, col};
+use laravel::hash::Password;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use laravel_rust_permissions::{HasPermissions, Role};
+use laravel_rust_permissions::{HasPermissions, PasswordConfirmation, PermissionsServiceProvider, Role};
 
 /// Every statement from now on, lowercased.
 fn record_statements() -> Arc<Mutex<Vec<String>>> {
@@ -127,6 +128,52 @@ async fn giving_roles_locks_them_before_the_holders_rows(_app: Application) -> l
     }
     let held: Vec<i64> = bob.roles().await?.iter().map(|role| role.id).collect();
     assert_eq!(held, [sales.id, support.id]);
+
+    Ok(())
+}
+
+/// Another administrator deletes "Support" and commits while the password is checked, before the change locks the
+/// role's row: what a change finds once it got the lock after waiting for that deletion.
+struct DeletedMeanwhile;
+
+impl PasswordConfirmation for DeletedMeanwhile {
+    async fn confirm(&self, _request: &Request, _password: &Password) -> laravel::Result<()> {
+        db::table("roles").filter(col("name").eq("Support")).delete().await?;
+
+        Ok(())
+    }
+}
+
+fn deleting_while_the_password_is_checked() -> Application {
+    common::configure_with(
+        PermissionsServiceProvider::new(catalog())
+            .keep_for_self::<User>([MANAGE_ROLES])
+            .confirm_passwords_with(DeletedMeanwhile)
+            .other_holders([ROBOT_TABLES]),
+    )
+    .create()
+}
+
+#[laravel::test(app = deleting_while_the_password_is_checked)]
+async fn a_role_deleted_before_the_lock_is_not_found(app: Application) -> laravel::Result<()> {
+    let ada = admin().await?;
+
+    let support = create!(Role { name: "Support" }).await?;
+    app.put(format!("/admin/roles/{}", support.id))
+        .acting_as(&ada)
+        .json(json!({ "name": "Support", "permissions": ["crm.contacts.view"], "current_password": "secret" }))
+        .await
+        .assert_not_found();
+    app.assert_model_missing(&support).await;
+    assert_eq!(support.permissions().await?, Vec::<String>::new());
+
+    let support = create!(Role { name: "Support" }).await?;
+    app.delete(format!("/admin/roles/{}", support.id))
+        .acting_as(&ada)
+        .json(json!({ "current_password": "secret" }))
+        .await
+        .assert_not_found();
+    app.assert_model_missing(&support).await;
 
     Ok(())
 }

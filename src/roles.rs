@@ -268,8 +268,8 @@ pub async fn update(mut role: Role, input: ValidRequest<RoleForm>) -> laravel::R
     let acting = Some(laravel::resolve::<KeptForSelf>().await?.acting(&request).await?);
     let passwords = laravel::resolve::<Passwords>().await?;
     // A password is looked at before the transaction, so a wrong guess the application counts isn't undone with it...
-    let confirmed = current_password.is_some() || role.changes_access(&form, &role.permissions().await?).await?;
-    if confirmed {
+    let password_checked = current_password.is_some() || role.changes_access(&form, &role.permissions().await?).await?;
+    if password_checked {
         passwords.confirm(&request, current_password.as_ref()).await?;
     }
 
@@ -277,7 +277,7 @@ pub async fn update(mut role: Role, input: ValidRequest<RoleForm>) -> laravel::R
         role.lock_for_change().await?;
         let before = role.permissions().await?;
         // ...and asked again under the lock: someone given the role meanwhile gains what nobody confirmed.
-        if !confirmed && role.changes_access(&form, &before).await? {
+        if !password_checked && role.changes_access(&form, &before).await? {
             passwords.require()?;
         }
 
@@ -354,14 +354,14 @@ pub async fn destroy(role: Role, input: ValidRequest<RoleDeletion>) -> laravel::
     let acting = Some(laravel::resolve::<KeptForSelf>().await?.acting(&request).await?);
     let passwords = laravel::resolve::<Passwords>().await?;
     // As in `update`: the password before the transaction, whether it's needed once more under the lock.
-    let confirmed = deletion.current_password.is_some() || (!role.is_system && role.is_held().await?);
-    if confirmed {
+    let password_checked = deletion.current_password.is_some() || (!role.is_system && role.is_held().await?);
+    if password_checked {
         passwords.confirm(&request, deletion.current_password.as_ref()).await?;
     }
 
     db::transaction(async |_| {
         role.lock_for_change().await?;
-        if !confirmed && !role.is_system && role.is_held().await? {
+        if !password_checked && !role.is_system && role.is_held().await? {
             passwords.require()?;
         }
 

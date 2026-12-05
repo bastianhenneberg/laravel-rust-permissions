@@ -1,5 +1,6 @@
 use std::collections::{BTreeSet, HashMap};
 
+use laravel::OrAbort;
 use laravel::db::{self, col};
 use laravel::model::{create, model, update};
 use laravel::time::Timestamp;
@@ -276,12 +277,16 @@ impl Role {
     /// that came first is counted once it commits. The row comes first, the holder tables after it, in every
     /// transaction that does both, so none of them waits on another in a circle. Locking the role's rows in the holder
     /// tables wouldn't do, as a new holder's row isn't there yet to lock.
+    ///
+    /// Aborts with `404` when the row is gone: the role was deleted while the change waited for the lock.
     pub(crate) async fn lock_for_change(&self) -> laravel::Result<()> {
         db::table("roles")
             .filter(col("id").eq(self.id))
             .lock_for_update()
             .pluck::<i64>("id")
-            .await?;
+            .await?
+            .first()
+            .or_abort(404)?;
 
         Ok(())
     }
