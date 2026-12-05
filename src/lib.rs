@@ -24,6 +24,7 @@ mod holdings;
 mod kept;
 mod menu;
 mod middleware;
+mod password;
 mod role;
 pub mod roles;
 mod switch;
@@ -37,6 +38,8 @@ use laravel::foundation::ServiceProvider;
 use laravel::routing::{Router, resource};
 use serde::Serialize;
 
+use crate::password::Passwords;
+
 pub use access::Access;
 pub use catalog::{Catalog, PermissionGroup, UNDECLARED};
 pub use grant::{
@@ -46,6 +49,7 @@ pub use grant::{
 pub use kept::{KEPT_FOR_SELF, KeptForSelf};
 pub use menu::{MenuItem, menu};
 pub use middleware::RequirePermission;
+pub use password::{PASSWORD_REQUIRED, PasswordConfirmation};
 pub use role::{INVISIBLE_CHARACTERS, NAME_TAKEN, Role, RoleInput, SYSTEM_ROLE_LOCKED};
 pub use switch::administration;
 #[cfg(feature = "ui")]
@@ -67,6 +71,7 @@ pub const MESSAGES: &[(&str, &str)] = &[
     ("permissions_name_taken", NAME_TAKEN),
     ("permissions_system_role_locked", SYSTEM_ROLE_LOCKED),
     ("permissions_invisible_characters", INVISIBLE_CHARACTERS),
+    ("permissions_password_required", PASSWORD_REQUIRED),
 ];
 
 /// Registers the package's tables and the application's [`Catalog`]; add it in the app's `with_providers`.
@@ -74,6 +79,7 @@ pub const MESSAGES: &[(&str, &str)] = &[
 pub struct PermissionsServiceProvider {
     catalog: Catalog,
     kept: KeptForSelf,
+    passwords: Passwords,
 }
 
 impl PermissionsServiceProvider {
@@ -83,6 +89,7 @@ impl PermissionsServiceProvider {
         Self {
             catalog,
             kept: KeptForSelf::default(),
+            passwords: Passwords::default(),
         }
     }
 
@@ -102,6 +109,15 @@ impl PermissionsServiceProvider {
         self.kept = KeptForSelf::new::<U>(permissions.into_iter().collect());
         self
     }
+
+    /// How to check the password of whoever changes what people may do through a role: on the role routes,
+    /// changing the permissions of a role users hold, or deleting it, needs `current_password`, which `confirmation`
+    /// checks, else [`PASSWORD_REQUIRED`]. Without it those changes fail with a server error.
+    #[must_use]
+    pub fn confirm_passwords_with(mut self, confirmation: impl PasswordConfirmation) -> Self {
+        self.passwords = Passwords::new(confirmation);
+        self
+    }
 }
 
 impl ServiceProvider for PermissionsServiceProvider {
@@ -110,6 +126,7 @@ impl ServiceProvider for PermissionsServiceProvider {
         app.discover(env!("CARGO_CRATE_NAME"));
         app.instance(self.catalog.clone());
         app.instance(self.kept.clone());
+        app.instance(self.passwords.clone());
     }
 }
 

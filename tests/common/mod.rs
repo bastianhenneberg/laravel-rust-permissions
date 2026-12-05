@@ -1,14 +1,16 @@
 use laravel::auth::{Authenticatable, RememberToken};
 use laravel::foundation::ApplicationBuilder;
-use laravel::hash::PasswordHash;
+use laravel::hash::{self, Password, PasswordHash};
 #[cfg(feature = "ui")]
 use laravel::inertia;
 use laravel::model::{self, create, model};
 use laravel::testing::prelude::*;
+use laravel::validation::invalid;
 #[cfg(feature = "ui")]
 use laravel::view::Html;
 use laravel_rust_permissions::{
-    Catalog, HasPermissions, HolderTables, Permission, PermissionGroup, PermissionsServiceProvider, RequirePermission,
+    Catalog, HasPermissions, HolderTables, PasswordConfirmation, Permission, PermissionGroup,
+    PermissionsServiceProvider, RequirePermission,
 };
 
 laravel::db::migrations!(fn migrations = "tests/migrations");
@@ -101,8 +103,28 @@ pub fn catalog() -> Catalog {
     ])
 }
 
+pub const WRONG_PASSWORD: &str = "That is not your password.";
+
+/// The application's password check: the signed-in user's own password.
+pub struct CurrentPassword;
+
+impl PasswordConfirmation for CurrentPassword {
+    async fn confirm(&self, request: &Request, password: &Password) -> laravel::Result<()> {
+        let user = request.user::<User>().await?.or_abort(401)?;
+        if !hash::check(password, &user.password).await {
+            invalid!(current_password => WRONG_PASSWORD);
+        }
+
+        Ok(())
+    }
+}
+
 pub fn configure() -> ApplicationBuilder {
-    configure_with(PermissionsServiceProvider::new(catalog()).keep_for_self::<User>([MANAGE_ROLES]))
+    configure_with(
+        PermissionsServiceProvider::new(catalog())
+            .keep_for_self::<User>([MANAGE_ROLES])
+            .confirm_passwords_with(CurrentPassword),
+    )
 }
 
 pub fn configure_with(permissions: PermissionsServiceProvider) -> ApplicationBuilder {

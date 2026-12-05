@@ -19,6 +19,7 @@ use std::cmp::Reverse;
 use std::collections::HashMap;
 
 use laravel::db::{self, col};
+use laravel::hash::Password;
 use laravel::http::{Created, NoContent};
 #[cfg(feature = "ui")]
 use laravel::inertia::{self, props};
@@ -27,6 +28,7 @@ use laravel::validation::ValidRequest;
 use serde::{Deserialize, Serialize};
 
 use crate::kept::KeptForSelf;
+use crate::password::Passwords;
 use crate::{Catalog, Role, RoleInput};
 
 /// A role in the list: what it is called and how many permissions it grants.
@@ -204,6 +206,7 @@ pub async fn create(catalog: Inject<Catalog>) -> laravel::Result<inertia::Page> 
         "vendor/permissions/roles/Form",
         props! {
             role => None::<Role>,
+            held => false,
             granted => Vec::<String>::new(),
             groups => catalog.groups(),
             action => route!(store)?,
@@ -231,6 +234,7 @@ pub async fn store(input: ValidRequest<RoleInput>) -> laravel::Result<Response> 
 #[cfg(feature = "ui")]
 pub async fn edit(catalog: Inject<Catalog>, role: Role) -> laravel::Result<inertia::Page> {
     let action = route!(update, &role)?;
+    let held = !role.is_system && role.is_held_by_users().await?;
     let RoleDetail { role, permissions } = RoleDetail::of(role, &catalog).await?;
 
     Ok(inertia::render(
@@ -239,15 +243,18 @@ pub async fn edit(catalog: Inject<Catalog>, role: Role) -> laravel::Result<inert
             action => action,
             back => route!(index)?,
             role => Some(role),
+            held => held,
             granted => permissions,
             groups => catalog.groups(),
         },
     ))
 }
 
-/// `PUT /roles/{role}`: rename the role and replace its permissions. Undone when it would take a
-/// [kept permission](crate::PermissionsServiceProvider::keep_for_self) from the person saving it,
-/// refused for a system role.
+/// `PUT /roles/{role}`: rename the role and replace its permissions.
+///
+/// Undone when it would take a [kept permission](crate::PermissionsServiceProvider::keep_for_self) from the
+/// person saving it, refused for a system role. Changing the permissions of a role users hold needs
+/// `current_password` ([`confirm_passwords_with`](crate::PermissionsServiceProvider::confirm_passwords_with)).
 pub async fn update(mut role: Role, input: ValidRequest<RoleInput>) -> laravel::Result<Response> {
     let (form, request) = input.into_parts();
     // A JSON client gets the role's validation error from `update_for`.
@@ -257,6 +264,10 @@ pub async fn update(mut role: Role, input: ValidRequest<RoleInput>) -> laravel::
     }
 
     let acting = Some(laravel::resolve::<KeptForSelf>().await?.acting(&request).await?);
+    if role.changes_access(&form).await? {
+        let passwords = laravel::resolve::<Passwords>().await?;
+        passwords.confirm(&request, form.current_password.as_ref()).await?;
+    }
     role.update_for(acting, form).await?;
 
     #[cfg(feature = "ui")]
@@ -268,10 +279,22 @@ pub async fn update(mut role: Role, input: ValidRequest<RoleInput>) -> laravel::
     Ok(Json(RoleDetail::of(role, &catalog).await?).into_response())
 }
 
-/// `DELETE /roles/{role}`: delete the role; its holders lose what it granted. Undone when it would
-/// take a [kept permission](crate::PermissionsServiceProvider::keep_for_self) from the person
-/// deleting it, refused for a system role.
-pub async fn destroy(role: Role, request: Request) -> laravel::Result<Response> {
+/// What deleting a role takes: the password of whoever deletes it, when users hold the role.
+#[laravel::input]
+#[derive(Debug)]
+#[validate(authenticated)]
+pub struct RoleDeletion {
+    /// Needed when users hold the role
+    /// ([`confirm_passwords_with`](crate::PermissionsServiceProvider::confirm_passwords_with)).
+    pub current_password: Option<Password>,
+}
+
+/// `DELETE /roles/{role}`: delete the role; its holders lose what it granted.
+///
+/// Undone when it would take a [kept permission](crate::PermissionsServiceProvider::keep_for_self) from the
+/// person deleting it, refused for a system role. Needs `current_password` when users hold the role.
+pub async fn destroy(role: Role, input: ValidRequest<RoleDeletion>) -> laravel::Result<Response> {
+    let (deletion, request) = input.into_parts();
     // A JSON client gets the role's validation error from `delete_for`.
     #[cfg(feature = "ui")]
     if role.is_system && !request.wants_json() {
@@ -279,6 +302,10 @@ pub async fn destroy(role: Role, request: Request) -> laravel::Result<Response> 
     }
 
     let acting = Some(laravel::resolve::<KeptForSelf>().await?.acting(&request).await?);
+    if !role.is_system && role.is_held_by_users().await? {
+        let passwords = laravel::resolve::<Passwords>().await?;
+        passwords.confirm(&request, deletion.current_password.as_ref()).await?;
+    }
     role.delete_for(acting).await?;
 
     #[cfg(feature = "ui")]

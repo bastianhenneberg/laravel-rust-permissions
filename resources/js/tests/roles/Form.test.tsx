@@ -1,5 +1,6 @@
-import { usePage } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
 import { type MessageKey, messages } from '../../vendor/permissions/i18n';
@@ -11,14 +12,19 @@ const groups = [{ label: 'Users', permissions: [{ name: 'users.view', label: 'Vi
 describe.each(['de', 'en'])('roles/Form (%s)', (locale) => {
     const t = (key: string) => messages[locale][`permissions.roles.${key}` as MessageKey];
 
-    function renderForm(role: { id: number; name: string; is_system: boolean } | null) {
+    function renderForm(
+        role: { id: number; name: string; is_system: boolean } | null,
+        held = false,
+        errors: Record<string, string> = {},
+    ) {
         vi.mocked(usePage).mockReturnValue({
             url: '/permissions/roles/1/edit',
-            props: { locale, errors: {} },
+            props: { locale, errors },
         } as unknown as ReturnType<typeof usePage>);
         render(
             <Form
                 role={role}
+                held={held}
                 granted={['users.view']}
                 groups={groups}
                 action="/permissions/roles/1"
@@ -48,5 +54,26 @@ describe.each(['de', 'en'])('roles/Form (%s)', (locale) => {
         expect((screen.getByRole('checkbox', { name: 'View users' }) as HTMLInputElement).checked).toBe(true);
         expect(screen.getByRole('button', { name: t('save') })).toBeTruthy();
         expect(screen.getByRole('button', { name: t('delete') })).toBeTruthy();
+        expect(screen.queryByLabelText(t('current_password'))).toBeNull();
+    });
+
+    it('asks for the password of a role people hold and sends it when deleting', async () => {
+        renderForm({ id: 3, name: 'Sales', is_system: false }, true, { current_password: 'Wrong password.' });
+
+        expect(screen.getByText(t('confirm_hint'))).toBeTruthy();
+        expect(screen.getByText('Wrong password.')).toBeTruthy();
+        await userEvent.type(screen.getByLabelText(t('current_password')), 'secret');
+        await userEvent.click(screen.getByRole('button', { name: t('delete') }));
+        await userEvent.click(screen.getByRole('button', { name: t('confirm_delete') }));
+
+        expect(vi.mocked(router).delete.mock.calls).toEqual([
+            ['/permissions/roles/1', { data: { current_password: 'secret' } }],
+        ]);
+    });
+
+    it('asks no password of a system role, held or not', () => {
+        renderForm({ id: 1, name: 'Admin', is_system: true }, true);
+
+        expect(screen.queryByLabelText(t('current_password'))).toBeNull();
     });
 });

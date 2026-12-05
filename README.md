@@ -63,12 +63,43 @@ Application::configure()
                 PermissionGroup { label: "CRM", permissions: &[VIEW_CONTACTS, DELETE_CONTACTS] },
                 PermissionGroup { label: "Administration", permissions: &[MANAGE_ROLES] },
             ]))
-            .keep_for_self::<User>([MANAGE_ROLES]),
+            .keep_for_self::<User>([MANAGE_ROLES])
+            .confirm_passwords_with(CurrentPassword),
         );
     })
 ```
 
 `keep_for_self::<User>` is required: it tells the package your user type, so the role routes know who is changing a role and refuse to grant or take more than that person holds. Without it the role routes answer every change with a server error, and a guest gets 401. It also names the permissions nobody can take from themselves, so no one locks themselves out of managing roles; pass `[]` to keep none.
+
+`confirm_passwords_with` is required as well: changing the permissions of a role users hold, or deleting it, changes what people may do, so the role routes ask for the password of whoever does it, in `current_password`, so that a stranger at an open screen hands out nothing. The check is your application's, with its own limit on wrong guesses:
+
+```rust,ignore
+use laravel::OrAbort;
+use laravel::hash::{self, Password};
+use laravel::http::Request;
+use laravel::rate_limit::{self, Limit};
+use laravel::validation::invalid;
+use laravel_rust_permissions::PasswordConfirmation;
+
+struct CurrentPassword;
+
+impl PasswordConfirmation for CurrentPassword {
+    async fn confirm(&self, request: &Request, password: &Password) -> laravel::Result<()> {
+        let user = request.user::<User>().await?.or_abort(401)?;
+        let (key, limit) = (format!("current-password:{}", user.id), Limit::per_minute(5));
+
+        rate_limit::check(&key, limit).await??;
+        if !hash::check(password, &user.password).await {
+            rate_limit::hit(&key, limit).await?;
+            invalid!(current_password => "The password is incorrect.");
+        }
+
+        rate_limit::clear(&key).await
+    }
+}
+```
+
+Without it, those changes fail with a server error. Renaming a role, and changing a role nobody holds, need no password. The functions such as `Role::update_as` don't ask: whoever calls them decides.
 
 ## 3. Migrate
 
@@ -201,7 +232,7 @@ These change what they are told to. Where a person decides, check first that the
 | PUT | `/roles/{role}` | back to the list | the role |
 | DELETE | `/roles/{role}` | back to the list | 204 |
 
-A client that asks for JSON (`Accept: application/json`) always gets JSON. Errors come as 422 with the messages by field: `GRANT_EXCEEDS_OWN`, `TAKING_EXCEEDS_OWN`, `KEPT_FOR_SELF`, `NAME_TAKEN`, `SYSTEM_ROLE_LOCKED`, `UNDECLARED` and `INVISIBLE_CHARACTERS`. `MESSAGES` lists them with a name each, such as `permissions_name_taken`: hand the list to your translations and translate them under `validation.<name>`, so a changed wording in an update doesn't lose your translation.
+A client that asks for JSON (`Accept: application/json`) always gets JSON. Errors come as 422 with the messages by field: `GRANT_EXCEEDS_OWN`, `TAKING_EXCEEDS_OWN`, `KEPT_FOR_SELF`, `NAME_TAKEN`, `SYSTEM_ROLE_LOCKED`, `UNDECLARED`, `INVISIBLE_CHARACTERS` and `PASSWORD_REQUIRED`, besides your own on `current_password`. `MESSAGES` lists them with a name each, such as `permissions_name_taken`: hand the list to your translations and translate them under `validation.<name>`, so a changed wording in an update doesn't lose your translation.
 
 ## Console
 
@@ -242,7 +273,7 @@ pub async fn store(auth: Auth<User>, Valid(input): Valid<RoleInput>) -> laravel:
 }
 ```
 
-`update_as` and `delete_as` change and delete a role the same way, and `user.sync_roles(..)` gives roles after `may_change` said the person may.
+`update_as` and `delete_as` change and delete a role the same way, and `user.sync_roles(..)` gives roles after `may_change` said the person may. Before changing the permissions of a role people hold, or deleting it, check the password as the package's routes do.
 
 ## Updating
 

@@ -4,6 +4,22 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.2.0 – 2026-12-05
+
+Changing what people may do through a role takes the password of whoever changes it, as giving roles and permissions does elsewhere in an application.
+
+### Changed
+
+- **Breaking:** on the role routes, changing the permissions of a role users hold, or deleting such a role, needs `current_password`. The application checks it: register the provider with `.confirm_passwords_with(..)` and a `PasswordConfirmation` of your own, with your limit on wrong guesses. Without it those changes fail with a server error. A missing password fails on `current_password` with `PASSWORD_REQUIRED`. Renaming a role, and changing a role nobody holds, need none.
+- **Breaking:** `RoleInput` has the field `current_password`; set it to `None` where you build one. `Role::create_as`, `update_as` and `delete_as` don't read it.
+- **Breaking:** `roles::destroy` takes a `ValidRequest<RoleDeletion>`, the body of the `DELETE` with `current_password`.
+- `PermissionsServiceProvider` is no longer `UnwindSafe`, as it holds the application's `PasswordConfirmation`.
+- The role form shows a password field for a role people hold (page prop `held`), and deleting sends it along. Run `laravel permissions:ui` after updating.
+
+### Added
+
+- `PasswordConfirmation`, `PermissionsServiceProvider::confirm_passwords_with`, `roles::RoleDeletion`, `PASSWORD_REQUIRED` (in `MESSAGES` as `permissions_password_required`).
+
 ## 0.1.1 – 2026-12-05
 
 A security release: update from 0.1.0.

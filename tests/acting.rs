@@ -116,13 +116,13 @@ async fn with_the_user_type_a_role_manager_changes_what_they_hold(app: Applicati
     app.put(format!("/admin/roles/{}", managers.id))
         .header("accept", "application/json")
         .acting_as(&ada)
-        .json(json!({ "name": "Managers", "permissions": ["admin.roles.manage", "crm.contacts.view"] }))
+        .json(json!({ "name": "Managers", "permissions": ["admin.roles.manage", "crm.contacts.view"] , "current_password": "secret" }))
         .await
         .assert_ok();
     app.put(format!("/admin/roles/{}", managers.id))
         .header("accept", "application/json")
         .acting_as(&ada)
-        .json(json!({ "name": "Managers", "permissions": ["admin.roles.manage", "crm.contacts.delete"] }))
+        .json(json!({ "name": "Managers", "permissions": ["admin.roles.manage", "crm.contacts.delete"] , "current_password": "secret" }))
         .await
         .assert_invalid_messages(&[("permissions", GRANT_EXCEEDS_OWN)]);
 

@@ -1,6 +1,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use laravel::db::{self, col};
+use laravel::hash::Password;
 use laravel::model::{create, model, update};
 use laravel::time::Timestamp;
 use laravel::validation::invalid;
@@ -38,6 +39,10 @@ pub struct RoleInput {
     /// The names of the permissions it grants, each declared in the [`Catalog`].
     #[validate(distinct)]
     pub permissions: Option<Vec<String>>,
+    /// The password of whoever saves the role. The role routes ask for it when the permissions of a role users hold
+    /// change (see [`confirm_passwords_with`](crate::PermissionsServiceProvider::confirm_passwords_with)); the
+    /// functions such as [`Role::update_as`] leave that decision to their caller and don't read it.
+    pub current_password: Option<Password>,
 }
 
 /// A named bundle of permissions, such as "Sales", that users are given.
@@ -256,6 +261,30 @@ impl Role {
         }
 
         Ok(by_holder)
+    }
+
+    /// Whether users hold the role, so that what it grants is what people may do.
+    pub(crate) async fn is_held_by_users(&self) -> laravel::Result<bool> {
+        db::table(HolderTables::USERS.roles)
+            .filter(col("role_id").eq(self.id))
+            .exists()
+            .await
+    }
+
+    /// Whether saving `input` changes what people may do: users hold the role, and its permissions change.
+    pub(crate) async fn changes_access(&self, input: &RoleInput) -> laravel::Result<bool> {
+        if self.is_system || !self.is_held_by_users().await? {
+            return Ok(false);
+        }
+
+        let after: BTreeSet<&str> = granted(input.permissions.as_deref())
+            .await?
+            .iter()
+            .map(|permission| permission.name)
+            .collect();
+        let before = self.permissions().await?;
+
+        Ok(after != before.iter().map(String::as_str).collect())
     }
 
     /// The names of the permissions stored for the role, sorted. A [system role](Self::is_system)

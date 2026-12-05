@@ -63,12 +63,43 @@ Application::configure()
                 PermissionGroup { label: "CRM", permissions: &[VIEW_CONTACTS, DELETE_CONTACTS] },
                 PermissionGroup { label: "Administration", permissions: &[MANAGE_ROLES] },
             ]))
-            .keep_for_self::<User>([MANAGE_ROLES]),
+            .keep_for_self::<User>([MANAGE_ROLES])
+            .confirm_passwords_with(CurrentPassword),
         );
     })
 ```
 
 `keep_for_self::<User>` ist Pflicht: Es nennt dem Paket deinen Benutzertyp. Nur so wissen die Rollen-Routen, wer eine Rolle ändert, und lehnen ab, mehr zu vergeben oder zu nehmen, als diese Person hat. Ohne den Aufruf beantworten die Rollen-Routen jede Änderung mit einem Serverfehler, ein Gast bekommt 401. Außerdem nennt es die Rechte, die sich niemand selbst nehmen kann. So sperrt sich niemand aus der Rollenverwaltung aus; mit `[]` behält niemand etwas für sich.
+
+Auch `confirm_passwords_with` ist Pflicht: Wer die Rechte einer Rolle ändert, die Benutzer haben, oder sie löscht, ändert, was Menschen dürfen. Deshalb verlangen die Rollen-Routen dafür das Passwort dieser Person in `current_password`, damit ein Fremder am offenen Bildschirm nichts vergibt. Die Prüfung gehört deiner Anwendung, mit ihrer eigenen Grenze für Fehlversuche:
+
+```rust,ignore
+use laravel::OrAbort;
+use laravel::hash::{self, Password};
+use laravel::http::Request;
+use laravel::rate_limit::{self, Limit};
+use laravel::validation::invalid;
+use laravel_rust_permissions::PasswordConfirmation;
+
+struct CurrentPassword;
+
+impl PasswordConfirmation for CurrentPassword {
+    async fn confirm(&self, request: &Request, password: &Password) -> laravel::Result<()> {
+        let user = request.user::<User>().await?.or_abort(401)?;
+        let (key, limit) = (format!("current-password:{}", user.id), Limit::per_minute(5));
+
+        rate_limit::check(&key, limit).await??;
+        if !hash::check(password, &user.password).await {
+            rate_limit::hit(&key, limit).await?;
+            invalid!(current_password => "The password is incorrect.");
+        }
+
+        rate_limit::clear(&key).await
+    }
+}
+```
+
+Ohne den Aufruf scheitern diese Änderungen mit einem Serverfehler. Umbenennen und Rollen, die niemand hat, brauchen kein Passwort. Die Funktionen wie `Role::update_as` fragen nicht: Darüber entscheidet, wer sie aufruft.
 
 ## 3. Migrieren
 
@@ -201,7 +232,7 @@ Diese Methoden ändern, was man ihnen sagt. Wo ein Mensch entscheidet, prüfe vo
 | PUT | `/roles/{role}` | zurück zur Liste | die Rolle |
 | DELETE | `/roles/{role}` | zurück zur Liste | 204 |
 
-Ein Client, der JSON verlangt (`Accept: application/json`), bekommt immer JSON. Fehler kommen als 422 mit den Meldungen je Feld: `GRANT_EXCEEDS_OWN`, `TAKING_EXCEEDS_OWN`, `KEPT_FOR_SELF`, `NAME_TAKEN`, `SYSTEM_ROLE_LOCKED`, `UNDECLARED` und `INVISIBLE_CHARACTERS`. `MESSAGES` führt sie mit je einem Namen, etwa `permissions_name_taken`: Gib die Liste deinen Übersetzungen und übersetze sie unter `validation.<name>`. So geht keine Übersetzung verloren, wenn ein Update den Wortlaut ändert.
+Ein Client, der JSON verlangt (`Accept: application/json`), bekommt immer JSON. Fehler kommen als 422 mit den Meldungen je Feld: `GRANT_EXCEEDS_OWN`, `TAKING_EXCEEDS_OWN`, `KEPT_FOR_SELF`, `NAME_TAKEN`, `SYSTEM_ROLE_LOCKED`, `UNDECLARED`, `INVISIBLE_CHARACTERS` und `PASSWORD_REQUIRED`, dazu deine eigenen auf `current_password`. `MESSAGES` führt sie mit je einem Namen, etwa `permissions_name_taken`: Gib die Liste deinen Übersetzungen und übersetze sie unter `validation.<name>`. So geht keine Übersetzung verloren, wenn ein Update den Wortlaut ändert.
 
 ## Konsole
 
@@ -242,7 +273,7 @@ pub async fn store(auth: Auth<User>, Valid(input): Valid<RoleInput>) -> laravel:
 }
 ```
 
-`update_as` und `delete_as` ändern und löschen eine Rolle genauso, und `user.sync_roles(..)` vergibt Rollen, nachdem `may_change` gesagt hat, dass die Person darf.
+`update_as` und `delete_as` ändern und löschen eine Rolle genauso, und `user.sync_roles(..)` vergibt Rollen, nachdem `may_change` gesagt hat, dass die Person darf. Bevor du die Rechte einer Rolle änderst, die Menschen haben, oder sie löschst, prüfe das Passwort wie die Routen des Pakets.
 
 ## Aktualisieren
 

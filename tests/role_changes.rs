@@ -13,6 +13,7 @@ fn input(name: &str, permissions: &[&str]) -> RoleInput {
     RoleInput {
         name: name.to_owned(),
         permissions: Some(permissions.iter().map(|&name| name.to_owned()).collect()),
+        current_password: None,
     }
 }
 

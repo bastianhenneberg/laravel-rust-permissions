@@ -121,7 +121,16 @@ async fn the_form_shows_the_declared_permissions_by_group(app: Application) -> l
         .equals("granted", json!(["crm.contacts.view"]))
         .has_count("groups", 2)
         .equals("groups.0.label", "CRM")
-        .equals("groups.0.permissions.1.name", "crm.contacts.delete");
+        .equals("groups.0.permissions.1.name", "crm.contacts.delete")
+        .equals("held", false);
+
+    // Once people hold it, changing it asks for the password...
+    User::named("Bob").await?.assign_role(&sales).await?;
+    app.get(format!("/admin/roles/{}/edit", sales.id))
+        .acting_as(&manager().await?)
+        .await
+        .assert_inertia()
+        .equals("held", true);
 
     Ok(())
 }
@@ -245,6 +254,7 @@ async fn deleting_a_role_takes_its_permissions_from_its_holders(app: Application
 
     app.delete(format!("/admin/roles/{}", sales.id))
         .acting_as(&manager)
+        .form([("current_password", "secret")])
         .follow_redirects()
         .await
         .assert_inertia()
@@ -269,12 +279,17 @@ async fn nobody_takes_a_kept_permission_from_themselves_through_a_role(app: Appl
 
     app.put(format!("/admin/roles/{}", admins.id))
         .acting_as(&ada)
-        .form([("name", "Renamed"), ("permissions[]", "crm.contacts.view")])
+        .form([
+            ("name", "Renamed"),
+            ("permissions[]", "crm.contacts.view"),
+            ("current_password", "secret"),
+        ])
         .await
         .assert_invalid_messages(&[("permissions", KEPT_FOR_SELF)]);
 
     app.delete(format!("/admin/roles/{}", admins.id))
         .acting_as(&ada)
+        .form([("current_password", "secret")])
         .await
         .assert_invalid_messages(&[("permissions", KEPT_FOR_SELF)]);
 
@@ -282,6 +297,7 @@ async fn nobody_takes_a_kept_permission_from_themselves_through_a_role(app: Appl
     app.delete(format!("/admin/roles/{}", admins.id))
         .acting_as(&ada)
         .from(&format!("/admin/roles/{}/edit", admins.id))
+        .form([("current_password", "secret")])
         .follow_redirects()
         .await
         .assert_inertia()
@@ -307,7 +323,7 @@ async fn a_kept_permission_held_another_way_or_by_a_super_admin_may_go(app: Appl
 
     app.put(format!("/admin/roles/{}", admins.id))
         .acting_as(&ada)
-        .form([("name", "Admins")])
+        .form([("name", "Admins"), ("current_password", "secret")])
         .await
         .assert_redirect_to("/admin/roles");
 
@@ -326,6 +342,7 @@ async fn a_kept_permission_held_another_way_or_by_a_super_admin_may_go(app: Appl
 
     app.delete(format!("/admin/roles/{}", admins.id))
         .acting_as(&root)
+        .form([("current_password", "secret")])
         .await
         .assert_redirect_to("/admin/roles");
 
@@ -367,6 +384,7 @@ async fn the_list_marks_a_system_role_and_counts_the_whole_catalog(app: Applicat
 #[laravel::test(app = common::create)]
 async fn the_form_shows_a_system_role_with_every_permission(app: Application) -> laravel::Result<()> {
     let administrator = administrator().await?;
+    User::named("Bob").await?.assign_role(&administrator).await?;
 
     app.get(format!("/admin/roles/{}/edit", administrator.id))
         .acting_as(&manager().await?)
@@ -374,6 +392,7 @@ async fn the_form_shows_a_system_role_with_every_permission(app: Application) ->
         .assert_inertia()
         .component("vendor/permissions/roles/Form")
         .equals("role.is_system", true)
+        .equals("held", false)
         .equals(
             "granted",
             json!(["crm.contacts.view", "crm.contacts.delete", "admin.roles.manage"]),

@@ -15,18 +15,21 @@ import { type PermissionGroup } from '../../../../vendor/permissions/types';
 
 interface FormProps {
     role: { id: number; name: string; is_system: boolean } | null;
+    /** Users hold the role: changing its permissions or deleting it needs the password. */
+    held: boolean;
     granted: string[];
     groups: PermissionGroup[];
     action: string;
     back: string;
 }
 
-export default function Form({ role, granted, groups, action, back }: FormProps) {
+export default function Form({ role, held, granted, groups, action, back }: FormProps) {
     const { t, label } = useTranslation();
     const title = role ? t('permissions.roles.edit', { name: role.name }) : t('permissions.roles.new');
     const page = usePage<{ errors: Partial<Record<string, string>> }>();
     const roles = t('permissions.roles.title');
     const deleteError = page.props.errors.permissions;
+    const deletePasswordError = page.props.errors.current_password;
     const locked = role?.is_system ?? false;
 
     useEffect(() => {
@@ -96,6 +99,31 @@ export default function Form({ role, granted, groups, action, back }: FormProps)
                             <FieldError>{errors.permissions ?? deleteError}</FieldError>
                         </FormSection>
 
+                        {held && !locked && (
+                            <FormSection
+                                title={t('permissions.roles.confirm')}
+                                description={t('permissions.roles.confirm_hint')}
+                            >
+                                <Field
+                                    data-invalid={(errors.current_password ?? deletePasswordError) ? true : undefined}
+                                >
+                                    <FieldLabel htmlFor="current_password">
+                                        {t('permissions.roles.current_password')}
+                                    </FieldLabel>
+                                    <Input
+                                        id="current_password"
+                                        name="current_password"
+                                        type="password"
+                                        autoComplete="current-password"
+                                        aria-invalid={
+                                            (errors.current_password ?? deletePasswordError) ? true : undefined
+                                        }
+                                    />
+                                    <FieldError>{errors.current_password ?? deletePasswordError}</FieldError>
+                                </Field>
+                            </FormSection>
+                        )}
+
                         <FormFooter>
                             {locked ? (
                                 <Button variant="outline" asChild>
@@ -120,16 +148,24 @@ export default function Form({ role, granted, groups, action, back }: FormProps)
     );
 }
 
-// A second click confirms, so no browser dialog interrupts the page...
+// A second click confirms, so no browser dialog interrupts the page. The password, where the role asks for one,
+// comes from the form's field...
 function DeleteRole({ action }: { action: string }) {
     const { t } = useTranslation();
     const [asking, setAsking] = useState(false);
+
+    function remove(form: HTMLFormElement | null) {
+        const password = form?.elements.namedItem('current_password');
+        const data = password instanceof HTMLInputElement ? { current_password: password.value } : {};
+
+        router.delete(action, { data });
+    }
 
     return (
         <Button
             type="button"
             variant="destructive"
-            onClick={() => (asking ? router.delete(action) : setAsking(true))}
+            onClick={(event) => (asking ? remove(event.currentTarget.form) : setAsking(true))}
             onBlur={() => setAsking(false)}
             className="mr-auto"
         >
