@@ -1,5 +1,5 @@
 import { router, usePage } from '@inertiajs/react';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
@@ -67,8 +67,29 @@ describe.each(['de', 'en'])('roles/Form (%s)', (locale) => {
         await userEvent.click(screen.getByRole('button', { name: t('confirm_delete') }));
 
         expect(vi.mocked(router).delete.mock.calls).toEqual([
-            ['/permissions/roles/1', { data: { current_password: 'secret' } }],
+            [
+                '/permissions/roles/1',
+                { data: { current_password: 'secret' }, onStart: expect.any(Function), onFinish: expect.any(Function) },
+            ],
         ]);
+    });
+
+    it('locks the delete button while the deletion is on its way', async () => {
+        vi.mocked(router).delete.mockClear();
+        renderForm({ id: 4, name: 'Support', is_system: false });
+
+        await userEvent.click(screen.getByRole('button', { name: t('delete') }));
+        const confirm = screen.getByRole('button', { name: t('confirm_delete') }) as HTMLButtonElement;
+        await userEvent.click(confirm);
+        const [, options] = vi.mocked(router).delete.mock.calls[0];
+        act(() => options?.onStart?.({} as never));
+
+        expect(confirm.disabled).toBe(true);
+        await userEvent.click(confirm);
+        expect(vi.mocked(router).delete.mock.calls).toHaveLength(1);
+
+        act(() => options?.onFinish?.({} as never));
+        expect(confirm.disabled).toBe(false);
     });
 
     it('asks no password of a system role, held or not', () => {

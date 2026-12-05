@@ -52,7 +52,6 @@ pub async fn create_role(
     let input = RoleInput {
         name,
         permissions: Some(permissions),
-        current_password: None,
     };
     input.validate().await?;
     let role = Role::create_for(None, input).await?;

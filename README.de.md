@@ -71,7 +71,7 @@ Application::configure()
 
 `keep_for_self::<User>` ist Pflicht: Es nennt dem Paket deinen Benutzertyp. Nur so wissen die Rollen-Routen, wer eine Rolle ändert, und lehnen ab, mehr zu vergeben oder zu nehmen, als diese Person hat. Ohne den Aufruf beantworten die Rollen-Routen jede Änderung mit einem Serverfehler, ein Gast bekommt 401. Außerdem nennt es die Rechte, die sich niemand selbst nehmen kann. So sperrt sich niemand aus der Rollenverwaltung aus; mit `[]` behält niemand etwas für sich.
 
-Auch `confirm_passwords_with` ist Pflicht: Wer die Rechte einer Rolle ändert, die Benutzer haben, oder sie löscht, ändert, was Menschen dürfen. Deshalb verlangen die Rollen-Routen dafür das Passwort dieser Person in `current_password`, damit ein Fremder am offenen Bildschirm nichts vergibt. Die Prüfung gehört deiner Anwendung, mit ihrer eigenen Grenze für Fehlversuche:
+Auch `confirm_passwords_with` ist Pflicht: Wer die Rechte einer vergebenen Rolle ändert oder sie löscht, ändert, was ihre Inhaber dürfen. Deshalb verlangen die Rollen-Routen dafür das Passwort dieser Person in `current_password`, damit ein Fremder am offenen Bildschirm nichts vergibt. Die Prüfung gehört deiner Anwendung, mit ihrer eigenen Grenze für Fehlversuche:
 
 ```rust,ignore
 use laravel::OrAbort;
@@ -88,9 +88,9 @@ impl PasswordConfirmation for CurrentPassword {
         let user = request.user::<User>().await?.or_abort(401)?;
         let (key, limit) = (format!("current-password:{}", user.id), Limit::per_minute(5));
 
-        rate_limit::check(&key, limit).await??;
+        // Vor der langsamen Prüfung gezählt, damit gleichzeitig geschickte Versuche nicht alle durchrutschen.
+        rate_limit::attempt(&key, limit).await??;
         if !hash::check(password, &user.password).await {
-            rate_limit::hit(&key, limit).await?;
             invalid!(current_password => "The password is incorrect.");
         }
 
@@ -99,7 +99,11 @@ impl PasswordConfirmation for CurrentPassword {
 }
 ```
 
-Ohne den Aufruf scheitern diese Änderungen mit einem Serverfehler. Umbenennen und Rollen, die niemand hat, brauchen kein Passwort. Die Funktionen wie `Role::update_as` fragen nicht: Darüber entscheidet, wer sie aufruft.
+`attempt` zählt jeden Versuch, auch den richtigen, und `clear` vergisst sie, sobald das Passwort stimmt. Würden nur falsche Versuche nach der Prüfung gezählt, kämen gleichzeitig geschickte Versuche alle durch, solange der erste noch geprüft wird.
+
+Ohne `confirm_passwords_with` scheitern diese Änderungen mit einem Serverfehler. Umbenennen und Rollen, die niemand hat, brauchen kein Passwort. Die Funktionen wie `Role::update_as` fragen nicht: Darüber entscheidet, wer sie aufruft.
+
+„Vergeben“ heißt: an Benutzer oder an Inhaber einer anderen Art, die du nennst, etwa Dienstkonten mit [eigenen Tabellen](#4-benutzer-anbinden). Hat nur ein Dienstkonto die Rolle, fragt sie ebenfalls nach dem Passwort, sobald du `.other_holders([SERVICE_ACCOUNT_TABLES])` ergänzt. Eine Art, die du nicht nennst, zählt nicht.
 
 ## 3. Migrieren
 
@@ -273,11 +277,23 @@ pub async fn store(auth: Auth<User>, Valid(input): Valid<RoleInput>) -> laravel:
 }
 ```
 
-`update_as` und `delete_as` ändern und löschen eine Rolle genauso, und `user.sync_roles(..)` vergibt Rollen, nachdem `may_change` gesagt hat, dass die Person darf. Bevor du die Rechte einer Rolle änderst, die Menschen haben, oder sie löschst, prüfe das Passwort wie die Routen des Pakets.
+`update_as` und `delete_as` ändern und löschen eine Rolle genauso, und `user.sync_roles(..)` vergibt Rollen, nachdem `may_change` gesagt hat, dass die Person darf. Bevor du die Rechte einer vergebenen Rolle änderst oder sie löschst, prüfe das Passwort wie die Routen des Pakets. Die Routen lesen es aus eigenen Bodys, `roles::RoleForm` für `PUT` und `roles::RoleDeletion` für `DELETE`; `RoleInput` bleibt die Rolle allein.
 
 ## Aktualisieren
 
 Nach `cargo update` mit `ui` `laravel permissions:ui` ausführen, damit die Seiten in `resources/js` zur neuen Version passen; `assert_ui_current` scheitert, bis das geschehen ist.
+
+### Von 0.1 auf 0.2
+
+`cargo update` bleibt bei 0.1, die Version hebst du selbst:
+
+1. In `Cargo.toml`: `laravel-rust-permissions = { version = "0.2", … }`.
+2. Eine Passwortprüfung anmelden: `.confirm_passwords_with(..)` mit einer eigenen `PasswordConfirmation` (siehe [Provider registrieren](#2-provider-registrieren)). Ohne sie scheitert das Ändern einer vergebenen Rolle mit einem Serverfehler.
+3. Weitere Inhaber-Arten nennen, falls du welche hast: `.other_holders([..])`.
+4. `PASSWORD_REQUIRED` übersetzen: In `MESSAGES` heißt es `permissions_password_required`.
+5. Mit `ui` `laravel permissions:ui` ausführen.
+
+Sonst ändert sich für deinen eigenen Code nichts: `RoleInput` und die Funktionen wie `Role::update_as` bleiben, wie sie waren. Nur eine eigene Route, die `roles::destroy` selbst einhängt, bekommt den Body jetzt als `ValidRequest<RoleDeletion>`.
 
 ## Grenzen
 

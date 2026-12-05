@@ -2,10 +2,21 @@
 
 mod common;
 
-use common::{MANAGE_ROLES, User, VIEW_CONTACTS, WRONG_PASSWORD, catalog};
+use common::{CurrentPassword, MANAGE_ROLES, Robot, User, VIEW_CONTACTS, WRONG_PASSWORD, catalog};
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use laravel_rust_permissions::{HasPermissions, PASSWORD_REQUIRED, PermissionsServiceProvider, Role};
+use laravel_rust_permissions::{
+    HasPermissions, INVISIBLE_CHARACTERS, PASSWORD_REQUIRED, PermissionsServiceProvider, Role,
+};
+
+fn without_other_holders() -> Application {
+    common::configure_with(
+        PermissionsServiceProvider::new(catalog())
+            .keep_for_self::<User>([MANAGE_ROLES])
+            .confirm_passwords_with(CurrentPassword),
+    )
+    .create()
+}
 
 fn without_password_check() -> Application {
     common::configure_with(PermissionsServiceProvider::new(catalog()).keep_for_self::<User>([MANAGE_ROLES])).create()
@@ -134,6 +145,115 @@ async fn without_the_applications_password_check_a_held_role_keeps_its_permissio
         Role::find_or_fail(sales.id).await?.permissions().await?,
         Vec::<String>::new()
     );
+
+    Ok(())
+}
+
+/// "Machines", which only the robot R2 holds, granting nothing yet.
+async fn held_by_a_robot() -> laravel::Result<Role> {
+    let machines = create!(Role { name: "Machines" }).await?;
+    create!(Robot { name: "R2" }).await?.assign_role(&machines).await?;
+
+    Ok(machines)
+}
+
+#[laravel::test(app = common::create)]
+async fn a_role_only_another_kind_of_holder_holds_takes_the_password_too(app: Application) -> laravel::Result<()> {
+    let ada = admin().await?;
+    let machines = held_by_a_robot().await?;
+    let granting = |password: Option<&str>| json!({ "name": "Machines", "permissions": ["crm.contacts.view"], "current_password": password });
+
+    app.put(format!("/admin/roles/{}", machines.id))
+        .acting_as(&ada)
+        .json(granting(None))
+        .await
+        .assert_invalid_messages(&[("current_password", PASSWORD_REQUIRED)]);
+    app.delete(format!("/admin/roles/{}", machines.id))
+        .acting_as(&ada)
+        .json(json!({}))
+        .await
+        .assert_invalid_messages(&[("current_password", PASSWORD_REQUIRED)]);
+    assert_eq!(machines.permissions().await?, Vec::<String>::new());
+
+    app.put(format!("/admin/roles/{}", machines.id))
+        .acting_as(&ada)
+        .json(granting(Some("secret")))
+        .await
+        .assert_ok();
+    assert_eq!(machines.permissions().await?, ["crm.contacts.view"]);
+
+    Ok(())
+}
+
+#[laravel::test(app = without_other_holders)]
+async fn a_kind_of_holder_the_application_did_not_name_does_not_count(app: Application) -> laravel::Result<()> {
+    let ada = admin().await?;
+    let machines = held_by_a_robot().await?;
+
+    app.put(format!("/admin/roles/{}", machines.id))
+        .acting_as(&ada)
+        .json(json!({ "name": "Machines", "permissions": ["crm.contacts.view"] }))
+        .await
+        .assert_ok();
+    assert_eq!(machines.permissions().await?, ["crm.contacts.view"]);
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn the_same_permissions_in_another_order_need_no_password(app: Application) -> laravel::Result<()> {
+    let ada = admin().await?;
+    let (sales, _) = held_by_bob().await?;
+    sales.grant(&VIEW_CONTACTS).await?;
+    sales.grant(&MANAGE_ROLES).await?;
+
+    app.put(format!("/admin/roles/{}", sales.id))
+        .acting_as(&ada)
+        .json(json!({ "name": "Sales", "permissions": ["admin.roles.manage", "crm.contacts.view"] }))
+        .await
+        .assert_ok();
+    app.put(format!("/admin/roles/{}", sales.id))
+        .acting_as(&ada)
+        .json(json!({ "name": "Sales", "permissions": ["crm.contacts.view", "admin.roles.manage"] }))
+        .await
+        .assert_ok();
+
+    assert_eq!(sales.permissions().await?, ["admin.roles.manage", "crm.contacts.view"]);
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn saving_a_role_refuses_what_creating_one_refuses(app: Application) -> laravel::Result<()> {
+    let ada = admin().await?;
+    let sales = create!(Role { name: "Sales" }).await?;
+    let invisible = INVISIBLE_CHARACTERS.replace(":attribute", "name");
+
+    for (body, field, message) in [
+        (json!({ "name": "Sales\u{202E}" }), "name", invisible.as_str()),
+        (
+            json!({ "name": "x".repeat(256) }),
+            "name",
+            "The name field must not be greater than 255 characters.",
+        ),
+        (json!({}), "name", "The name field is required."),
+        (
+            json!({ "name": "Sales", "permissions": ["crm.contacts.view", "crm.contacts.view"] }),
+            "permissions",
+            "The permissions field has a duplicate value.",
+        ),
+    ] {
+        app.post("/admin/roles")
+            .acting_as(&ada)
+            .json(body.clone())
+            .await
+            .assert_invalid_messages(&[(field, message)]);
+        app.put(format!("/admin/roles/{}", sales.id))
+            .acting_as(&ada)
+            .json(body)
+            .await
+            .assert_invalid_messages(&[(field, message)]);
+    }
 
     Ok(())
 }

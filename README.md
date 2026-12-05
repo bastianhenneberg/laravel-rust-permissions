@@ -71,7 +71,7 @@ Application::configure()
 
 `keep_for_self::<User>` is required: it tells the package your user type, so the role routes know who is changing a role and refuse to grant or take more than that person holds. Without it the role routes answer every change with a server error, and a guest gets 401. It also names the permissions nobody can take from themselves, so no one locks themselves out of managing roles; pass `[]` to keep none.
 
-`confirm_passwords_with` is required as well: changing the permissions of a role users hold, or deleting it, changes what people may do, so the role routes ask for the password of whoever does it, in `current_password`, so that a stranger at an open screen hands out nothing. The check is your application's, with its own limit on wrong guesses:
+`confirm_passwords_with` is required as well: changing the permissions of a role someone holds, or deleting it, changes what they may do, so the role routes ask for the password of whoever does it, in `current_password`, so that a stranger at an open screen hands out nothing. The check is your application's, with its own limit on wrong guesses:
 
 ```rust,ignore
 use laravel::OrAbort;
@@ -88,9 +88,9 @@ impl PasswordConfirmation for CurrentPassword {
         let user = request.user::<User>().await?.or_abort(401)?;
         let (key, limit) = (format!("current-password:{}", user.id), Limit::per_minute(5));
 
-        rate_limit::check(&key, limit).await??;
+        // Counted before the slow check, so that guesses sent at once can't all slip through.
+        rate_limit::attempt(&key, limit).await??;
         if !hash::check(password, &user.password).await {
-            rate_limit::hit(&key, limit).await?;
             invalid!(current_password => "The password is incorrect.");
         }
 
@@ -99,7 +99,11 @@ impl PasswordConfirmation for CurrentPassword {
 }
 ```
 
-Without it, those changes fail with a server error. Renaming a role, and changing a role nobody holds, need no password. The functions such as `Role::update_as` don't ask: whoever calls them decides.
+`attempt` counts every try, the right one too, and `clear` forgets them once the password is right; counting only wrong ones after the check would let guesses sent at once all through while the first is still being checked.
+
+Without `confirm_passwords_with`, those changes fail with a server error. Renaming a role, and changing a role nobody holds, need no password. The functions such as `Role::update_as` don't ask: whoever calls them decides.
+
+"Someone" means a user, or a holder of another kind you name, such as a service account with [tables of its own](#4-connect-users): a role only it holds asks for the password too, once you add `.other_holders([SERVICE_ACCOUNT_TABLES])`. A kind you don't name doesn't count.
 
 ## 3. Migrate
 
@@ -273,11 +277,23 @@ pub async fn store(auth: Auth<User>, Valid(input): Valid<RoleInput>) -> laravel:
 }
 ```
 
-`update_as` and `delete_as` change and delete a role the same way, and `user.sync_roles(..)` gives roles after `may_change` said the person may. Before changing the permissions of a role people hold, or deleting it, check the password as the package's routes do.
+`update_as` and `delete_as` change and delete a role the same way, and `user.sync_roles(..)` gives roles after `may_change` said the person may. Before changing the permissions of a role someone holds, or deleting it, check the password as the package's routes do. The routes read it from their own bodies, `roles::RoleForm` for `PUT` and `roles::RoleDeletion` for `DELETE`; `RoleInput` stays the role alone.
 
 ## Updating
 
 After `cargo update`, run `laravel permissions:ui` with `ui`, so the pages in `resources/js` match the new version; `assert_ui_current` fails until you do.
+
+### From 0.1 to 0.2
+
+`cargo update` stays within 0.1, so raise the version yourself:
+
+1. In `Cargo.toml`: `laravel-rust-permissions = { version = "0.2", … }`.
+2. Register a password check: `.confirm_passwords_with(..)` with a `PasswordConfirmation` of your own (see [Register the provider](#2-register-the-provider)). Without it, changing a role someone holds fails with a server error.
+3. Name your other kinds of holders, if you have any: `.other_holders([..])`.
+4. Translate `PASSWORD_REQUIRED`: it is in `MESSAGES` as `permissions_password_required`.
+5. With `ui`, run `laravel permissions:ui`.
+
+Nothing else changes for code of your own: `RoleInput` and the functions such as `Role::update_as` stay as they were. Only a route of your own that mounts `roles::destroy` on its own gets its body as `ValidRequest<RoleDeletion>` now.
 
 ## Limitations
 

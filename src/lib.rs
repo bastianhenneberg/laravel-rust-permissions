@@ -39,6 +39,7 @@ use laravel::routing::{Router, resource};
 use serde::Serialize;
 
 use crate::password::Passwords;
+use crate::user::Holders;
 
 pub use access::Access;
 pub use catalog::{Catalog, PermissionGroup, UNDECLARED};
@@ -80,6 +81,7 @@ pub struct PermissionsServiceProvider {
     catalog: Catalog,
     kept: KeptForSelf,
     passwords: Passwords,
+    holders: Holders,
 }
 
 impl PermissionsServiceProvider {
@@ -90,6 +92,7 @@ impl PermissionsServiceProvider {
             catalog,
             kept: KeptForSelf::default(),
             passwords: Passwords::default(),
+            holders: Holders::default(),
         }
     }
 
@@ -110,12 +113,27 @@ impl PermissionsServiceProvider {
         self
     }
 
-    /// How to check the password of whoever changes what people may do through a role: on the role routes,
-    /// changing the permissions of a role users hold, or deleting it, needs `current_password`, which `confirmation`
+    /// How to check the password of whoever changes what anyone may do through a role: on the role routes,
+    /// changing the permissions of a role someone holds, or deleting it, needs `current_password`, which `confirmation`
     /// checks, else [`PASSWORD_REQUIRED`]. Without it those changes fail with a server error.
     #[must_use]
     pub fn confirm_passwords_with(mut self, confirmation: impl PasswordConfirmation) -> Self {
         self.passwords = Passwords::new(confirmation);
+        self
+    }
+
+    /// Kinds of holders besides users, such as service accounts, by their [`HolderTables`]. Changing the permissions
+    /// of a role one of them holds, or deleting it, then needs the password as well, as for a role a user holds.
+    ///
+    /// ```ignore
+    /// PermissionsServiceProvider::new(catalog)
+    ///     .keep_for_self::<User>([MANAGE_ROLES])
+    ///     .confirm_passwords_with(CurrentPassword)
+    ///     .other_holders([SERVICE_ACCOUNT_TABLES])
+    /// ```
+    #[must_use]
+    pub fn other_holders(mut self, tables: impl IntoIterator<Item = HolderTables>) -> Self {
+        self.holders.add(tables);
         self
     }
 }
@@ -127,6 +145,7 @@ impl ServiceProvider for PermissionsServiceProvider {
         app.instance(self.catalog.clone());
         app.instance(self.kept.clone());
         app.instance(self.passwords.clone());
+        app.instance(self.holders.clone());
     }
 }
 

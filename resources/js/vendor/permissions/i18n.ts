@@ -25,7 +25,7 @@ const en = {
     'permissions.roles.confirm_delete': 'Really delete?',
     'permissions.roles.confirm': 'Confirm',
     'permissions.roles.confirm_hint':
-        'People hold this role. Changing its permissions or deleting it changes what they may do, so it needs your password.',
+        'This role is assigned. Changing its permissions or deleting it changes what its holders may do, so it needs your password.',
     'permissions.roles.current_password': 'Your password',
     'permissions.roles.back': 'Back',
     'permissions.roles.system': 'System',
@@ -61,7 +61,7 @@ const de: Record<MessageKey, string> = {
     'permissions.roles.confirm_delete': 'Wirklich löschen?',
     'permissions.roles.confirm': 'Bestätigen',
     'permissions.roles.confirm_hint':
-        'Diese Rolle haben Menschen. Wer ihre Rechte ändert oder sie löscht, ändert, was diese dürfen; dafür braucht es dein Passwort.',
+        'Diese Rolle ist vergeben. Wer ihre Rechte ändert oder sie löscht, ändert, was ihre Inhaber dürfen – dafür braucht es dein Passwort.',
     'permissions.roles.current_password': 'Dein Passwort',
     'permissions.roles.back': 'Zurück',
     'permissions.roles.system': 'System',

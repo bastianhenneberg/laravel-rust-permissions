@@ -27,6 +27,31 @@ impl HolderTables {
     };
 }
 
+/// The tables of every kind of holder the application has: its users, and those it named with
+/// [`other_holders`](crate::PermissionsServiceProvider::other_holders).
+#[derive(Clone, Debug)]
+pub(crate) struct Holders(Vec<HolderTables>);
+
+impl Default for Holders {
+    fn default() -> Self {
+        Self(vec![HolderTables::USERS])
+    }
+}
+
+impl Holders {
+    pub(crate) fn add(&mut self, tables: impl IntoIterator<Item = HolderTables>) {
+        for tables in tables {
+            if !self.0.contains(&tables) {
+                self.0.push(tables);
+            }
+        }
+    }
+
+    pub(crate) fn tables(&self) -> &[HolderTables] {
+        &self.0
+    }
+}
+
 /// Implemented by whoever holds roles and permissions: the application's user model, and any other kind of holder
 /// with its own [`HolderTables`].
 ///

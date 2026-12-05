@@ -123,7 +123,8 @@ pub fn configure() -> ApplicationBuilder {
     configure_with(
         PermissionsServiceProvider::new(catalog())
             .keep_for_self::<User>([MANAGE_ROLES])
-            .confirm_passwords_with(CurrentPassword),
+            .confirm_passwords_with(CurrentPassword)
+            .other_holders([ROBOT_TABLES]),
     )
 }
 

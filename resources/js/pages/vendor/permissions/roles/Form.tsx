@@ -131,7 +131,7 @@ export default function Form({ role, held, granted, groups, action, back }: Form
                                 </Button>
                             ) : (
                                 <>
-                                    {role && <DeleteRole action={action} />}
+                                    {role && <DeleteRole action={action} saving={processing} />}
                                     <Button variant="outline" asChild>
                                         <Link href={back}>{t('permissions.roles.cancel')}</Link>
                                     </Button>
@@ -150,21 +150,27 @@ export default function Form({ role, held, granted, groups, action, back }: Form
 
 // A second click confirms, so no browser dialog interrupts the page. The password, where the role asks for one,
 // comes from the form's field...
-function DeleteRole({ action }: { action: string }) {
+function DeleteRole({ action, saving }: { action: string; saving: boolean }) {
     const { t } = useTranslation();
     const [asking, setAsking] = useState(false);
+    const [deleting, setDeleting] = useState(false);
 
     function remove(form: HTMLFormElement | null) {
         const password = form?.elements.namedItem('current_password');
         const data = password instanceof HTMLInputElement ? { current_password: password.value } : {};
 
-        router.delete(action, { data });
+        router.delete(action, {
+            data,
+            onStart: () => setDeleting(true),
+            onFinish: () => setDeleting(false),
+        });
     }
 
     return (
         <Button
             type="button"
             variant="destructive"
+            disabled={deleting || saving}
             onClick={(event) => (asking ? remove(event.currentTarget.form) : setAsking(true))}
             onBlur={() => setAsking(false)}
             className="mr-auto"

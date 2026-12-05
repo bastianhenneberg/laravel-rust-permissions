@@ -1,13 +1,13 @@
 use std::collections::{BTreeSet, HashMap};
 
 use laravel::db::{self, col};
-use laravel::hash::Password;
 use laravel::model::{create, model, update};
 use laravel::time::Timestamp;
 use laravel::validation::invalid;
 
 use crate::grant::{ensure_may_grant_for, ensure_may_take_for};
 use crate::kept::{Holder, KeptForSelf, holder};
+use crate::user::Holders;
 use crate::{Catalog, HasPermissions, HolderTables, Permission, holdings};
 
 /// The error on `name` when another role already has it. Translate it by this text.
@@ -39,10 +39,6 @@ pub struct RoleInput {
     /// The names of the permissions it grants, each declared in the [`Catalog`].
     #[validate(distinct)]
     pub permissions: Option<Vec<String>>,
-    /// The password of whoever saves the role. The role routes ask for it when the permissions of a role users hold
-    /// change (see [`confirm_passwords_with`](crate::PermissionsServiceProvider::confirm_passwords_with)); the
-    /// functions such as [`Role::update_as`] leave that decision to their caller and don't read it.
-    pub current_password: Option<Password>,
 }
 
 /// A named bundle of permissions, such as "Sales", that users are given.
@@ -113,8 +109,20 @@ impl Role {
 
     pub(crate) async fn update_for(&mut self, holder: Option<Holder>, input: RoleInput) -> laravel::Result<()> {
         ensure_not_system(self)?;
-        let permissions = granted(input.permissions.as_deref()).await?;
         let before = self.permissions().await?;
+
+        Box::pin(self.update_from(holder, input, before)).await
+    }
+
+    /// [`update_for`](Self::update_for) for a caller that has read the role's permissions, `before`, already.
+    pub(crate) async fn update_from(
+        &mut self,
+        holder: Option<Holder>,
+        input: RoleInput,
+        before: Vec<String>,
+    ) -> laravel::Result<()> {
+        ensure_not_system(self)?;
+        let permissions = granted(input.permissions.as_deref()).await?;
         let added: Vec<Permission> = permissions
             .iter()
             .filter(|permission| !before.iter().any(|name| name == permission.name))
@@ -263,17 +271,26 @@ impl Role {
         Ok(by_holder)
     }
 
-    /// Whether users hold the role, so that what it grants is what people may do.
-    pub(crate) async fn is_held_by_users(&self) -> laravel::Result<bool> {
-        db::table(HolderTables::USERS.roles)
-            .filter(col("role_id").eq(self.id))
-            .exists()
-            .await
+    /// Whether anyone holds the role: a user, or a holder of a kind the application named with
+    /// [`other_holders`](crate::PermissionsServiceProvider::other_holders).
+    pub(crate) async fn is_held(&self) -> laravel::Result<bool> {
+        for tables in laravel::resolve::<Holders>().await?.tables() {
+            if db::table(tables.roles)
+                .filter(col("role_id").eq(self.id))
+                .exists()
+                .await?
+            {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
     }
 
-    /// Whether saving `input` changes what people may do: users hold the role, and its permissions change.
-    pub(crate) async fn changes_access(&self, input: &RoleInput) -> laravel::Result<bool> {
-        if self.is_system || !self.is_held_by_users().await? {
+    /// Whether saving `input` over the permissions the role grants now, `before`, changes what its holders may do:
+    /// someone holds it, and its permissions change.
+    pub(crate) async fn changes_access(&self, input: &RoleInput, before: &[String]) -> laravel::Result<bool> {
+        if self.is_system {
             return Ok(false);
         }
 
@@ -282,9 +299,11 @@ impl Role {
             .iter()
             .map(|permission| permission.name)
             .collect();
-        let before = self.permissions().await?;
+        if after == before.iter().map(String::as_str).collect() {
+            return Ok(false);
+        }
 
-        Ok(after != before.iter().map(String::as_str).collect())
+        self.is_held().await
     }
 
     /// The names of the permissions stored for the role, sorted. A [system role](Self::is_system)

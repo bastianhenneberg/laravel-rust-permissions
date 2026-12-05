@@ -11,13 +11,13 @@ use laravel::validation::invalid;
 /// changes it. Translate it by this text.
 pub const PASSWORD_REQUIRED: &str = "Confirm changes to access with your password.";
 
-/// Why the role routes refuse to change a role people hold when the application never said how to check a password.
-const CONFIRMATION_MISSING: &str = "Changing a role people hold needs the application's password check: register \
+/// Why the role routes refuse to change a role someone holds when the application never said how to check a password.
+const CONFIRMATION_MISSING: &str = "Changing a role someone holds needs the application's password check: register \
                                     PermissionsServiceProvider::new(catalog).confirm_passwords_with(..).";
 
 /// How the application checks the password of whoever sends a request.
 ///
-/// The role routes ask for it before they change what people may do: the permissions of a role users hold, or
+/// The role routes ask for it before they change what anyone may do: the permissions of a role someone holds, or
 /// deleting it. So a stranger at an open screen hands out nothing.
 ///
 /// The application knows its users and how often someone may guess, so the check is its own:

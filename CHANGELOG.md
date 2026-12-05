@@ -6,19 +6,24 @@ All notable changes to this project are documented here. The format follows
 
 ## 0.2.0 – 2026-12-05
 
-Changing what people may do through a role takes the password of whoever changes it, as giving roles and permissions does elsewhere in an application.
+Changing what anyone may do through a role takes the password of whoever changes it, as giving roles and permissions does elsewhere in an application.
 
 ### Changed
 
-- **Breaking:** on the role routes, changing the permissions of a role users hold, or deleting such a role, needs `current_password`. The application checks it: register the provider with `.confirm_passwords_with(..)` and a `PasswordConfirmation` of your own, with your limit on wrong guesses. Without it those changes fail with a server error. A missing password fails on `current_password` with `PASSWORD_REQUIRED`. Renaming a role, and changing a role nobody holds, need none.
-- **Breaking:** `RoleInput` has the field `current_password`; set it to `None` where you build one. `Role::create_as`, `update_as` and `delete_as` don't read it.
+- **Breaking:** on the role routes, changing the permissions of a role someone holds, or deleting such a role, needs `current_password`. The application checks it: register the provider with `.confirm_passwords_with(..)` and a `PasswordConfirmation` of your own, with your limit on wrong guesses. Without it those changes fail with a server error. A missing password fails on `current_password` with `PASSWORD_REQUIRED`. Renaming a role, saving the same permissions, and changing a role nobody holds need none.
+- "Someone" is a user, or a holder of a kind the application names with `.other_holders([..])`, such as a service account with tables of its own.
+- **Breaking:** `roles::update` takes a `ValidRequest<RoleForm>`: the fields of `RoleInput` with the same rules, and `current_password`. `RoleInput` itself is unchanged, and `Role::create_as`, `update_as` and `delete_as` ask for no password; whoever calls them decides.
 - **Breaking:** `roles::destroy` takes a `ValidRequest<RoleDeletion>`, the body of the `DELETE` with `current_password`.
-- `PermissionsServiceProvider` is no longer `UnwindSafe`, as it holds the application's `PasswordConfirmation`.
-- The role form shows a password field for a role people hold (page prop `held`), and deleting sends it along. Run `laravel permissions:ui` after updating.
+- `PermissionsServiceProvider` is no longer `UnwindSafe` nor `RefUnwindSafe`, as it holds the application's `PasswordConfirmation`.
+- The role form shows a password field for a role someone holds (page prop `held`), and deleting sends it along. The delete button is locked while the deletion is on its way, so a second click sends nothing. Run `laravel permissions:ui` after updating.
 
 ### Added
 
-- `PasswordConfirmation`, `PermissionsServiceProvider::confirm_passwords_with`, `roles::RoleDeletion`, `PASSWORD_REQUIRED` (in `MESSAGES` as `permissions_password_required`).
+- `PasswordConfirmation`, `PermissionsServiceProvider::confirm_passwords_with` and `other_holders`, `roles::RoleForm`, `roles::RoleDeletion`, `PASSWORD_REQUIRED` (in `MESSAGES` as `permissions_password_required`).
+
+### Updating from 0.1
+
+`cargo update` stays within 0.1. Raise the version in `Cargo.toml` to `0.2`, register `.confirm_passwords_with(..)` (and `.other_holders([..])` for other kinds of holders), translate `permissions_password_required`, and with `ui` run `laravel permissions:ui`. The README has the steps in English and German.
 
 ## 0.1.1 – 2026-12-05
 
