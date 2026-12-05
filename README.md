@@ -314,7 +314,16 @@ struct Form {
 }
 ```
 
-In TypeScript, `Access` is called `UserAccess` and the role it offers `AccessRole`, so they don't clash with types of the same name elsewhere, such as the access of an MCP token; the others keep their Rust names. Timestamps are `string`, as serde sends them.
+In TypeScript, `Access` is called `UserAccess` and the role it offers `AccessRole`, so they don't clash with types of the same name elsewhere, such as the access of an MCP token; the others keep their Rust names:
+
+| Rust | TypeScript |
+| --- | --- |
+| `Access` | `UserAccess` |
+| the role `Access` offers | `AccessRole` |
+| `Permission`, `PermissionGroup`, `Role` | `Permission`, `PermissionGroup`, `Role` |
+| `roles::RoleSort`, `roles::RoleDirection` | `RoleSort`, `RoleDirection` |
+
+Timestamps are `string`, as serde sends them.
 
 ts-rs is part of the public API with this feature on: a new major version of ts-rs comes with a new minor version of this crate. Without the feature nothing of it is built.
 
