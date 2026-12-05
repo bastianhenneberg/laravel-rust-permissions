@@ -92,6 +92,17 @@ describe.each(['de', 'en'])('roles/Form (%s)', (locale) => {
         expect(confirm.disabled).toBe(false);
     });
 
+    it('sends the permissions as a list, empty once every box is unticked', async () => {
+        vi.mocked(router).put.mockClear();
+        renderForm({ id: 5, name: 'Editor', is_system: false });
+
+        await userEvent.click(screen.getByRole('checkbox', { name: 'View users' }));
+        await userEvent.click(screen.getByRole('button', { name: t('save') }));
+
+        const [url, data] = vi.mocked(router).put.mock.calls[0];
+        expect([url, data]).toEqual(['/permissions/roles/1', { name: 'Editor', permissions: [] }]);
+    });
+
     it('asks no password of a system role, held or not', () => {
         renderForm({ id: 1, name: 'Admin', is_system: true }, true);
 

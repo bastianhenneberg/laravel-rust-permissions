@@ -24,12 +24,13 @@ use laravel::http::{Created, NoContent};
 #[cfg(feature = "ui")]
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
-use laravel::validation::ValidRequest;
+use laravel::validation::{Sometimes, ValidRequest, invalid};
 use serde::{Deserialize, Serialize};
 
 use crate::actor::Acting;
 use crate::password::Passwords;
-use crate::{Catalog, Permission, Role, RoleInput};
+use crate::role::Listed;
+use crate::{Catalog, PERMISSIONS_AS_LIST, Permission, Role, RoleChanges, RoleInput};
 
 /// A role in the list: what it is called and how many permissions it grants.
 #[derive(Debug, Serialize)]
@@ -280,7 +281,8 @@ pub async fn edit(catalog: Inject<Catalog>, role: Role) -> laravel::Result<inert
     ))
 }
 
-/// `PUT /roles/{role}`: rename the role and replace its permissions.
+/// `PUT /roles/{role}`: rename the role and replace its permissions, which it needs, `[]` for none; `PATCH`, the
+/// same, but a role whose `permissions` are left out keeps them.
 ///
 /// Undone when it would take a [kept permission](crate::PermissionsServiceProvider::keep_for_self) from the
 /// person saving it, refused for a system role. Changing the permissions of a role someone holds needs
@@ -288,7 +290,10 @@ pub async fn edit(catalog: Inject<Catalog>, role: Role) -> laravel::Result<inert
 /// that is sent is checked in any case.
 pub async fn update(mut role: Role, input: ValidRequest<RoleForm>) -> laravel::Result<Response> {
     let (form, request) = input.into_parts();
-    let (form, current_password) = form.into_parts();
+    let (changes, current_password) = form.into_parts();
+    if request.method() == laravel::http::Method::PUT && changes.permissions.is_missing() {
+        invalid!(permissions => PERMISSIONS_AS_LIST);
+    }
     // A JSON client gets the role's validation error from `update_for`.
     #[cfg(feature = "ui")]
     if role.is_system && !request.wants_json() {
@@ -298,7 +303,8 @@ pub async fn update(mut role: Role, input: ValidRequest<RoleForm>) -> laravel::R
     let actor = laravel::resolve::<Acting>().await?.of(&request).await?;
     let passwords = laravel::resolve::<Passwords>().await?;
     // A password is looked at before the transaction, so a wrong guess the application counts isn't undone with it...
-    let password_checked = current_password.is_some() || role.changes_access(&form, &role.permissions().await?).await?;
+    let now = role.permissions().await?;
+    let password_checked = current_password.is_some() || role.changes_access(&changes.onto(&now), &now).await?;
     if password_checked {
         passwords.confirm(&request, current_password.as_ref()).await?;
     }
@@ -306,12 +312,13 @@ pub async fn update(mut role: Role, input: ValidRequest<RoleForm>) -> laravel::R
     db::transaction(async |_| {
         role.lock_for_change().await?;
         let before = role.permissions().await?;
+        let input = changes.onto(&before);
         // ...and asked again under the lock: someone given the role meanwhile gains what nobody confirmed.
-        if !password_checked && role.changes_access(&form, &before).await? {
+        if !password_checked && role.changes_access(&input, &before).await? {
             passwords.require()?;
         }
 
-        Box::pin(role.update_from(actor, form, before)).await
+        Box::pin(role.update_from(actor, input, before)).await
     })
     .await?;
 
@@ -323,7 +330,7 @@ pub async fn update(mut role: Role, input: ValidRequest<RoleForm>) -> laravel::R
     Ok(Json(RoleDetail::of(role).await?).into_response())
 }
 
-/// What the form for an existing role saves: a [`RoleInput`], with the same rules, and the password of whoever
+/// What the form for an existing role saves: [`RoleChanges`], with the same rules, and the password of whoever
 /// saves it.
 #[laravel::input]
 #[derive(Debug)]
@@ -337,24 +344,23 @@ pub struct RoleForm {
             .message("The :attribute field can't contain control or invisible characters.")
     )]
     pub name: String,
-    /// As [`RoleInput::permissions`]: left out, the role grants none.
-    #[validate(distinct)]
-    #[serde(default)]
-    pub permissions: Vec<String>,
+    /// As [`RoleChanges::permissions`]; `PUT` needs them.
+    #[validate(Listed, distinct)]
+    pub permissions: Sometimes<Vec<String>>,
     /// Needed when the role's holders gain or lose a permission
     /// ([`confirm_passwords_with`](crate::PermissionsServiceProvider::confirm_passwords_with)).
     pub current_password: Option<Password>,
 }
 
 impl RoleForm {
-    fn into_parts(self) -> (RoleInput, Option<Password>) {
+    fn into_parts(self) -> (RoleChanges, Option<Password>) {
         let Self {
             name,
             permissions,
             current_password,
         } = self;
 
-        (RoleInput { name, permissions }, current_password)
+        (RoleChanges { name, permissions }, current_password)
     }
 }
 

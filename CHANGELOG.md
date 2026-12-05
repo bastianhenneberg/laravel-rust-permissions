@@ -13,14 +13,16 @@ Who changes roles, and what anyone holds, is in the types now: a request can't b
 - **Breaking:** `PermissionsServiceProvider::new::<User>(catalog)` takes the application's user type, and `keep_for_self([..])` no longer does. The role routes ask that type who sends a request; without it the provider doesn't compile, where 0.1.1 to 0.2.2 refused every change with a server error at run time. Inside, who acts is an `Operator` that only the console commands can make, a super admin, or a holder bound by what they hold, instead of an `Option` whose `None` meant "may grant anything".
 - **Breaking:** `HasPermissions::permissions()` and `direct_permissions()` return a `BTreeSet<Permission>`, `Role::permissions()` a `Vec<Permission>`, sorted by name, instead of names. They go through the catalog, so a permission no module declares any more is left out everywhere alike. Before, such a permission still counted as taken from a role, so saving a role that had one failed with `TAKING_EXCEEDS_OWN` for whoever didn't hold it, though the form didn't show it. `Role::permissions()` of a system role is the whole catalog.
 - **Breaking:** `Permission` and `PermissionGroup` keep their fields to themselves: read them with `name()`, `label()` and `permissions()`, build a group with `PermissionGroup::new`. Two permissions with the same name are equal, whatever their labels.
-- **Breaking:** `RoleInput::permissions` and `roles::RoleForm::permissions` are a `Vec<String>`, empty when a request leaves the field out, as the `Option` was taken before. The type no longer reads as "left out keeps them".
+- **Breaking:** what a request leaves out of a role, by [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110#name-put) and [RFC 5789](https://www.rfc-editor.org/rfc/rfc5789): `POST` and `PUT` send a whole role, so they need `permissions`, `[]` for none; `PATCH` changes what it sends, so a role whose `permissions` it leaves out keeps them. Before, a request that left `permissions` out took every permission from the role, `PATCH` too. `null` is refused everywhere with `PERMISSIONS_AS_LIST`, where 0.2 took it for none. `RoleInput::permissions` is a `Vec<String>` that a request has to send; `roles::RoleForm::permissions` is a `Sometimes<Vec<String>>`. The package's form sends `[]` once every box is unticked: run `laravel permissions:ui`. A form of your own sends `permissions` as JSON, or the role keeps or refuses as above.
+- **Breaking:** `has_permission`, `has_any_permission` and `has_all_permissions` answer `false` for a permission the catalog doesn't declare, whatever the database stores, as `permissions()` leaves it out. A permission the application uses but forgot to declare shows up as refused: add it to the catalog.
 - **Breaking:** a permission declared twice in the catalog stops the application from starting, with a message that names it.
 - **Breaking:** the handler `roles::show` takes only the role; a route of your own that calls it directly drops the catalog.
 - The JSON of a system role lists its permissions sorted by name, like any other role's.
 
 ### Added
 
-- `UNKNOWN_ROLE`, in `MESSAGES` as `permissions_unknown_role`: translate it as your other messages.
+- `RoleChanges` and `Role::change_as`, a change that keeps the permissions it leaves out, for `PATCH` and for a tool that changes roles, such as one of an MCP server.
+- `UNKNOWN_ROLE`, in `MESSAGES` as `permissions_unknown_role`, and `PERMISSIONS_AS_LIST`, as `permissions_permissions_as_list`: translate them as your other messages.
 
 ### Fixed
 
@@ -28,7 +30,7 @@ Who changes roles, and what anyone holds, is in the types now: a request can't b
 
 ### Updating from 0.2
 
-`cargo update` stays within 0.2. Raise the version in `Cargo.toml` to `0.3`; the compiler shows the rest. The README has the steps in English and German.
+`cargo update` stays within 0.2. Raise the version in `Cargo.toml` to `0.3`; the compiler shows most of the rest. It doesn't show that JSON of `permissions()` lists objects instead of names, nor what a request without `permissions`, or with `null`, gets now. The README has the steps in English and German.
 
 ## 0.2.2 – 2026-12-05
 

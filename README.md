@@ -252,7 +252,7 @@ db::transaction(async |_| {
 | PUT | `/roles/{role}` | back to the list | the role |
 | DELETE | `/roles/{role}` | back to the list | 204 |
 
-`POST` and `PUT` take `name` and `permissions`, the names of the permissions the role grants; left out, it grants none, as a form sends no unticked checkbox. To keep what a role grants, send its permissions again.
+`POST` and `PUT` take a whole role: `name` and `permissions`, the names of the permissions it grants, `[]` for none. `PATCH` takes `name` and, when they change, `permissions`: a role whose `permissions` it leaves out keeps them. `permissions` left out of `POST` or `PUT`, or `null` anywhere, fails with `PERMISSIONS_AS_LIST`. The package's form sends `[]` when every box is unticked, as a browser sends no unticked checkbox.
 
 A client that asks for JSON (`Accept: application/json`) always gets JSON. Errors come as 422 with the messages by field: `GRANT_EXCEEDS_OWN`, `TAKING_EXCEEDS_OWN`, `KEPT_FOR_SELF`, `NAME_TAKEN`, `SYSTEM_ROLE_LOCKED`, `UNDECLARED`, `INVISIBLE_CHARACTERS` and `PASSWORD_REQUIRED`, besides your own on `current_password`. `MESSAGES` lists them with a name each, such as `permissions_name_taken`: hand the list to your translations and translate them under `validation.<name>`, so a changed wording in an update doesn't lose your translation.
 
@@ -310,10 +310,12 @@ From 0.2.2 on, two roles whose names look alike, saved before, both stay, but ne
 1. The provider takes your user type, `keep_for_self` no longer does: `PermissionsServiceProvider::new::<User>(catalog).keep_for_self([MANAGE_ROLES])`. Without permissions to keep, leave `keep_for_self` out.
 2. `PermissionGroup` is built with `PermissionGroup::new(label, &[..])`; a `Permission`'s and a `PermissionGroup`'s fields are read with `name()`, `label()` and `permissions()`.
 3. `permissions()` and `direct_permissions()` of `HasPermissions` return a `BTreeSet<Permission>`, `Role::permissions()` a `Vec<Permission>`, each sorted by name and only with permissions the catalog declares. Where you need names, as in JSON, map them: `.iter().map(Permission::name)`. `Role::permissions()` of a system role is the whole catalog.
-4. `RoleInput::permissions` is a `Vec<String>`: `RoleInput { name, permissions: vec![..] }` instead of `Some(vec![..])`. Left out of a request, it is empty, as before.
+4. `RoleInput::permissions` is a `Vec<String>`: `RoleInput { name, permissions: vec![..] }` instead of `Some(vec![..])`. A request has to send it: left out or `null`, it fails with `PERMISSIONS_AS_LIST`, where 0.2 took both for none. For a change that keeps what it leaves out, as a tool that only renames, take `RoleChanges` with `Role::change_as`.
 5. A permission declared twice in the catalog stops the application from starting; give each its own name.
+6. The role routes: `PUT` needs `permissions`, `[]` for none; `PATCH` keeps them when it leaves them out; `null` fails everywhere. A client that sent `{ "name": … }` to clear a role sends `"permissions": []` now. Run `laravel permissions:ui`, so the package's form sends `[]` once every box is unticked.
+7. Translate `PERMISSIONS_AS_LIST` and `UNKNOWN_ROLE`, in `MESSAGES` as `permissions_permissions_as_list` and `permissions_unknown_role`.
 
-What a role grants and what someone holds now skip permissions no module declares any more: they grant nothing, and they no longer keep someone who doesn't hold them from saving a role that still has one. The next save of such a role drops them from the database.
+What a role grants and what someone holds now skip permissions no module declares any more: they grant nothing, and they no longer keep someone who doesn't hold them from saving a role that still has one. The next save of such a role drops them from the database. So `has_permission` answers `false` for a permission the catalog doesn't declare, whatever is stored: declare every permission your code checks.
 
 ### From 0.1 to 0.2
 

@@ -9,7 +9,8 @@ use laravel::feature;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel_rust_permissions::{
-    GRANT_EXCEEDS_OWN, HasPermissions, NAME_TAKEN, Permission, Role, SYSTEM_ROLE_LOCKED, administration,
+    GRANT_EXCEEDS_OWN, HasPermissions, NAME_TAKEN, PERMISSIONS_AS_LIST, Permission, Role, SYSTEM_ROLE_LOCKED,
+    administration,
 };
 
 const JSON: (&str, &str) = ("accept", "application/json");
@@ -130,14 +131,14 @@ async fn invalid_input_and_a_system_role_get_the_errors_by_field(app: Applicatio
     app.post("/admin/roles")
         .header(JSON.0, JSON.1)
         .acting_as(&ada)
-        .json(json!({ "name": "Sales" }))
+        .json(json!({ "name": "Sales", "permissions": [] }))
         .await
         .assert_unprocessable()
         .assert_json_path("errors.name.0", NAME_TAKEN);
     app.post("/admin/roles")
         .header(JSON.0, JSON.1)
         .acting_as(&ada)
-        .json(json!({ "name": "Sales\u{2800}" }))
+        .json(json!({ "name": "Sales\u{2800}", "permissions": [] }))
         .await
         .assert_unprocessable()
         .assert_json_path("errors.name.0", NAME_TAKEN);
@@ -153,7 +154,7 @@ async fn invalid_input_and_a_system_role_get_the_errors_by_field(app: Applicatio
     app.put(format!("/admin/roles/{}", administrator.id))
         .header(JSON.0, JSON.1)
         .acting_as(&ada)
-        .json(json!({ "name": "Renamed" }))
+        .json(json!({ "name": "Renamed", "permissions": [] }))
         .await
         .assert_unprocessable()
         .assert_json_path("errors.role.0", SYSTEM_ROLE_LOCKED);
@@ -204,6 +205,80 @@ fn the_menu_names_the_roles_page_where_it_is_mounted(_app: Application) -> larav
     assert_eq!(roles.label, "permissions.roles.title");
     assert!(roles.href.ends_with("/admin/roles"), "{}", roles.href);
     assert_eq!(roles.flag, "permissions");
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn put_replaces_all_and_patch_keeps_the_permissions_it_leaves_out(app: Application) -> laravel::Result<()> {
+    let ada = manager().await?;
+    let sales = create!(Role { name: "Sales" }).await?;
+    sales.grant(&VIEW_CONTACTS).await?;
+    let path = format!("/admin/roles/{}", sales.id);
+    let granted = async || -> laravel::Result<Vec<Permission>> {
+        Ok(Vec::from_iter(Role::find_or_fail(sales.id).await?.permissions().await?))
+    };
+
+    for body in [
+        json!({ "name": "Field sales" }),
+        json!({ "name": "Field sales", "permissions": null }),
+    ] {
+        app.put(&path)
+            .header(JSON.0, JSON.1)
+            .acting_as(&ada)
+            .json(body)
+            .await
+            .assert_unprocessable()
+            .assert_json_path("errors.permissions.0", PERMISSIONS_AS_LIST);
+    }
+    app.patch(&path)
+        .header(JSON.0, JSON.1)
+        .acting_as(&ada)
+        .json(json!({ "name": "Field sales", "permissions": null }))
+        .await
+        .assert_unprocessable()
+        .assert_json_path("errors.permissions.0", PERMISSIONS_AS_LIST);
+    for body in [
+        json!({ "name": "Support" }),
+        json!({ "name": "Support", "permissions": null }),
+    ] {
+        app.post("/admin/roles")
+            .header(JSON.0, JSON.1)
+            .acting_as(&ada)
+            .json(body)
+            .await
+            .assert_unprocessable()
+            .assert_json_path("errors.permissions.0", PERMISSIONS_AS_LIST);
+    }
+    assert_eq!(Role::query().count().await?, 1);
+    assert_eq!(Role::find_or_fail(sales.id).await?.name, "Sales");
+    assert_eq!(granted().await?, [VIEW_CONTACTS]);
+
+    app.patch(&path)
+        .header(JSON.0, JSON.1)
+        .acting_as(&ada)
+        .json(json!({ "name": "Field sales" }))
+        .await
+        .assert_ok()
+        .assert_json_path("permissions", json!(["crm.contacts.view"]));
+    assert_eq!(Role::find_or_fail(sales.id).await?.name, "Field sales");
+    assert_eq!(granted().await?, [VIEW_CONTACTS]);
+
+    app.patch(&path)
+        .header(JSON.0, JSON.1)
+        .acting_as(&ada)
+        .json(json!({ "name": "Field sales", "permissions": [] }))
+        .await
+        .assert_ok();
+    assert_eq!(granted().await?, Vec::<Permission>::new());
+
+    app.put(&path)
+        .header(JSON.0, JSON.1)
+        .acting_as(&ada)
+        .json(json!({ "name": "Field sales", "permissions": ["crm.contacts.view"] }))
+        .await
+        .assert_ok();
+    assert_eq!(granted().await?, [VIEW_CONTACTS]);
 
     Ok(())
 }

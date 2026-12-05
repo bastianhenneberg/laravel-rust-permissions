@@ -4,10 +4,11 @@ use common::{DELETE_CONTACTS, MANAGE_ROLES, User, VIEW_CONTACTS};
 use laravel::db::{self, Values};
 use laravel::model::create;
 use laravel::testing::prelude::*;
+use laravel::validation::Sometimes;
 use laravel::validation::{InvalidInput, Validate};
 use laravel_rust_permissions::{
-    GRANT_EXCEEDS_OWN, HasPermissions, INVISIBLE_CHARACTERS, KEPT_FOR_SELF, NAME_TAKEN, Permission, Role, RoleInput,
-    SYSTEM_ROLE_LOCKED, TAKING_EXCEEDS_OWN,
+    Access, GRANT_EXCEEDS_OWN, HasPermissions, INVISIBLE_CHARACTERS, KEPT_FOR_SELF, NAME_TAKEN, Permission, Role,
+    RoleChanges, RoleInput, SYSTEM_ROLE_LOCKED, TAKING_EXCEEDS_OWN,
 };
 
 fn input(name: &str, permissions: &[&str]) -> RoleInput {
@@ -154,6 +155,12 @@ async fn a_permission_no_module_declares_any_more_grants_nothing_and_blocks_noth
     assert_eq!(sales.permissions().await?, [VIEW_CONTACTS]);
     assert_eq!(Vec::from_iter(bob.permissions().await?), [VIEW_CONTACTS]);
     assert!(bob.direct_permissions().await?.is_empty());
+    assert!(!bob.has_permission(&Permission::new("crm.removed", "Removed")).await?);
+
+    // The form for Bob's roles offers neither, under the role nor as his own.
+    let access = json!(Access::of(Some(&bob), &common::catalog()).await?);
+    assert_eq!(access["roles"][0]["permissions"], json!(["crm.contacts.view"]));
+    assert_eq!(access["direct"], json!([]));
 
     // Ada doesn't hold it, which mustn't keep her from saving the role.
     sales.update_as(&ada, input("Sellers", &["crm.contacts.view"])).await?;
@@ -263,6 +270,40 @@ async fn nobody_takes_a_kept_permission_from_themselves_without_a_request(_app: 
     assert_eq!(admins.name, "Admins");
     assert!(ada.has_permission(&MANAGE_ROLES).await?);
     assert!(ada.has_permission(&VIEW_CONTACTS).await?);
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn a_change_that_leaves_the_permissions_out_keeps_them(_app: Application) -> laravel::Result<()> {
+    let ada = User::named("Ada").await?;
+    ada.give_permission(&VIEW_CONTACTS).await?;
+    let mut sales = Role::create_as(&ada, input("Sales", &["crm.contacts.view"])).await?;
+
+    let renaming = RoleChanges {
+        name: "Field sales".to_owned(),
+        permissions: Sometimes::Missing,
+    };
+    sales.change_as(&ada, &renaming).await?;
+    assert_eq!(sales.name, "Field sales");
+    assert_eq!(sales.permissions().await?, [VIEW_CONTACTS]);
+
+    let clearing = RoleChanges {
+        name: "Field sales".to_owned(),
+        permissions: Sometimes::Present(Vec::new()),
+    };
+    sales.change_as(&ada, &clearing).await?;
+    assert_eq!(sales.permissions().await?, Vec::<Permission>::new());
+
+    let mut administrator = create!(Role {
+        name: "Administrator",
+        is_system: true
+    })
+    .await?;
+    assert_eq!(
+        refusal(administrator.change_as(&ada, &renaming).await),
+        [("role".to_owned(), SYSTEM_ROLE_LOCKED.to_owned())]
+    );
 
     Ok(())
 }

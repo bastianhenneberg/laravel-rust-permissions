@@ -55,7 +55,13 @@ export default function Form({ role, held, granted, groups, action, back }: Form
                 </Alert>
             )}
 
-            <InertiaForm action={action} method={role ? 'put' : 'post'} className="flex flex-col gap-8">
+            <InertiaForm
+                action={action}
+                method={role ? 'put' : 'post'}
+                // A browser sends no unticked checkbox, the server needs the list even when it's empty.
+                transform={(data) => ({ ...data, permissions: data.permissions ?? [] })}
+                className="flex flex-col gap-8"
+            >
                 {({ errors, processing }) => (
                     <>
                         <FormSection

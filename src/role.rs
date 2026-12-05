@@ -4,7 +4,7 @@ use laravel::OrAbort;
 use laravel::db::{self, Driver, col};
 use laravel::model::{create, model, update};
 use laravel::time::Timestamp;
-use laravel::validation::invalid;
+use laravel::validation::{Field, RuleError, Sometimes, ValidationRule, invalid};
 use unicode_security::skeleton;
 
 use crate::actor::Actor;
@@ -20,6 +20,10 @@ pub const NAME_TAKEN: &str = "Another role already has this name.";
 /// The error on `roles` when a role to give is gone, deleted after it was loaded. Translate it by this text.
 pub const UNKNOWN_ROLE: &str = "The selected role does not exist.";
 
+/// The error on `permissions` when a request leaves them out where they are needed, or sends `null`. Translate it by
+/// this text.
+pub const PERMISSIONS_AS_LIST: &str = "Send the permissions as a list of names, [] for none.";
+
 /// The error on `role` when a [system role](Role::is_system) was to be changed or deleted. Translate it by this text.
 pub const SYSTEM_ROLE_LOCKED: &str = "A system role can't be changed or deleted.";
 
@@ -27,8 +31,9 @@ pub const SYSTEM_ROLE_LOCKED: &str = "A system role can't be changed or deleted.
 /// right-to-left override. Translate it by this text.
 pub const INVISIBLE_CHARACTERS: &str = "The :attribute field can't contain control or invisible characters.";
 
-/// A role's name and permissions, as the role form submits them, or as anything else that changes roles
-/// reads them, such as a tool of an MCP server. Its rules run without a request, too.
+/// A role's name and permissions, whole, as a new role or one replaced with `PUT` has them.
+///
+/// Anything else that sets roles reads them so too, such as a tool of an MCP server. Its rules run without a request.
 #[laravel::input]
 #[derive(Debug)]
 #[validate(authenticated)]
@@ -43,11 +48,60 @@ pub struct RoleInput {
             .message("The :attribute field can't contain control or invisible characters.")
     )]
     pub name: String,
-    /// The names of the permissions it grants, each declared in the [`Catalog`]. Left out, it grants none, as a form
-    /// sends no checkbox that is unticked: to keep what a role grants, send its permissions again.
-    #[validate(distinct)]
-    #[serde(default)]
+    /// The names of the permissions it grants, each declared in the [`Catalog`]; `[]` for none. A request that leaves
+    /// them out or sends `null` fails with [`PERMISSIONS_AS_LIST`].
+    #[validate(Listed, distinct)]
     pub permissions: Vec<String>,
+}
+
+/// What a partial change of a role sends, as `PATCH` does or a tool of an MCP server may: the name, and the
+/// permissions only when they change. Left out, the role keeps what it grants; `[]` takes it all.
+#[laravel::input]
+#[derive(Debug, Clone)]
+#[validate(authenticated)]
+pub struct RoleChanges {
+    /// As [`RoleInput::name`].
+    #[validate(
+        required,
+        max_length(255),
+        not_regex(r"[\p{Cc}\p{Cf}&&[^\x{200C}\x{200D}]]")
+            .message("The :attribute field can't contain control or invisible characters.")
+    )]
+    pub name: String,
+    /// As [`RoleInput::permissions`], or left out to keep them. `null` fails with [`PERMISSIONS_AS_LIST`].
+    #[validate(Listed, distinct)]
+    pub permissions: Sometimes<Vec<String>>,
+}
+
+/// Fails with [`PERMISSIONS_AS_LIST`] unless the field is a list, `[]` included: left out where it's needed, or
+/// `null`.
+pub(crate) struct Listed;
+
+impl ValidationRule for Listed {
+    fn validate(&self, field: &Field<'_>) -> impl Future<Output = Result<(), RuleError>> + Send {
+        std::future::ready(match field.value {
+            Some(value) if value.as_array().is_some() => Ok(()),
+            _ => Err(field.reject(PERMISSIONS_AS_LIST)),
+        })
+    }
+
+    fn implicit(&self) -> bool {
+        true
+    }
+}
+
+impl RoleChanges {
+    /// The role as these changes leave it, when it grants `before` now.
+    #[must_use]
+    pub fn onto(&self, before: &[Permission]) -> RoleInput {
+        RoleInput {
+            name: self.name.clone(),
+            permissions: match &self.permissions {
+                Sometimes::Present(names) => names.clone(),
+                Sometimes::Missing => before.iter().map(|permission| permission.name().to_owned()).collect(),
+            },
+        }
+    }
 }
 
 /// A named bundle of permissions, such as "Sales", that users are given.
@@ -115,6 +169,19 @@ impl Role {
     /// takes away, [`TAKING_EXCEEDS_OWN`](crate::TAKING_EXCEEDS_OWN); otherwise when the database can't be written.
     pub async fn update_as(&mut self, by: &impl HasPermissions, input: RoleInput) -> laravel::Result<()> {
         self.update_for(Actor::of(by), input).await
+    }
+
+    /// Change the role as `by`, as [`update_as`](Self::update_as) does, with only what `changes` sends: left out,
+    /// the role keeps what it grants.
+    ///
+    /// # Errors
+    ///
+    /// As [`update_as`](Self::update_as).
+    pub async fn change_as(&mut self, by: &impl HasPermissions, changes: &RoleChanges) -> laravel::Result<()> {
+        ensure_not_system(self)?;
+        let before = self.permissions().await?;
+
+        Box::pin(self.update_from(Actor::of(by), changes.onto(&before), before)).await
     }
 
     pub(crate) async fn update_for(&mut self, actor: Actor, input: RoleInput) -> laravel::Result<()> {

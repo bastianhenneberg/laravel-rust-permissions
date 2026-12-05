@@ -256,7 +256,7 @@ async fn creating_or_renaming_a_role_reads_the_names_under_a_lock(app: Applicati
 
     app.post("/admin/roles")
         .acting_as(&ada)
-        .json(json!({ "name": "Support" }))
+        .json(json!({ "name": "Support", "permissions": [] }))
         .await
         .assert_created();
     assert_names_read_under_lock(&taken(&statements), r#"insert into "roles""#);
@@ -264,7 +264,7 @@ async fn creating_or_renaming_a_role_reads_the_names_under_a_lock(app: Applicati
     let support = Role::query().first_or_fail().await?;
     app.put(format!("/admin/roles/{}", support.id))
         .acting_as(&ada)
-        .json(json!({ "name": "Helpdesk" }))
+        .json(json!({ "name": "Helpdesk", "permissions": [] }))
         .await
         .assert_ok();
     assert_names_read_under_lock(&taken(&statements), r#"update "roles""#);

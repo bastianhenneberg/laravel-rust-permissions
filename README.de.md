@@ -252,7 +252,7 @@ db::transaction(async |_| {
 | PUT | `/roles/{role}` | zurück zur Liste | die Rolle |
 | DELETE | `/roles/{role}` | zurück zur Liste | 204 |
 
-`POST` und `PUT` nehmen `name` und `permissions`, die Namen der Rechte, die die Rolle gewährt; fehlt das Feld, gewährt sie keine, so wie ein Formular kein leeres Kästchen schickt. Wer behalten will, was eine Rolle gewährt, schickt ihre Rechte wieder mit.
+`POST` und `PUT` nehmen eine ganze Rolle: `name` und `permissions`, die Namen der Rechte, die sie gewährt, `[]` für keine. `PATCH` nimmt `name` und, wenn sie sich ändern, `permissions`: Eine Rolle, deren `permissions` es weglässt, behält sie. Fehlt `permissions` bei `POST` oder `PUT`, oder ist es irgendwo `null`, scheitert die Anfrage mit `PERMISSIONS_AS_LIST`. Das Formular des Pakets schickt `[]`, wenn kein Kästchen angekreuzt ist, denn ein Browser schickt kein leeres Kästchen.
 
 Ein Client, der JSON verlangt (`Accept: application/json`), bekommt immer JSON. Fehler kommen als 422 mit den Meldungen je Feld: `GRANT_EXCEEDS_OWN`, `TAKING_EXCEEDS_OWN`, `KEPT_FOR_SELF`, `NAME_TAKEN`, `SYSTEM_ROLE_LOCKED`, `UNDECLARED`, `INVISIBLE_CHARACTERS` und `PASSWORD_REQUIRED`, dazu deine eigenen auf `current_password`. `MESSAGES` führt sie mit je einem Namen, etwa `permissions_name_taken`: Gib die Liste deinen Übersetzungen und übersetze sie unter `validation.<name>`. So geht keine Übersetzung verloren, wenn ein Update den Wortlaut ändert.
 
@@ -310,10 +310,12 @@ Ab 0.2.2 bleiben zwei Rollen mit verwechselbaren Namen, die vorher gespeichert w
 1. Der Provider nimmt deinen Benutzertyp, `keep_for_self` nicht mehr: `PermissionsServiceProvider::new::<User>(catalog).keep_for_self([MANAGE_ROLES])`. Ohne Rechte, die jemand für sich behält, lässt du `keep_for_self` weg.
 2. `PermissionGroup` entsteht mit `PermissionGroup::new(label, &[..])`; die Felder von `Permission` und `PermissionGroup` liest du mit `name()`, `label()` und `permissions()`.
 3. `permissions()` und `direct_permissions()` von `HasPermissions` geben ein `BTreeSet<Permission>` zurück, `Role::permissions()` einen `Vec<Permission>`, jeweils nach Namen sortiert und nur mit Rechten, die der Katalog deklariert. Wo du Namen brauchst, etwa in JSON: `.iter().map(Permission::name)`. `Role::permissions()` einer Systemrolle ist der ganze Katalog.
-4. `RoleInput::permissions` ist ein `Vec<String>`: `RoleInput { name, permissions: vec![..] }` statt `Some(vec![..])`. Fehlt das Feld in einer Anfrage, ist es leer, wie bisher.
+4. `RoleInput::permissions` ist ein `Vec<String>`: `RoleInput { name, permissions: vec![..] }` statt `Some(vec![..])`. Eine Anfrage muss es schicken: Fehlt es oder ist es `null`, scheitert sie mit `PERMISSIONS_AS_LIST`; 0.2 nahm beides als „keine“. Für eine Änderung, die behält, was sie weglässt, etwa ein Werkzeug, das nur umbenennt, nimm `RoleChanges` mit `Role::change_as`.
 5. Ein Recht, das im Katalog doppelt deklariert ist, hält die Anwendung beim Start an; gib jedem einen eigenen Namen.
+6. Die Rollen-Routen: `PUT` braucht `permissions`, `[]` für keine; `PATCH` behält sie, wenn es sie weglässt; `null` scheitert überall. Ein Client, der `{ "name": … }` schickte, um eine Rolle zu leeren, schickt jetzt `"permissions": []`. Führe `laravel permissions:ui` aus, damit das Formular des Pakets `[]` schickt, wenn kein Kästchen angekreuzt ist.
+7. Übersetze `PERMISSIONS_AS_LIST` und `UNKNOWN_ROLE`, in `MESSAGES` als `permissions_permissions_as_list` und `permissions_unknown_role`.
 
-Was eine Rolle gewährt und was jemand hat, lässt jetzt Rechte aus, die kein Modul mehr deklariert: Sie gewähren nichts und halten niemanden, der sie nicht hat, mehr davon ab, eine Rolle zu speichern, die noch eines davon trägt. Beim nächsten Speichern einer solchen Rolle verschwinden sie aus der Datenbank.
+Was eine Rolle gewährt und was jemand hat, lässt jetzt Rechte aus, die kein Modul mehr deklariert: Sie gewähren nichts und halten niemanden, der sie nicht hat, mehr davon ab, eine Rolle zu speichern, die noch eines davon trägt. Beim nächsten Speichern einer solchen Rolle verschwinden sie aus der Datenbank. Deshalb antwortet `has_permission` für ein Recht, das der Katalog nicht deklariert, mit `false`, was auch immer gespeichert ist: Deklariere jedes Recht, das dein Code prüft.
 
 ### Von 0.1 auf 0.2
 

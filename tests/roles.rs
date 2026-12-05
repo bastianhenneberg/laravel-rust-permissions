@@ -14,6 +14,10 @@ use laravel_rust_permissions::{
     UNDECLARED, assert_ui_current,
 };
 
+/// How the package's page sends its form: an Inertia visit, with the fields as JSON.
+const PAGE: (&str, &str) = ("accept", "text/html, application/xhtml+xml");
+const INERTIA: (&str, &str) = ("x-inertia", "true");
+
 async fn manager() -> laravel::Result<User> {
     let user = User::named("Ada").await?;
     user.give_permission(&MANAGE_ROLES).await?;
@@ -204,7 +208,9 @@ async fn a_role_keeps_its_name_and_unticking_everything_clears_it(app: Applicati
 
     app.put(format!("/admin/roles/{}", sales.id))
         .acting_as(&manager)
-        .form([("name", "Sales")])
+        .json(json!({ "name": "Sales", "permissions": [] }))
+        .header(PAGE.0, PAGE.1)
+        .header(INERTIA.0, INERTIA.1)
         .await
         .assert_redirect_to("/admin/roles");
 
@@ -225,20 +231,26 @@ async fn names_must_be_unique_and_permissions_declared(app: Application) -> lara
 
     app.post("/admin/roles")
         .acting_as(&manager)
-        .form([("name", "Sales")])
+        .json(json!({ "name": "Sales", "permissions": [] }))
+        .header(PAGE.0, PAGE.1)
+        .header(INERTIA.0, INERTIA.1)
         .await
         .assert_invalid_messages(&[("name", NAME_TAKEN)]);
 
     app.put(format!("/admin/roles/{}", support.id))
         .acting_as(&manager)
-        .form([("name", "Sales")])
+        .json(json!({ "name": "Sales", "permissions": [] }))
+        .header(PAGE.0, PAGE.1)
+        .header(INERTIA.0, INERTIA.1)
         .await
         .assert_invalid_messages(&[("name", NAME_TAKEN)]);
 
     for look_alike in ["Sales\u{2800}", "Sal\u{0435}s"] {
         app.post("/admin/roles")
             .acting_as(&manager)
-            .form([("name", look_alike)])
+            .json(json!({ "name": look_alike, "permissions": [] }))
+            .header(PAGE.0, PAGE.1)
+            .header(INERTIA.0, INERTIA.1)
             .await
             .assert_invalid_messages(&[("name", NAME_TAKEN)]);
     }
@@ -338,7 +350,9 @@ async fn a_kept_permission_held_another_way_or_by_a_super_admin_may_go(app: Appl
 
     app.put(format!("/admin/roles/{}", admins.id))
         .acting_as(&ada)
-        .form([("name", "Admins"), ("current_password", "secret")])
+        .json(json!({ "name": "Admins", "permissions": [], "current_password": "secret" }))
+        .header(PAGE.0, PAGE.1)
+        .header(INERTIA.0, INERTIA.1)
         .await
         .assert_redirect_to("/admin/roles");
 

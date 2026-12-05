@@ -56,7 +56,10 @@ pub use kept::{KEPT_FOR_SELF, KeptForSelf};
 pub use menu::{MenuItem, menu};
 pub use middleware::RequirePermission;
 pub use password::{PASSWORD_REQUIRED, PasswordConfirmation};
-pub use role::{INVISIBLE_CHARACTERS, NAME_TAKEN, Role, RoleInput, SYSTEM_ROLE_LOCKED, UNKNOWN_ROLE};
+pub use role::{
+    INVISIBLE_CHARACTERS, NAME_TAKEN, PERMISSIONS_AS_LIST, Role, RoleChanges, RoleInput, SYSTEM_ROLE_LOCKED,
+    UNKNOWN_ROLE,
+};
 pub use switch::administration;
 #[cfg(feature = "ui")]
 pub use ui::assert_ui_current;
@@ -79,6 +82,7 @@ pub const MESSAGES: &[(&str, &str)] = &[
     ("permissions_invisible_characters", INVISIBLE_CHARACTERS),
     ("permissions_password_required", PASSWORD_REQUIRED),
     ("permissions_unknown_role", UNKNOWN_ROLE),
+    ("permissions_permissions_as_list", PERMISSIONS_AS_LIST),
 ];
 
 /// Registers the package's tables and the application's [`Catalog`]; add it in the app's `with_providers`.

@@ -6,7 +6,10 @@ use laravel::testing::prelude::*;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use laravel_rust_permissions::{HasPermissions, HolderTables, Role, held_beyond, may_change, read_permissions_of};
+use laravel_rust_permissions::{
+    HasPermissions, HolderTables, Permission, Role, held_beyond, may_change, read_permissions_of,
+};
+use std::collections::{BTreeSet, HashSet};
 
 #[laravel::test(app = common::create)]
 async fn a_user_without_roles_holds_no_permission(_app: Application) -> laravel::Result<()> {
@@ -341,4 +344,16 @@ async fn another_kind_of_holder_keeps_its_own_roles_and_permissions(_app: Applic
     assert!(ada.has_permission(&MANAGE_ROLES).await?);
 
     Ok(())
+}
+
+#[test]
+fn two_permissions_with_one_name_are_one_whatever_their_labels() {
+    let labelled = Permission::new("crm.contacts.view", "View contacts");
+    let keyed = Permission::new("crm.contacts.view", "permissions.crm.contacts.view");
+
+    assert_eq!(labelled, keyed);
+    assert_eq!(labelled.cmp(&keyed), std::cmp::Ordering::Equal);
+    assert_eq!(BTreeSet::from([labelled, keyed]).len(), 1);
+    assert_eq!(HashSet::from([labelled, keyed]).len(), 1);
+    assert_ne!(labelled, Permission::new("crm.contacts.delete", "View contacts"));
 }
