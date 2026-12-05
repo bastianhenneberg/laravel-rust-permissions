@@ -205,6 +205,7 @@ macro_rules! permission {
 /// A permission as declared in code, such as `crm.contacts.view`. Two permissions with the same name are the same
 /// permission, whatever their labels; they sort by name.
 #[derive(Debug, Clone, Copy, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Permission {
     name: &'static str,
     label: &'static str,

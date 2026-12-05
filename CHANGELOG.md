@@ -4,6 +4,23 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.3.1 – unreleased
+
+The TypeScript of what the pages show comes from the same types serde sends, for an application that types its pages
+with laravel-rust-wayfinder.
+
+### Added
+
+- The `typescript` feature, off by default: `Access`, `PermissionGroup`, `Permission`, `Role`, `roles::RoleSort` and
+  `roles::RoleDirection` implement `ts_rs::TS` (ts-rs 12). In TypeScript `Access` is called `UserAccess` and the role
+  it offers `AccessRole`; timestamps are `string`.
+
+### Semver
+
+A patch release: the feature is new and off by default, the derives sit behind it, and without it the crate builds as
+0.3.0 did; `cargo semver-checks` against 0.3.0 finds nothing, with and without the feature. With the feature on, ts-rs is
+public API, so a new major version of ts-rs will come with a new minor version of this crate.
+
 ## 0.3.0 – 2026-12-05
 
 Who changes roles, and what anyone holds, is in the types now: a request can't be taken for the console, and a permission read from the database is one the application declares.

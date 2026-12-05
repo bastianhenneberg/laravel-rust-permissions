@@ -1,6 +1,6 @@
 [package]
 name = "laravel-rust-permissions"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2024"
 rust-version = "1.99"
 description = "Roles and permissions for Laravel for Rust applications."
@@ -34,6 +34,9 @@ ignored-paths = ["database/migrations/*.rs", "tests/migrations/*.rs"]
 [features]
 # The pages for managing roles, rendered with Inertia. Without it the same routes answer JSON.
 ui = ["laravel-rust/inertia"]
+# The TypeScript of the types an application's pages show, such as `Access`, through ts-rs: what laravel-rust-wayfinder's
+# `#[derive(Page)]` needs to type a page that passes them on.
+typescript = ["dep:ts-rs"]
 
 [dependencies]
 laravel-rust = { version = "0.2.0", default-features = false, features = ["database"] }
@@ -42,6 +45,9 @@ serde = { version = "1", features = ["derive"] }
 # The skeletons of Unicode Technical Standard #39, to tell role names that look the same apart: the unicode-rs
 # crate rustc's `confusable_idents` lint uses, MIT/Apache-2.0. The framework has no confusables data.
 unicode-security = { version = "0.1.3", default-features = false }
+# Writes the TypeScript of the types pages show, only with the `typescript` feature (MIT, the most used Rust-to-TypeScript
+# crate, the one laravel-rust-wayfinder builds on).
+ts-rs = { version = "12", optional = true }
 
 [dev-dependencies]
 laravel-rust = { version = "0.2.0", default-features = false, features = ["database", "database-postgres"] }

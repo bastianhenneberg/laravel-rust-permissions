@@ -17,6 +17,7 @@ pub struct Catalog {
 
 /// Permissions that belong together, usually those of one module.
 #[derive(Debug, Clone, Copy, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct PermissionGroup {
     label: &'static str,
     permissions: &'static [Permission],

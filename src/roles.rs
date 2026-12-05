@@ -152,6 +152,7 @@ fn back_to_list(toast: Toast) -> laravel::Result<Response> {
 
 /// What the role list sorts by, as `sort` in the URL.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum RoleSort {
     /// By name, as the database collates it.
@@ -163,6 +164,7 @@ pub enum RoleSort {
 
 /// Which way the role list runs, as `direction` in the URL.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum RoleDirection {
     /// Smallest first.

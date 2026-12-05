@@ -7,6 +7,7 @@ use crate::{Catalog, HasPermissions, Permission, PermissionGroup, Role};
 
 /// What the form for one user's roles and direct permissions needs, ready to pass as a page prop.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(rename = "UserAccess"))]
 pub struct Access {
     roles: Vec<RoleChoice>,
     assigned: Vec<i64>,
@@ -15,6 +16,7 @@ pub struct Access {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(rename = "AccessRole"))]
 struct RoleChoice {
     id: i64,
     name: String,

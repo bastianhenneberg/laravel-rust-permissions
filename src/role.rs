@@ -106,6 +106,7 @@ impl RoleChanges {
 
 /// A named bundle of permissions, such as "Sales", that users are given.
 #[model]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Role {
     /// The role's key.
     pub id: i64,
@@ -119,8 +120,10 @@ pub struct Role {
     #[default]
     pub is_system: bool,
     /// When the role was created.
+    #[cfg_attr(feature = "typescript", ts(as = "String"))]
     pub created_at: Timestamp,
     /// When the role last changed.
+    #[cfg_attr(feature = "typescript", ts(as = "String"))]
     pub updated_at: Timestamp,
 }
 

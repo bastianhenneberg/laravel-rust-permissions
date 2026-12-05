@@ -34,6 +34,7 @@ if user.has_permission(&VIEW_CONTACTS).await? {
 | Feature | Standard | Was es tut |
 | --- | --- | --- |
 | `ui` | nein | Die Seiten zur Verwaltung von Rollen, mit Inertia gerendert, und `laravel permissions:ui`. Ohne es antworten dieselben Routen mit JSON. |
+| `typescript` | nein | `ts_rs::TS` für die Typen, die Seiten zeigen, etwa `Access`, damit auch eine eigene Seite getypt ist, die sie weiterreicht (siehe [TypeScript](#typescript)). |
 
 ## 1. Installieren
 
@@ -297,6 +298,26 @@ pub async fn store(auth: Auth<User>, Valid(input): Valid<RoleInput>) -> laravel:
 
 `update_as` und `delete_as` ändern und löschen eine Rolle genauso, und `user.sync_roles(..)` vergibt Rollen, nachdem `may_change` gesagt hat, dass die Person darf, und `ensure_may_grant_to` geprüft hat, was sie vergibt, in einer Transaktion wie oben. Bevor du die Rechte einer vergebenen Rolle änderst oder sie löschst, prüfe das Passwort wie die Routen des Pakets, und frage in der Transaktion, die die Rolle ändert, nachdem du ihre Zeile gesperrt hast (`db::table("roles").filter(col("id").eq(role.id)).lock_for_update()`), ob jemand sie hat. So zählt auch, wem die Rolle in diesem Moment gegeben wird. Findet die Sperre keine Zeile, wurde die Rolle in der Zwischenzeit gelöscht: Brich dort ab, wie die Routen mit `404`. Die Routen lesen es aus eigenen Bodys, `roles::RoleForm` für `PUT` und `roles::RoleDeletion` für `DELETE`; `RoleInput` bleibt die Rolle allein.
 
+## TypeScript
+
+Mit dem Feature `typescript` implementieren die Typen, die eine Seite zeigt, das `TS` von [ts-rs](https://crates.io/crates/ts-rs): `Access`, `PermissionGroup`, `Permission`, `Role`, `roles::RoleSort` und `roles::RoleDirection`. Ein Seiten-Struct von [laravel-rust-wayfinder](https://crates.io/crates/laravel-rust-wayfinder) kann sie dann enthalten, und `wayfinder:generate` schreibt ihr TypeScript neben das der Seite:
+
+```rust,ignore
+use laravel_rust_permissions::Access;
+use laravel_rust_wayfinder::Page;
+
+#[derive(Page)]
+#[page("users/Form")]
+struct Form {
+    access: Access,
+    action: String,
+}
+```
+
+In TypeScript heißt `Access` `UserAccess` und die Rolle, die es anbietet, `AccessRole`, damit sie nicht mit gleichnamigen Typen anderswo zusammenstoßen, etwa dem Zugriff eines MCP-Tokens; die anderen behalten ihren Rust-Namen. Zeitstempel sind `string`, wie serde sie schickt.
+
+Mit eingeschaltetem Feature gehört ts-rs zur öffentlichen API: Eine neue Hauptversion von ts-rs kommt mit einer neuen Minor-Version dieser Crate. Ohne das Feature wird nichts davon gebaut.
+
 ## Aktualisieren
 
 Nach `cargo update` mit `ui` `laravel permissions:ui` ausführen, damit die Seiten in `resources/js` zur neuen Version passen; `assert_ui_current` scheitert, bis das geschehen ist.
@@ -341,6 +362,7 @@ Sonst ändert sich für deinen eigenen Code nichts: `RoleInput` und die Funktion
 cargo clippy --all-targets --all-features --locked -- -D warnings
 cargo test --all-features --locked             # braucht PostgreSQL unter DATABASE_URL
 cargo test --no-default-features --locked      # nur der Kern
+PERMISSIONS_BLESS=1 cargo test --all-features --test typescript   # die TypeScript-Fixture nach einer gewollten Änderung neu schreiben
 cargo deny check
 scripts/rust-like-ci.sh                        # die Rust-Jobs der CI mit deren Rust-Versionen, in Docker, mit eigenem PostgreSQL
 npm ci && npm run types:check && npm run check && npm test   # die Seiten, gegen Platzhalter für shadcn/ui
