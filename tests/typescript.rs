@@ -10,9 +10,11 @@ use std::fs;
 use std::path::Path;
 
 use common::User;
+use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel_rust_permissions::roles::{RoleDirection, RoleSort};
 use laravel_rust_permissions::{Access, PermissionGroup, Role};
+use serde::Serialize;
 use ts_rs::{Config, TS, TypeVisitor};
 
 /// Every named type a type uses, by its TypeScript name, as laravel-rust-wayfinder collects them.
@@ -83,25 +85,52 @@ fn typescript_knows_the_types_by_these_names() {
     );
 }
 
-#[laravel::test(app = common::create)]
-async fn the_typescript_of_access_names_the_fields_serde_sends(_app: Application) -> laravel::Result<()> {
-    let bob = User::named("Bob").await?;
-    let access = json!(Access::of(Some(&bob), &common::catalog()).await?);
-    let declaration = Access::decl(&Config::new());
+/// `declaration` without its documentation comments.
+fn without_comments(declaration: &str) -> String {
+    let mut rest = declaration;
+    let mut kept = String::new();
+    while let Some((before, after)) = rest.split_once("/**") {
+        kept.push_str(before);
+        rest = after.split_once("*/").map_or("", |(_, after)| after);
+    }
+    kept + rest
+}
 
-    let mut sent: Vec<&String> = access
-        .as_object()
-        .into_iter()
-        .flat_map(|fields| fields.keys())
+/// Every field serde sends is declared, and every declared field that isn't optional is sent.
+fn assert_declares_what_serde_sends<T: Serialize + TS>(value: &T) {
+    let sent = json!(value);
+    let sent: Vec<&String> = sent.as_object().into_iter().flat_map(|fields| fields.keys()).collect();
+    let declaration = without_comments(&T::decl(&Config::new()));
+    let fields = declaration.split_once('{').map_or("", |(_, fields)| fields);
+    let declared: Vec<&str> = fields
+        .split(',')
+        .filter_map(|field| field.trim().split_once(": "))
+        .map(|(name, _)| name)
         .collect();
-    sent.sort();
-    assert_eq!(sent, ["assigned", "direct", "groups", "roles"]);
-    for field in sent {
+    for field in &sent {
         assert!(
-            declaration.contains(&format!("{field}: ")),
-            "{field} is missing in {declaration}"
+            declared.contains(&field.as_str()) || declared.contains(&format!("{field}?").as_str()),
+            "{field} is sent but missing in {declaration}"
         );
     }
+    for name in declared {
+        assert!(
+            name.ends_with('?') || sent.iter().any(|field| *field == name),
+            "{name} is declared but not sent: {declaration}"
+        );
+    }
+}
+
+#[laravel::test(app = common::create)]
+async fn the_typescript_names_the_fields_serde_sends(_app: Application) -> laravel::Result<()> {
+    let bob = User::named("Bob").await?;
+    let sales = create!(Role { name: "Sales" }).await?;
+    assert_declares_what_serde_sends(&Access::of(Some(&bob), &common::catalog()).await?);
+    assert_declares_what_serde_sends(&sales);
+    let catalog = common::catalog();
+    let group = catalog.groups().first().or_abort(500)?;
+    assert_declares_what_serde_sends(group);
+    assert_declares_what_serde_sends(group.permissions().first().or_abort(500)?);
 
     Ok(())
 }
