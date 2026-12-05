@@ -167,18 +167,32 @@ async fn a_name_that_looks_like_another_is_taken(_app: Application) -> laravel::
     let ada = User::named("Ada").await?;
     let mut support = Role::create_as(&ada, input("Support", &[])).await?;
     Role::create_as(&ada, input("Admin", &[])).await?;
+    Role::create_as(&ada, input("Sales Team", &[])).await?;
     let taken = [("name".to_owned(), NAME_TAKEN.to_owned())];
 
-    // A Cyrillic "А", a Ukrainian "і", a zero width joiner, and "rn" for "m".
-    for look_alike in ["\u{0410}dmin", "Adm\u{0456}n", "Ad\u{200D}min", "Adrnin"] {
+    // A Cyrillic "А", a Ukrainian "і", a zero width joiner, "rn" for "m", and spaces a page doesn't show: at either
+    // end, a Braille blank, an ideographic space, two between words.
+    for look_alike in [
+        "\u{0410}dmin",
+        "Adm\u{0456}n",
+        "Ad\u{200D}min",
+        "Adrnin",
+        "Admin ",
+        " Admin",
+        "Admin\u{2800}",
+        "Admin\u{3000}",
+        "Sales  Team",
+        "Sales\u{00A0}Team",
+    ] {
         assert_eq!(refusal(Role::create_as(&ada, input(look_alike, &[])).await), taken);
         assert_eq!(refusal(support.update_as(&ada, input(look_alike, &[])).await), taken);
     }
 
     Role::create_as(&ada, input("admin", &[])).await?;
     Role::create_as(&ada, input("Admins", &[])).await?;
+    Role::create_as(&ada, input("SalesTeam", &[])).await?;
     support.update_as(&ada, input("Support", &[])).await?;
-    assert_eq!(Role::query().count().await?, 4);
+    assert_eq!(Role::query().count().await?, 6);
 
     Ok(())
 }

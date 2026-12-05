@@ -301,6 +301,8 @@ pub async fn store(auth: Auth<User>, Valid(input): Valid<RoleInput>) -> laravel:
 
 Nach `cargo update` mit `ui` `laravel permissions:ui` ausführen, damit die Seiten in `resources/js` zur neuen Version passen; `assert_ui_current` scheitert, bis das geschehen ist.
 
+Ab 0.2.2 bleiben zwei Rollen mit verwechselbaren Namen, die vorher gespeichert wurden, beide bestehen, aber keine lässt sich mehr unter ihrem Namen speichern: Das Speichern scheitert mit `NAME_TAKEN`, auch wenn sich nur ihre Rechte ändern. Benenne eine der beiden um, dann speichern beide wieder.
+
 ### Von 0.2 auf 0.3
 
 `cargo update` bleibt bei 0.2, die Version hebst du selbst auf `0.3`. Danach zeigt der Compiler jede Stelle, die sich ändert:
@@ -329,7 +331,7 @@ Sonst ändert sich für deinen eigenen Code nichts: `RoleInput` und die Funktion
 
 - **Ein Guard.** Rollen gehören der Anwendung, nicht einem Guard oder einem Team.
 - **Keine Platzhalter.** `crm.*` ist ein Name wie jeder andere, kein Muster.
-- **Verwechselbare Namen unter MySQL und MariaDB.** Der Name einer Rolle darf nicht wie der einer anderen aussehen (die Skeletons aus [Unicode Technical Standard #39](https://www.unicode.org/reports/tr39/#Confusable_Detection)): „Аdmin“ mit kyrillischem „А“ ist vergeben, wenn es „Admin“ gibt. Unter PostgreSQL und SQLite kommen auch zwei gleichzeitig gespeicherte Rollen nicht daran vorbei; MySQL und MariaDB haben keine Sperre, die mit der Transaktion endet, dort können sie es.
+- **Verwechselbare Namen, gleichzeitig gespeichert, außerhalb von PostgreSQL.** Der Name einer Rolle darf nicht wie der einer anderen aussehen (die Skeletons aus [Unicode Technical Standard #39](https://www.unicode.org/reports/tr39/#Confusable_Detection), mit Leerzeichen, wie eine Seite sie zeigt): „Аdmin“ mit kyrillischem „А“ ist vergeben, wenn es „Admin“ gibt. Der Standard hält auch „Kem“ für „Kern“ („rn“ sieht aus wie „m“); so ein Paar braucht einen anderen Namen. Unter PostgreSQL warten Anlegen und Umbenennen unter einer Advisory-Sperre aufeinander, so kommen auch zwei gleichzeitig gespeicherte Rollen nicht daran vorbei; das ist getestet. SQLite schreibt nur eine Transaktion zur Zeit, die Tests des Pakets laufen aber nicht auf SQLite, und das zweite Speichern kann dort mit einem Datenbankfehler statt `NAME_TAKEN` scheitern. Unter MySQL und MariaDB nimmt das Paket keine Sperre, dort können zwei gleichzeitig gespeicherte Rollen beide durchkommen.
 
 ## Entwickeln
 

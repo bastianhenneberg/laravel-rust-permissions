@@ -44,6 +44,10 @@ async fn a_taken_name_an_undeclared_permission_and_a_system_role_are_refused(app
     .await?;
 
     app.command("permissions:create-role Sales").await.assert_failed();
+    app.command("permissions:create-role 'Sales '").await.assert_failed();
+    app.command("permissions:create-role 'S\u{0430}les'")
+        .await
+        .assert_failed();
     app.command("permissions:create-role Cleanup crm.contacts.burn")
         .await
         .assert_failed();
