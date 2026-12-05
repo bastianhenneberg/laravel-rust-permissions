@@ -229,7 +229,7 @@ role.sync_permissions(&[VIEW_CONTACTS]).await?;
 
 Diese Methoden ändern, was man ihnen sagt. Wo ein Mensch entscheidet, prüfe vorher, ob er darf: `ensure_may_grant` lehnt ein Recht ab, das er nicht hat, `may_change` sagt, ob er ein Konto überhaupt ändern darf, und `held_beyond`, was im Weg steht. Die Routen des Pakets tun das schon.
 
-Prüfe und vergib in einer Transaktion, die Prüfung zuerst. `ensure_may_grant` hält die Rollen, die es ansieht, bis diese Transaktion endet. So ändert niemand eine davon zwischen Prüfung und Vergabe. Außerhalb der Transaktion liest die Prüfung einen Stand, den die Rolle bis zur Vergabe schon verlassen haben kann:
+Prüfe und vergib in einer Transaktion, die Prüfung zuerst. `ensure_may_grant` hält die Rollen, die es bekommt, bis diese Transaktion endet, wer auch immer sie vergibt. So ändert oder löscht niemand eine davon zwischen Prüfung und Vergabe; eine Rolle, die seit dem Laden gelöscht wurde, scheitert mit `UNKNOWN_ROLE` an `roles`, wie bei `sync_roles`. Außerhalb der Transaktion liest die Prüfung einen Stand, den die Rolle bis zur Vergabe schon verlassen haben kann:
 
 ```rust,ignore
 db::transaction(async |_| {

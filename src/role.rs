@@ -17,6 +17,9 @@ use crate::{Catalog, HasPermissions, HolderTables, Permission, holdings};
 /// Cyrillic "а". Translate it by this text.
 pub const NAME_TAKEN: &str = "Another role already has this name.";
 
+/// The error on `roles` when a role to give is gone, deleted after it was loaded. Translate it by this text.
+pub const UNKNOWN_ROLE: &str = "The selected role does not exist.";
+
 /// The error on `role` when a [system role](Role::is_system) was to be changed or deleted. Translate it by this text.
 pub const SYSTEM_ROLE_LOCKED: &str = "A system role can't be changed or deleted.";
 
@@ -287,17 +290,23 @@ impl Role {
     /// Holds the rows of the roles with these ids until the transaction ends, before they are given: changing or
     /// deleting one of them meanwhile waits, as [`lock_for_change`](Self::lock_for_change) locks the row for update,
     /// and one that came first is read once it commits.
+    ///
+    /// Fails on `roles` with [`UNKNOWN_ROLE`] when one of them was deleted since it was loaded, before giving it
+    /// would fail on the holder table's foreign key.
     pub(crate) async fn hold_for_giving(ids: impl IntoIterator<Item = i64>) -> laravel::Result<()> {
-        let ids: Vec<i64> = ids.into_iter().collect();
+        let ids: BTreeSet<i64> = ids.into_iter().collect();
         if ids.is_empty() {
             return Ok(());
         }
 
-        db::table("roles")
-            .filter(col("id").is_in(ids))
+        let held = db::table("roles")
+            .filter(col("id").is_in(ids.iter().copied().collect::<Vec<_>>()))
             .shared_lock()
             .pluck::<i64>("id")
             .await?;
+        if held.len() < ids.len() {
+            invalid!(roles => UNKNOWN_ROLE);
+        }
 
         Ok(())
     }

@@ -18,6 +18,14 @@ Who changes roles, and what anyone holds, is in the types now: a request can't b
 - **Breaking:** the handler `roles::show` takes only the role; a route of your own that calls it directly drops the catalog.
 - The JSON of a system role lists its permissions sorted by name, like any other role's.
 
+### Added
+
+- `UNKNOWN_ROLE`, in `MESSAGES` as `permissions_unknown_role`: translate it as your other messages.
+
+### Fixed
+
+- `ensure_may_grant` and `ensure_may_grant_to` hold every role they are given until the transaction ends, also when a super admin gives it or the holder keeps it; before, they held only roles whose permissions they read. A role deleted since it was loaded now fails with `UNKNOWN_ROLE` on `roles` in them and in `sync_roles`, where giving it failed on the holder table's foreign key, a server error.
+
 ### Updating from 0.2
 
 `cargo update` stays within 0.2. Raise the version in `Cargo.toml` to `0.3`; the compiler shows the rest. The README has the steps in English and German.

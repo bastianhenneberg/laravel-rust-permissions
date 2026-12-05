@@ -14,8 +14,10 @@ use laravel::db::{self, col};
 use laravel::hash::Password;
 use laravel::model::create;
 use laravel::testing::prelude::*;
+use laravel::validation::InvalidInput;
 use laravel_rust_permissions::{
-    HasPermissions, PasswordConfirmation, Permission, PermissionsServiceProvider, Role, ensure_may_grant,
+    HasPermissions, PasswordConfirmation, Permission, PermissionsServiceProvider, Role, UNKNOWN_ROLE, ensure_may_grant,
+    ensure_may_grant_to,
 };
 
 /// Every statement from now on, lowercased.
@@ -93,6 +95,15 @@ fn assert_names_read_under_lock(statements: &[String], writing: &str) {
         Some(false),
         "the role names not read under a lock, in the transaction that writes: {statements:#?}"
     );
+}
+
+async fn root() -> laravel::Result<User> {
+    create!(User {
+        name: "Root",
+        password: "secret",
+        is_super_admin: true
+    })
+    .await
 }
 
 async fn admin() -> laravel::Result<User> {
@@ -257,6 +268,85 @@ async fn creating_or_renaming_a_role_reads_the_names_under_a_lock(app: Applicati
         .await
         .assert_ok();
     assert_names_read_under_lock(&taken(&statements), r#"update "roles""#);
+
+    Ok(())
+}
+
+/// Whether the statements hold roles for share, inside a transaction that hasn't committed yet.
+fn roles_held_in_the_transaction(statements: &[String]) -> bool {
+    let begin = statements.iter().position(|statement| statement == "begin");
+    let lock = statements.iter().position(|statement| {
+        statement.starts_with(r#"select "id" from "roles" where "id" in ("#) && statement.ends_with(" for share")
+    });
+    let commit = statements.iter().position(|statement| statement == "commit");
+
+    matches!((begin, lock, commit), (Some(begin), Some(lock), Some(commit)) if begin < lock && lock < commit)
+}
+
+#[laravel::test(app = common::create)]
+async fn the_roles_to_give_are_held_whoever_gives_them(_app: Application) -> laravel::Result<()> {
+    let root = root().await?;
+    let ada = admin().await?;
+    let sales = create!(Role { name: "Sales" }).await?;
+    let bob = User::named("Bob").await?;
+    bob.assign_role(&sales).await?;
+    let statements = record_statements();
+
+    db::transaction(async |_| ensure_may_grant(&root, std::slice::from_ref(&sales), &[]).await).await?;
+    let by_a_super_admin = taken(&statements);
+    assert!(
+        roles_held_in_the_transaction(&by_a_super_admin),
+        "{by_a_super_admin:#?}"
+    );
+
+    db::transaction(async |_| ensure_may_grant_to(&ada, &bob, std::slice::from_ref(&sales), &[]).await).await?;
+    let kept = taken(&statements);
+    assert!(roles_held_in_the_transaction(&kept), "{kept:#?}");
+
+    Ok(())
+}
+
+fn refusal(result: laravel::Result<()>) -> Vec<(String, String)> {
+    let Err(error) = result else {
+        return Vec::new();
+    };
+
+    error
+        .downcast_ref::<InvalidInput>()
+        .into_iter()
+        .flat_map(InvalidInput::errors)
+        .flat_map(|(field, messages)| messages.iter().map(move |message| (field.clone(), message.clone())))
+        .collect()
+}
+
+/// Another administrator deletes "Sales" and commits after the page loaded it, before it is given: the giving says
+/// the role is gone, instead of failing on the holder table's foreign key.
+#[laravel::test(app = common::create)]
+async fn a_role_deleted_after_it_was_loaded_is_unknown(_app: Application) -> laravel::Result<()> {
+    let root = root().await?;
+    let ada = admin().await?;
+    let support = create!(Role { name: "Support" }).await?;
+    let sales = create!(Role { name: "Sales" }).await?;
+    let bob = User::named("Bob").await?;
+    bob.assign_role(&support).await?;
+    let chosen = [support.clone(), sales.clone()];
+
+    db::table("roles").filter(col("id").eq(sales.id)).delete().await?;
+
+    let giving = async |by: &User| {
+        db::transaction(async |_| {
+            ensure_may_grant_to(by, &bob, &chosen, &[]).await?;
+            bob.sync_roles(&chosen).await
+        })
+        .await
+    };
+    let unknown = [("roles".to_owned(), UNKNOWN_ROLE.to_owned())];
+    assert_eq!(refusal(giving(&root).await), unknown);
+    assert_eq!(refusal(giving(&ada).await), unknown);
+    assert_eq!(refusal(bob.sync_roles(&chosen).await), unknown);
+
+    let held: Vec<i64> = bob.roles().await?.iter().map(|role| role.id).collect();
+    assert_eq!(held, [support.id]);
 
     Ok(())
 }

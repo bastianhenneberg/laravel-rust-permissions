@@ -229,7 +229,7 @@ role.sync_permissions(&[VIEW_CONTACTS]).await?;
 
 These change what they are told to. Where a person decides, check first that they may: `ensure_may_grant` refuses a permission they don't hold, `may_change` tells whether they may change an account at all, and `held_beyond` what stands in the way. The package's own routes do this already.
 
-Check and give in one transaction, the check first. `ensure_may_grant` holds the roles it looks at until that transaction ends, so nobody changes one of them between the check and the giving; outside it, the check reads a state the role may have left by the time you give it:
+Check and give in one transaction, the check first. `ensure_may_grant` holds the roles it is given until that transaction ends, whoever gives them, so nobody changes or deletes one of them between the check and the giving; a role deleted since you loaded it fails with `UNKNOWN_ROLE` on `roles`, as `sync_roles` does; outside it, the check reads a state the role may have left by the time you give it:
 
 ```rust,ignore
 db::transaction(async |_| {

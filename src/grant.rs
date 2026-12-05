@@ -24,18 +24,21 @@ pub const TAKING_EXCEEDS_OWN: &str = "You can only take away what you hold yours
 ///
 /// The user pages and roles of this package check it; an application calls it wherever it assigns roles or
 /// permissions, such as when it sets up an account. Call it in the transaction that gives them, before
-/// [`sync_roles`](HasPermissions::sync_roles): it holds the rows of `roles` until that transaction ends, so none of
-/// them changes between the check and the giving.
+/// [`sync_roles`](HasPermissions::sync_roles): it holds the rows of `roles` until that transaction ends, whoever gives
+/// them, so none of them changes or disappears between the check and the giving.
 ///
 /// # Errors
 ///
 /// A validation error with [`GRANT_EXCEEDS_OWN`] on `roles` when a role grants more, otherwise on `permissions`;
-/// or when the permissions can't be read.
+/// with [`UNKNOWN_ROLE`](crate::UNKNOWN_ROLE) on `roles` when one of them was deleted since it was loaded; or when
+/// the permissions can't be read.
 pub async fn ensure_may_grant(
     by: &impl HasPermissions,
     roles: &[Role],
     permissions: &[Permission],
 ) -> laravel::Result<()> {
+    Role::hold_for_giving(roles.iter().map(|role| role.id)).await?;
+
     ensure_may_grant_for(Actor::of(by), roles, permissions).await
 }
 
@@ -43,7 +46,8 @@ pub async fn ensure_may_grant(
 /// count, so keeping what it has needs nothing of `by`.
 ///
 /// Giving yourself a role or permission you don't hold through another is so refused as well. Pass `roles` and
-/// `permissions` as the change will set them.
+/// `permissions` as the change will set them; all of `roles` are held, those kept too, as `sync_roles` gives them
+/// again.
 ///
 /// # Errors
 ///
@@ -76,7 +80,9 @@ pub async fn ensure_may_grant_to(
         .copied()
         .collect();
 
-    ensure_may_grant(by, &added_roles, &added_permissions).await
+    Role::hold_for_giving(roles.iter().map(|role| role.id)).await?;
+
+    ensure_may_grant_for(Actor::of(by), &added_roles, &added_permissions).await
 }
 
 /// Whether `a` and `b` are the same holder: of the same kind, with the same key. A user and a service account with
@@ -108,13 +114,11 @@ pub(crate) async fn ensure_may_grant_for(
     Ok(())
 }
 
-/// Every permission these roles grant, in one query however many roles. Holds the roles as they are until the
-/// transaction ends, so what is checked is what is given.
+/// Every permission these roles grant, in one query however many roles.
 async fn granted_by(roles: &[Role]) -> laravel::Result<BTreeSet<Permission>> {
     if roles.is_empty() {
         return Ok(BTreeSet::new());
     }
-    Role::hold_for_giving(roles.iter().map(|role| role.id)).await?;
     let catalog = laravel::resolve::<Catalog>().await?;
     if roles.iter().any(|role| role.is_system) {
         return Ok(catalog.all().collect());
