@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Security
+
+- Changing or deleting a role on the role routes no longer slips past the password when someone is given the role at the same moment. They asked whether anyone holds the role before their transaction and without a lock, so a role given in between changed without confirmation, and its new holder gained what nobody confirmed. Now they lock the role's row and ask again in the transaction that changes it: a giving that comes first is counted once it commits and the change then asks for `current_password`; one that comes later waits until the change is done.
+- A `current_password` sent to `PUT` or `DELETE` on a role is checked even where the change wouldn't need it, so a client that sends it along isn't asked for it again when someone is given the role meanwhile. A wrong one fails on `current_password` as it does where it's needed.
+- `HasPermissions::sync_roles` holds the rows of the roles it gives before it touches the holder's own, so it waits for such a change instead of meeting it halfway.
+
 ## 0.2.0 – 2026-12-05
 
 Changing what anyone may do through a role takes the password of whoever changes it, as giving roles and permissions does elsewhere in an application.

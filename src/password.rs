@@ -76,13 +76,20 @@ impl Passwords {
 
     /// Fails on `current_password` unless `password` is given and the application accepts it.
     pub(crate) async fn confirm(&self, request: &Request, password: Option<&Password>) -> laravel::Result<()> {
-        let Some(confirmation) = &self.0 else {
-            return Err(laravel::Error::msg(CONFIRMATION_MISSING));
-        };
-        let Some(password) = password else {
-            invalid!(current_password => PASSWORD_REQUIRED);
+        let (Some(confirmation), Some(password)) = (&self.0, password) else {
+            return self.require();
         };
 
         confirmation.confirm(request, password).await
+    }
+
+    /// Fails as [`confirm`](Self::confirm) does without a password: for a change that turns out to need one only
+    /// after the password was looked at.
+    pub(crate) fn require(&self) -> laravel::Result<()> {
+        if self.0.is_none() {
+            return Err(laravel::Error::msg(CONFIRMATION_MISSING));
+        }
+
+        invalid!(current_password => PASSWORD_REQUIRED);
     }
 }

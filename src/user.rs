@@ -10,7 +10,8 @@ use crate::{Permission, Role, holdings};
 /// brings its own two tables with a foreign key to it, so deleting the holder deletes its entries too.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct HolderTables {
-    /// The table pairing the holder with roles: `key` and `role_id`.
+    /// The table pairing the holder with roles: `key` and `role_id`, a foreign key to `roles`. Changing a role
+    /// relies on that key to make someone given the role meanwhile wait.
     pub roles: &'static str,
     /// The table of permissions given directly: `key` and `permission`.
     pub permissions: &'static str,
@@ -169,6 +170,10 @@ pub trait HasPermissions: Sync {
     }
 
     /// Replace the holder's roles with exactly these, all or nothing.
+    ///
+    /// Holds the rows of these roles until the transaction ends, before it touches the holder's own: changing or
+    /// deleting one of them meanwhile waits, and the role pages see the new holder when they ask whether anyone holds
+    /// it.
     fn sync_roles(&self, roles: &[Role]) -> impl Future<Output = laravel::Result<()>> + Send {
         async move {
             let tables = self.holder_tables();
@@ -176,6 +181,13 @@ pub trait HasPermissions: Sync {
             let role_ids: BTreeSet<i64> = roles.iter().map(|role| role.id).collect();
 
             db::transaction(async |_| {
+                if !role_ids.is_empty() {
+                    db::table("roles")
+                        .filter(col("id").is_in(role_ids.iter().copied().collect::<Vec<_>>()))
+                        .shared_lock()
+                        .pluck::<i64>("id")
+                        .await?;
+                }
                 db::table(tables.roles).filter(col(tables.key).eq(id)).delete().await?;
                 if !role_ids.is_empty() {
                     let rows: Vec<Values> = role_ids

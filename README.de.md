@@ -277,7 +277,7 @@ pub async fn store(auth: Auth<User>, Valid(input): Valid<RoleInput>) -> laravel:
 }
 ```
 
-`update_as` und `delete_as` ändern und löschen eine Rolle genauso, und `user.sync_roles(..)` vergibt Rollen, nachdem `may_change` gesagt hat, dass die Person darf. Bevor du die Rechte einer vergebenen Rolle änderst oder sie löschst, prüfe das Passwort wie die Routen des Pakets. Die Routen lesen es aus eigenen Bodys, `roles::RoleForm` für `PUT` und `roles::RoleDeletion` für `DELETE`; `RoleInput` bleibt die Rolle allein.
+`update_as` und `delete_as` ändern und löschen eine Rolle genauso, und `user.sync_roles(..)` vergibt Rollen, nachdem `may_change` gesagt hat, dass die Person darf. Bevor du die Rechte einer vergebenen Rolle änderst oder sie löschst, prüfe das Passwort wie die Routen des Pakets, und frage in der Transaktion, die die Rolle ändert, nachdem du ihre Zeile gesperrt hast (`db::table("roles").filter(col("id").eq(role.id)).lock_for_update()`), ob jemand sie hat. So zählt auch, wem die Rolle in diesem Moment gegeben wird. Die Routen lesen es aus eigenen Bodys, `roles::RoleForm` für `PUT` und `roles::RoleDeletion` für `DELETE`; `RoleInput` bleibt die Rolle allein.
 
 ## Aktualisieren
 

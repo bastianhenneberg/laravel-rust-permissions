@@ -122,6 +122,35 @@ async fn deleting_a_held_role_takes_the_password(app: Application) -> laravel::R
     Ok(())
 }
 
+// Checked before the save, so it counts even when someone is given the role while it's saved...
+#[laravel::test(app = common::create)]
+async fn a_password_sent_along_is_checked_where_none_is_needed(app: Application) -> laravel::Result<()> {
+    let ada = admin().await?;
+    let support = create!(Role { name: "Support" }).await?;
+
+    app.put(format!("/admin/roles/{}", support.id))
+        .acting_as(&ada)
+        .json(json!({ "name": "Support", "permissions": ["crm.contacts.view"], "current_password": "wrong" }))
+        .await
+        .assert_invalid_messages(&[("current_password", WRONG_PASSWORD)]);
+    app.delete(format!("/admin/roles/{}", support.id))
+        .acting_as(&ada)
+        .json(json!({ "current_password": "wrong" }))
+        .await
+        .assert_invalid_messages(&[("current_password", WRONG_PASSWORD)]);
+    assert_eq!(support.permissions().await?, Vec::<String>::new());
+    app.assert_model_exists(&support).await;
+
+    app.put(format!("/admin/roles/{}", support.id))
+        .acting_as(&ada)
+        .json(json!({ "name": "Support", "permissions": ["crm.contacts.view"], "current_password": "secret" }))
+        .await
+        .assert_ok();
+    assert_eq!(support.permissions().await?, ["crm.contacts.view"]);
+
+    Ok(())
+}
+
 #[laravel::test(app = without_password_check)]
 async fn without_the_applications_password_check_a_held_role_keeps_its_permissions(
     app: Application,

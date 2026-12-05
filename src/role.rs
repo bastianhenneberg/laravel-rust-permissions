@@ -271,6 +271,21 @@ impl Role {
         Ok(by_holder)
     }
 
+    /// Locks the role's row until the transaction ends, so whether anyone holds it stays true while it changes:
+    /// giving someone the role checks that row for the foreign key of their holder table and so waits, and a giving
+    /// that came first is counted once it commits. The row comes first, the holder tables after it, in every
+    /// transaction that does both, so none of them waits on another in a circle. Locking the role's rows in the holder
+    /// tables wouldn't do, as a new holder's row isn't there yet to lock.
+    pub(crate) async fn lock_for_change(&self) -> laravel::Result<()> {
+        db::table("roles")
+            .filter(col("id").eq(self.id))
+            .lock_for_update()
+            .pluck::<i64>("id")
+            .await?;
+
+        Ok(())
+    }
+
     /// Whether anyone holds the role: a user, or a holder of a kind the application named with
     /// [`other_holders`](crate::PermissionsServiceProvider::other_holders).
     pub(crate) async fn is_held(&self) -> laravel::Result<bool> {

@@ -254,7 +254,8 @@ pub async fn edit(catalog: Inject<Catalog>, role: Role) -> laravel::Result<inert
 ///
 /// Undone when it would take a [kept permission](crate::PermissionsServiceProvider::keep_for_self) from the
 /// person saving it, refused for a system role. Changing the permissions of a role someone holds needs
-/// `current_password` ([`confirm_passwords_with`](crate::PermissionsServiceProvider::confirm_passwords_with)).
+/// `current_password` ([`confirm_passwords_with`](crate::PermissionsServiceProvider::confirm_passwords_with)); one
+/// that is sent is checked in any case.
 pub async fn update(mut role: Role, input: ValidRequest<RoleForm>) -> laravel::Result<Response> {
     let (form, request) = input.into_parts();
     let (form, current_password) = form.into_parts();
@@ -265,12 +266,24 @@ pub async fn update(mut role: Role, input: ValidRequest<RoleForm>) -> laravel::R
     }
 
     let acting = Some(laravel::resolve::<KeptForSelf>().await?.acting(&request).await?);
-    let before = role.permissions().await?;
-    if role.changes_access(&form, &before).await? {
-        let passwords = laravel::resolve::<Passwords>().await?;
+    let passwords = laravel::resolve::<Passwords>().await?;
+    // A password is looked at before the transaction, so a wrong guess the application counts isn't undone with it...
+    let confirmed = current_password.is_some() || role.changes_access(&form, &role.permissions().await?).await?;
+    if confirmed {
         passwords.confirm(&request, current_password.as_ref()).await?;
     }
-    role.update_from(acting, form, before).await?;
+
+    db::transaction(async |_| {
+        role.lock_for_change().await?;
+        let before = role.permissions().await?;
+        // ...and asked again under the lock: someone given the role meanwhile gains what nobody confirmed.
+        if !confirmed && role.changes_access(&form, &before).await? {
+            passwords.require()?;
+        }
+
+        Box::pin(role.update_from(acting, form, before)).await
+    })
+    .await?;
 
     #[cfg(feature = "ui")]
     if !request.wants_json() {
@@ -328,7 +341,8 @@ pub struct RoleDeletion {
 /// `DELETE /roles/{role}`: delete the role; its holders lose what it granted.
 ///
 /// Undone when it would take a [kept permission](crate::PermissionsServiceProvider::keep_for_self) from the
-/// person deleting it, refused for a system role. Needs `current_password` when someone holds the role.
+/// person deleting it, refused for a system role. Needs `current_password` when someone holds the role; one that is
+/// sent is checked in any case.
 pub async fn destroy(role: Role, input: ValidRequest<RoleDeletion>) -> laravel::Result<Response> {
     let (deletion, request) = input.into_parts();
     // A JSON client gets the role's validation error from `delete_for`.
@@ -338,11 +352,22 @@ pub async fn destroy(role: Role, input: ValidRequest<RoleDeletion>) -> laravel::
     }
 
     let acting = Some(laravel::resolve::<KeptForSelf>().await?.acting(&request).await?);
-    if !role.is_system && role.is_held().await? {
-        let passwords = laravel::resolve::<Passwords>().await?;
+    let passwords = laravel::resolve::<Passwords>().await?;
+    // As in `update`: the password before the transaction, whether it's needed once more under the lock.
+    let confirmed = deletion.current_password.is_some() || (!role.is_system && role.is_held().await?);
+    if confirmed {
         passwords.confirm(&request, deletion.current_password.as_ref()).await?;
     }
-    role.delete_for(acting).await?;
+
+    db::transaction(async |_| {
+        role.lock_for_change().await?;
+        if !confirmed && !role.is_system && role.is_held().await? {
+            passwords.require()?;
+        }
+
+        Box::pin(role.delete_for(acting)).await
+    })
+    .await?;
 
     #[cfg(feature = "ui")]
     if !request.wants_json() {
