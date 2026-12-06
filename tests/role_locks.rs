@@ -4,13 +4,16 @@
 //!
 //! All queries of a test run over one connection, so two requests can't race here: the tests record the SQL and
 //! check the order of the statements instead. Its own file, as `db::listen` hears every query of the binary.
+//!
+//! MySQL locks the same rows as PostgreSQL, so the statements are compared in PostgreSQL's words. SQLite writes one
+//! transaction at a time and locks no rows: the tests of row locks have nothing to check there.
 
 mod common;
 
 use std::sync::{Arc, Mutex, PoisonError};
 
 use common::{MANAGE_ROLES, ROBOT_TABLES, User, VIEW_CONTACTS, catalog};
-use laravel::db::{self, col};
+use laravel::db::{self, Driver, col};
 use laravel::hash::Password;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -20,18 +23,24 @@ use laravel_rust_permissions::{
     ensure_may_grant_to,
 };
 
-/// Every statement from now on, lowercased.
+/// Every statement from now on, lowercased, with MySQL's quotes and shared lock written as PostgreSQL writes them.
 fn record_statements() -> Arc<Mutex<Vec<String>>> {
     let statements = Arc::new(Mutex::new(Vec::new()));
     let recorded = Arc::clone(&statements);
     db::listen(move |query| {
-        recorded
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(query.sql.to_lowercase());
+        let statement = query
+            .sql
+            .to_lowercase()
+            .replace('`', "\"")
+            .replace(" lock in share mode", " for share");
+        recorded.lock().unwrap_or_else(PoisonError::into_inner).push(statement);
     });
 
     statements
+}
+
+fn driver() -> laravel::Result<Driver> {
+    Ok(db::default_connection()?.driver())
 }
 
 fn taken(statements: &Mutex<Vec<String>>) -> Vec<String> {
@@ -66,8 +75,9 @@ fn assert_held_asked_under_lock(statements: &[String], writing: &str) {
     );
 }
 
-/// Fails unless, in one transaction, the role names are locked, then read, then `writing` runs.
-fn assert_names_read_under_lock(statements: &[String], writing: &str) {
+/// Fails unless, in one transaction, the role names are locked, then read, then `writing` runs. Only PostgreSQL has a
+/// lock for them; elsewhere they are read in the transaction that writes.
+fn assert_names_read_under_lock(statements: &[String], writing: &str, driver: Driver) {
     let after = |from: usize, found: &dyn Fn(&str) -> bool| {
         statements[from..]
             .iter()
@@ -75,11 +85,14 @@ fn assert_names_read_under_lock(statements: &[String], writing: &str) {
             .map(|at| from + at)
     };
     let begin = after(0, &|statement| statement == "begin");
-    let lock = begin.and_then(|begin| {
-        after(begin, &|statement| {
-            statement.starts_with("select pg_advisory_xact_lock(")
-        })
-    });
+    let lock = match driver {
+        Driver::Postgres => begin.and_then(|begin| {
+            after(begin, &|statement| {
+                statement.starts_with("select pg_advisory_xact_lock(")
+            })
+        }),
+        _ => begin,
+    };
     let read = lock.and_then(|lock| {
         after(lock, &|statement| {
             statement.starts_with(r#"select "roles"."name" from "roles""#)
@@ -116,6 +129,9 @@ async fn admin() -> laravel::Result<User> {
 
 #[laravel::test(app = common::create)]
 async fn changing_a_role_asks_whether_anyone_holds_it_under_a_lock(app: Application) -> laravel::Result<()> {
+    if driver()? == Driver::Sqlite {
+        return Ok(());
+    }
     let ada = admin().await?;
     let support = create!(Role { name: "Support" }).await?;
     let statements = record_statements();
@@ -134,6 +150,9 @@ async fn changing_a_role_asks_whether_anyone_holds_it_under_a_lock(app: Applicat
 
 #[laravel::test(app = common::create)]
 async fn deleting_a_role_asks_whether_anyone_holds_it_under_a_lock(app: Application) -> laravel::Result<()> {
+    if driver()? == Driver::Sqlite {
+        return Ok(());
+    }
     let ada = admin().await?;
     let support = create!(Role { name: "Support" }).await?;
     let statements = record_statements();
@@ -152,6 +171,9 @@ async fn deleting_a_role_asks_whether_anyone_holds_it_under_a_lock(app: Applicat
 
 #[laravel::test(app = common::create)]
 async fn giving_roles_locks_them_before_the_holders_rows(_app: Application) -> laravel::Result<()> {
+    if driver()? == Driver::Sqlite {
+        return Ok(());
+    }
     let sales = create!(Role { name: "Sales" }).await?;
     let support = create!(Role { name: "Support" }).await?;
     let bob = User::named("Bob").await?;
@@ -178,6 +200,9 @@ async fn giving_roles_locks_them_before_the_holders_rows(_app: Application) -> l
 
 #[laravel::test(app = common::create)]
 async fn checking_what_roles_grant_holds_them_until_they_are_given(_app: Application) -> laravel::Result<()> {
+    if driver()? == Driver::Sqlite {
+        return Ok(());
+    }
     let ada = admin().await?;
     let sales = create!(Role { name: "Sales" }).await?;
     sales.grant(&VIEW_CONTACTS).await?;
@@ -259,7 +284,7 @@ async fn creating_or_renaming_a_role_reads_the_names_under_a_lock(app: Applicati
         .json(json!({ "name": "Support", "permissions": [] }))
         .await
         .assert_created();
-    assert_names_read_under_lock(&taken(&statements), r#"insert into "roles""#);
+    assert_names_read_under_lock(&taken(&statements), r#"insert into "roles""#, driver()?);
 
     let support = Role::query().first_or_fail().await?;
     app.put(format!("/admin/roles/{}", support.id))
@@ -267,7 +292,7 @@ async fn creating_or_renaming_a_role_reads_the_names_under_a_lock(app: Applicati
         .json(json!({ "name": "Helpdesk", "permissions": [] }))
         .await
         .assert_ok();
-    assert_names_read_under_lock(&taken(&statements), r#"update "roles""#);
+    assert_names_read_under_lock(&taken(&statements), r#"update "roles""#, driver()?);
 
     Ok(())
 }
@@ -285,6 +310,9 @@ fn roles_held_in_the_transaction(statements: &[String]) -> bool {
 
 #[laravel::test(app = common::create)]
 async fn the_roles_to_give_are_held_whoever_gives_them(_app: Application) -> laravel::Result<()> {
+    if driver()? == Driver::Sqlite {
+        return Ok(());
+    }
     let root = root().await?;
     let ada = admin().await?;
     let sales = create!(Role { name: "Sales" }).await?;

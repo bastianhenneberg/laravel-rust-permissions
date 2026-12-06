@@ -29,7 +29,7 @@ if user.has_permission(&VIEW_CONTACTS).await? {
 
 - Rust 1.99 oder neuer
 - `laravel-rust` 0.2 mit einem Datenbanktreiber
-- Eine Tabelle `users` mit `id`, auf die `user_roles` und `user_permissions` zeigen. Die Tests laufen auf PostgreSQL.
+- Eine Tabelle `users` mit `id`, auf die `user_roles` und `user_permissions` zeigen. Getestet sind PostgreSQL, MySQL und SQLite, MySQL als 8.4; MariaDB nimmt das SQL von MySQL, ohne eigene Tests.
 
 | Feature | Standard | Was es tut |
 | --- | --- | --- |
@@ -363,17 +363,17 @@ Sonst ändert sich für deinen eigenen Code nichts: `RoleInput` und die Funktion
 
 - **Ein Guard.** Rollen gehören der Anwendung, nicht einem Guard oder einem Team.
 - **Keine Platzhalter.** `crm.*` ist ein Name wie jeder andere, kein Muster.
-- **Verwechselbare Namen, gleichzeitig gespeichert, außerhalb von PostgreSQL.** Der Name einer Rolle darf nicht wie der einer anderen aussehen (die Skeletons aus [Unicode Technical Standard #39](https://www.unicode.org/reports/tr39/#Confusable_Detection), mit Leerzeichen, wie eine Seite sie zeigt): „Аdmin“ mit kyrillischem „А“ ist vergeben, wenn es „Admin“ gibt. Der Standard hält auch „Kem“ für „Kern“ („rn“ sieht aus wie „m“); so ein Paar braucht einen anderen Namen. Unter PostgreSQL warten Anlegen und Umbenennen unter einer Advisory-Sperre aufeinander, so kommen auch zwei gleichzeitig gespeicherte Rollen nicht daran vorbei; das ist getestet. SQLite schreibt nur eine Transaktion zur Zeit, die Tests des Pakets laufen aber nicht auf SQLite, und das zweite Speichern kann dort mit einem Datenbankfehler statt `NAME_TAKEN` scheitern. Unter MySQL und MariaDB nimmt das Paket keine Sperre, dort können zwei gleichzeitig gespeicherte Rollen beide durchkommen.
+- **Verwechselbare Namen, gleichzeitig gespeichert, außerhalb von PostgreSQL.** Der Name einer Rolle darf nicht wie der einer anderen aussehen (die Skeletons aus [Unicode Technical Standard #39](https://www.unicode.org/reports/tr39/#Confusable_Detection), mit Leerzeichen, wie eine Seite sie zeigt): „Аdmin“ mit kyrillischem „А“ ist vergeben, wenn es „Admin“ gibt. Der Standard hält auch „Kem“ für „Kern“ („rn“ sieht aus wie „m“); so ein Paar braucht einen anderen Namen. Unter PostgreSQL warten Anlegen und Umbenennen unter einer Advisory-Sperre aufeinander, so kommen auch zwei gleichzeitig gespeicherte Rollen nicht daran vorbei; das ist getestet. SQLite schreibt nur eine Transaktion zur Zeit, und das zweite Speichern kann dort mit einem Datenbankfehler statt `NAME_TAKEN` scheitern. Unter MySQL und MariaDB nimmt das Paket keine Sperre, dort können zwei gleichzeitig gespeicherte Rollen beide durchkommen.
 
 ## Entwickeln
 
 ```sh
 cargo clippy --all-targets --all-features --locked -- -D warnings
-cargo test --all-features --locked             # braucht PostgreSQL unter DATABASE_URL
+cargo test --all-features --locked             # gegen die Datenbank unter DATABASE_URL: postgres://, mysql:// oder sqlite://
 cargo test --no-default-features --locked      # nur der Kern
 PERMISSIONS_BLESS=1 cargo test --all-features --test typescript   # die TypeScript-Fixture nach einer gewollten Änderung neu schreiben
 cargo deny check
-scripts/rust-like-ci.sh                        # die Rust-Jobs der CI mit deren Rust-Versionen, in Docker, mit eigenem PostgreSQL
+scripts/rust-like-ci.sh                        # die Rust-Jobs der CI mit deren Rust-Versionen, in Docker, mit eigenem PostgreSQL, MySQL und SQLite
 npm ci && npm run types:check && npm run check && npm test   # die Seiten, gegen Platzhalter für shadcn/ui
 ```
 

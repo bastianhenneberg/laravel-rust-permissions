@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+
+- On MySQL and MariaDB, a role's name is compared exactly, as on PostgreSQL and SQLite. The column took the table's
+  collation, by default one that ignores case and accents: a role "admin" next to "Admin" failed with a server error
+  instead of being created, and the console commands that take a role by name found "Admin" when given "admin". A new
+  migration gives `roles.name` the collation `utf8mb4_bin` on MySQL and MariaDB and changes nothing elsewhere; names
+  that look alike stay taken, as the package checks them itself. Run `laravel migrate`.
+
+### Changed
+
+- Tested on PostgreSQL, MySQL 8.4 and SQLite: CI runs the tests on all three, and so does `scripts/rust-like-ci.sh`.
+
 ## 0.3.1 – 2026-12-05
 
 The TypeScript of what the pages show comes from the same types serde sends, for an application that types its pages

@@ -29,7 +29,7 @@ if user.has_permission(&VIEW_CONTACTS).await? {
 
 - Rust 1.99 or newer
 - `laravel-rust` 0.2 with a database driver
-- A `users` table with an `id`, which `user_roles` and `user_permissions` point to. The tests run on PostgreSQL.
+- A `users` table with an `id`, which `user_roles` and `user_permissions` point to. PostgreSQL, MySQL and SQLite are tested, MySQL as 8.4; MariaDB takes MySQL's SQL, without tests of its own.
 
 | Feature | Default | What it does |
 | --- | --- | --- |
@@ -363,17 +363,17 @@ Nothing else changes for code of your own: `RoleInput` and the functions such as
 
 - **One guard.** Roles belong to the application, not to a guard or a team.
 - **No wildcards.** `crm.*` is a name like any other, not a pattern.
-- **Look-alike names, saved at the same moment, outside PostgreSQL.** A role's name may not look like another's (the skeletons of [Unicode Technical Standard #39](https://www.unicode.org/reports/tr39/#Confusable_Detection), with spaces as a page shows them): "Аdmin" with a Cyrillic "А" is taken when "Admin" exists. The standard also takes "Kem" for "Kern" ("rn" looks like "m"), so such a pair needs another name. On PostgreSQL creating and renaming wait for each other under an advisory lock, so two roles saved at the same moment can't get round it; that is tested. On SQLite the database writes one transaction at a time, but this package's tests don't run on SQLite, and the second save may fail with a database error instead of `NAME_TAKEN`. On MySQL and MariaDB the package takes no lock, so two roles saved at the same moment can both get through.
+- **Look-alike names, saved at the same moment, outside PostgreSQL.** A role's name may not look like another's (the skeletons of [Unicode Technical Standard #39](https://www.unicode.org/reports/tr39/#Confusable_Detection), with spaces as a page shows them): "Аdmin" with a Cyrillic "А" is taken when "Admin" exists. The standard also takes "Kem" for "Kern" ("rn" looks like "m"), so such a pair needs another name. On PostgreSQL creating and renaming wait for each other under an advisory lock, so two roles saved at the same moment can't get round it; that is tested. On SQLite the database writes one transaction at a time, and the second save may fail with a database error instead of `NAME_TAKEN`. On MySQL and MariaDB the package takes no lock, so two roles saved at the same moment can both get through.
 
 ## Developing
 
 ```sh
 cargo clippy --all-targets --all-features --locked -- -D warnings
-cargo test --all-features --locked             # needs PostgreSQL at DATABASE_URL
+cargo test --all-features --locked             # against the database at DATABASE_URL: postgres://, mysql:// or sqlite://
 cargo test --no-default-features --locked      # the core alone
 PERMISSIONS_BLESS=1 cargo test --all-features --test typescript   # rewrite the TypeScript fixture after an intended change
 cargo deny check
-scripts/rust-like-ci.sh                        # CI's Rust jobs with the Rust CI pins, in Docker, with its own PostgreSQL
+scripts/rust-like-ci.sh                        # CI's Rust jobs with the Rust CI pins, in Docker, with its own PostgreSQL, MySQL and SQLite
 npm ci && npm run types:check && npm run check && npm test   # the pages, against stand-ins for shadcn/ui
 ```
 
