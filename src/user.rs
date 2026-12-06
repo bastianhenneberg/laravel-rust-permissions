@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use laravel::db::{self, Values, col};
 
+use crate::events::{DirectPermissionsChanged, RolesChanged};
 use crate::{Catalog, Permission, Role, holdings};
 
 /// Where a kind of holder keeps its roles and its direct permissions: two tables keyed by the holder.
@@ -149,9 +150,14 @@ pub trait HasPermissions: Sync {
             let tables = self.holder_tables();
             let id = self.permission_holder_id();
 
-            db::table(tables.roles)
-                .insert_or_ignore(Values::new().set(tables.key, id).set("role_id", role.id))
-                .await?;
+            db::transaction(async |_| {
+                let before = role_names(self).await?;
+                db::table(tables.roles)
+                    .insert_or_ignore(Values::new().set(tables.key, id).set("role_id", role.id))
+                    .await?;
+                roles_changed(self, before).await
+            })
+            .await?;
             holdings::forget(holdings::key(self)).await;
 
             Ok(())
@@ -163,10 +169,15 @@ pub trait HasPermissions: Sync {
         async move {
             let tables = self.holder_tables();
 
-            db::table(tables.roles)
-                .filter(col(tables.key).eq(self.permission_holder_id()) & col("role_id").eq(role.id))
-                .delete()
-                .await?;
+            db::transaction(async |_| {
+                let before = role_names(self).await?;
+                db::table(tables.roles)
+                    .filter(col(tables.key).eq(self.permission_holder_id()) & col("role_id").eq(role.id))
+                    .delete()
+                    .await?;
+                roles_changed(self, before).await
+            })
+            .await?;
             holdings::forget(holdings::key(self)).await;
 
             Ok(())
@@ -186,6 +197,7 @@ pub trait HasPermissions: Sync {
 
             db::transaction(async |_| {
                 Role::hold_for_giving(role_ids.iter().copied()).await?;
+                let before = role_names(self).await?;
                 db::table(tables.roles).filter(col(tables.key).eq(id)).delete().await?;
                 if !role_ids.is_empty() {
                     let rows: Vec<Values> = role_ids
@@ -195,7 +207,7 @@ pub trait HasPermissions: Sync {
                     db::table(tables.roles).insert(rows).await?;
                 }
 
-                Ok(())
+                roles_changed(self, before).await
             })
             .await?;
             holdings::forget(holdings::key(self)).await;
@@ -210,9 +222,14 @@ pub trait HasPermissions: Sync {
             let tables = self.holder_tables();
             let id = self.permission_holder_id();
 
-            db::table(tables.permissions)
-                .insert_or_ignore(Values::new().set(tables.key, id).set("permission", permission.name()))
-                .await?;
+            db::transaction(async |_| {
+                let before = self.direct_permissions().await?;
+                db::table(tables.permissions)
+                    .insert_or_ignore(Values::new().set(tables.key, id).set("permission", permission.name()))
+                    .await?;
+                direct_permissions_changed(self, before).await
+            })
+            .await?;
             holdings::forget(holdings::key(self)).await;
 
             Ok(())
@@ -224,10 +241,15 @@ pub trait HasPermissions: Sync {
         async move {
             let tables = self.holder_tables();
 
-            db::table(tables.permissions)
-                .filter(col(tables.key).eq(self.permission_holder_id()) & col("permission").eq(permission.name()))
-                .delete()
-                .await?;
+            db::transaction(async |_| {
+                let before = self.direct_permissions().await?;
+                db::table(tables.permissions)
+                    .filter(col(tables.key).eq(self.permission_holder_id()) & col("permission").eq(permission.name()))
+                    .delete()
+                    .await?;
+                direct_permissions_changed(self, before).await
+            })
+            .await?;
             holdings::forget(holdings::key(self)).await;
 
             Ok(())
@@ -242,6 +264,7 @@ pub trait HasPermissions: Sync {
             let names: BTreeSet<&str> = permissions.iter().map(Permission::name).collect();
 
             db::transaction(async |_| {
+                let before = self.direct_permissions().await?;
                 db::table(tables.permissions)
                     .filter(col(tables.key).eq(id))
                     .delete()
@@ -254,7 +277,7 @@ pub trait HasPermissions: Sync {
                     db::table(tables.permissions).insert(rows).await?;
                 }
 
-                Ok(())
+                direct_permissions_changed(self, before).await
             })
             .await?;
             holdings::forget(holdings::key(self)).await;
@@ -262,4 +285,47 @@ pub trait HasPermissions: Sync {
             Ok(())
         }
     }
+}
+
+/// The names of the roles `holder` holds, sorted.
+async fn role_names<H: HasPermissions + ?Sized>(holder: &H) -> laravel::Result<Vec<String>> {
+    Ok(holder.roles().await?.into_iter().map(|role| role.name).collect())
+}
+
+/// Dispatches [`RolesChanged`] when `holder`'s roles, `before` as they were, differ now.
+async fn roles_changed<H: HasPermissions + ?Sized>(holder: &H, before: Vec<String>) -> laravel::Result<()> {
+    let after = role_names(holder).await?;
+    if before == after {
+        return Ok(());
+    }
+
+    RolesChanged {
+        holder: holder.holder_tables(),
+        holder_id: holder.permission_holder_id(),
+        before,
+        after,
+    }
+    .dispatch()
+    .await
+}
+
+/// Dispatches [`DirectPermissionsChanged`] when the permissions given to `holder` directly, `before` as they were,
+/// differ now.
+async fn direct_permissions_changed<H: HasPermissions + ?Sized>(
+    holder: &H,
+    before: BTreeSet<Permission>,
+) -> laravel::Result<()> {
+    let after = holder.direct_permissions().await?;
+    if before == after {
+        return Ok(());
+    }
+
+    DirectPermissionsChanged {
+        holder: holder.holder_tables(),
+        holder_id: holder.permission_holder_id(),
+        before: before.into_iter().collect(),
+        after: after.into_iter().collect(),
+    }
+    .dispatch()
+    .await
 }

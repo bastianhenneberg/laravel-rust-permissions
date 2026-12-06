@@ -241,6 +241,29 @@ db::transaction(async |_| {
 .await?;
 ```
 
+## Events
+
+Each change of a role or of what someone holds dispatches an event from `laravel_rust_permissions::events`, inside the
+transaction that makes it, and only when something changed: `RoleCreated`, `RoleUpdated` and `RoleDeleted` with the
+role's name and permissions before and after, `RolesChanged` and `DirectPermissionsChanged` with the holder's kind (its
+`HolderTables`), key, and what it held before and after. They come from the package's pages and console commands and
+from the methods above alike. Listen with `#[listener(at_dispatch)]` to act in the same transaction, such as to write an
+audit log entry that stays or goes with the change:
+
+```rust,ignore
+use laravel::event::{Event, listener};
+use laravel_rust_permissions::events::RoleUpdated;
+
+#[listener(at_dispatch)]
+pub async fn note_role_change(event: Event<RoleUpdated>) -> laravel::Result<()> {
+    tracing::info!(role = event.role_id, from = %event.before.name, to = %event.after.name, "role changed");
+    Ok(())
+}
+```
+
+An event doesn't say who made the change: the listener runs in the request, command or job that made it, and reads that
+from there.
+
 ## The routes
 
 | Method | Path | With `ui` | As JSON |

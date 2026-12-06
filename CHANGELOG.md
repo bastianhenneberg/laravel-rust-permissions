@@ -4,6 +4,28 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.3.3 – unreleased
+
+Changes to roles and to what someone holds are told as events, for an audit log or anything else that needs to know.
+
+### Added
+
+- The module `events`: `RoleCreated`, `RoleUpdated` and `RoleDeleted` with the role's name and permissions
+  (`RoleState`) before and after; `RolesChanged` and `DirectPermissionsChanged` with the holder's `HolderTables`, key,
+  and the roles or direct permissions before and after. Each is dispatched inside the transaction of the change, only
+  when something changed, from the role pages and console commands as from `Role::create_as`, `update_as`,
+  `change_as`, `delete_as`, `grant`, `revoke`, `sync_permissions` and the `HasPermissions` methods that give and take.
+  A listener with `#[listener(at_dispatch)]` acts in that transaction: an error it returns undoes the change.
+
+### Changed
+
+- `Role::grant` and `Role::revoke` and the `HasPermissions` methods that give or take one role or permission run in a
+  transaction of their own and read what was held before, one query more each, to tell whether anything changed.
+
+### Semver
+
+A patch release: the module and its types are new, the events `#[non_exhaustive]`; no signature changed.
+
 ## 0.3.2 – 2026-12-06
 
 On MySQL and MariaDB role names tell case and accents apart, as on PostgreSQL and SQLite.

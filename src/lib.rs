@@ -20,6 +20,7 @@ mod access;
 mod actor;
 mod catalog;
 mod commands;
+pub mod events;
 mod grant;
 mod holdings;
 mod kept;

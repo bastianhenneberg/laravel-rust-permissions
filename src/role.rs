@@ -8,6 +8,7 @@ use laravel::validation::{Field, RuleError, Sometimes, ValidationRule, invalid};
 use unicode_security::skeleton;
 
 use crate::actor::Actor;
+use crate::events::{RoleCreated, RoleDeleted, RoleState, RoleUpdated};
 use crate::grant::{ensure_may_grant_for, ensure_may_take_for};
 use crate::kept::KeptForSelf;
 use crate::user::Holders;
@@ -154,7 +155,13 @@ impl Role {
             lock_names().await?;
             ensure_name_free(&input.name, None).await?;
             let role = create!(Role { name: input.name }).await?;
-            role.sync_permissions(&permissions).await?;
+            role.store_permissions(&permissions).await?;
+            RoleCreated {
+                role_id: role.id,
+                role: RoleState::new(&role.name, permissions),
+            }
+            .dispatch()
+            .await?;
 
             Ok(role)
         })
@@ -210,10 +217,12 @@ impl Role {
             .collect();
         ensure_may_grant_for(actor, &[], &added).await?;
         let taken: Vec<Permission> = before
-            .into_iter()
+            .iter()
+            .copied()
             .filter(|permission| !permissions.contains(permission))
             .collect();
         ensure_may_take_for(actor, &taken).await?;
+        let before = RoleState::new(&self.name, before);
         let kept = laravel::resolve::<KeptForSelf>().await?;
 
         undone_whole(db::transaction(async |_| {
@@ -222,9 +231,10 @@ impl Role {
             let held = kept.held_for(actor).await?;
 
             update!(self { name: input.name }).await?;
-            self.sync_permissions(&permissions).await?;
+            self.store_permissions(&permissions).await?;
 
-            kept.ensure_still_held_for(actor, &held).await
+            kept.ensure_still_held_for(actor, &held).await?;
+            self.updated(before, permissions).await
         }))
         .await
     }
@@ -243,8 +253,13 @@ impl Role {
 
     pub(crate) async fn delete_for(self, actor: Actor) -> laravel::Result<()> {
         ensure_not_system(&self)?;
-        ensure_may_take_for(actor, &self.permissions().await?).await?;
+        let permissions = self.permissions().await?;
+        ensure_may_take_for(actor, &permissions).await?;
         let kept = laravel::resolve::<KeptForSelf>().await?;
+        let deleted = RoleDeleted {
+            role_id: self.id,
+            role: RoleState::new(&self.name, permissions),
+        };
 
         undone_whole(db::transaction(async |_| {
             let held = kept.held_for(actor).await?;
@@ -252,7 +267,8 @@ impl Role {
             self.delete().await?;
             holdings::forget_everyone().await;
 
-            kept.ensure_still_held_for(actor, &held).await
+            kept.ensure_still_held_for(actor, &held).await?;
+            deleted.dispatch().await
         }))
         .await
     }
@@ -263,13 +279,20 @@ impl Role {
     ///
     /// Fails when the database can't be written.
     pub async fn grant(&self, permission: &Permission) -> laravel::Result<()> {
-        RolePermission::first_or_create(
-            RolePermission::role_id.eq(self.id) & RolePermission::permission.eq(permission.name()),
-            create!(RolePermission {
-                role_id: self.id,
-                permission: permission.name(),
-            }),
-        )
+        db::transaction(async |_| {
+            let before = self.permissions().await?;
+            RolePermission::first_or_create(
+                RolePermission::role_id.eq(self.id) & RolePermission::permission.eq(permission.name()),
+                create!(RolePermission {
+                    role_id: self.id,
+                    permission: permission.name(),
+                }),
+            )
+            .await?;
+
+            let after = before.iter().copied().chain([*permission]).collect();
+            self.updated(RoleState::new(&self.name, before), after).await
+        })
         .await?;
 
         holdings::forget_everyone().await;
@@ -283,10 +306,17 @@ impl Role {
     ///
     /// Fails when the database can't be written.
     pub async fn revoke(&self, permission: &Permission) -> laravel::Result<()> {
-        RolePermission::query()
-            .filter(RolePermission::role_id.eq(self.id) & RolePermission::permission.eq(permission.name()))
-            .delete()
-            .await?;
+        db::transaction(async |_| {
+            let before = self.permissions().await?;
+            RolePermission::query()
+                .filter(RolePermission::role_id.eq(self.id) & RolePermission::permission.eq(permission.name()))
+                .delete()
+                .await?;
+
+            let after = before.iter().copied().filter(|held| held != permission).collect();
+            self.updated(RoleState::new(&self.name, before), after).await
+        })
+        .await?;
 
         holdings::forget_everyone().await;
 
@@ -299,6 +329,17 @@ impl Role {
     ///
     /// Fails when the database can't be written; the role then keeps its previous permissions.
     pub async fn sync_permissions(&self, permissions: &[Permission]) -> laravel::Result<()> {
+        db::transaction(async |_| {
+            let before = RoleState::new(&self.name, self.permissions().await?);
+            self.store_permissions(permissions).await?;
+            self.updated(before, permissions.to_vec()).await
+        })
+        .await
+    }
+
+    /// Replaces the role's permissions with exactly these, all or nothing, and tells nobody: the caller dispatches
+    /// what the whole change was.
+    async fn store_permissions(&self, permissions: &[Permission]) -> laravel::Result<()> {
         db::transaction(async |_| {
             RolePermission::query()
                 .filter(RolePermission::role_id.eq(self.id))
@@ -322,6 +363,22 @@ impl Role {
         holdings::forget_everyone().await;
 
         Ok(())
+    }
+
+    /// Dispatches [`RoleUpdated`] when the role, `before` as it was, now differs: by its name, or by granting `after`.
+    async fn updated(&self, before: RoleState, after: Vec<Permission>) -> laravel::Result<()> {
+        let after = RoleState::new(&self.name, after);
+        if before == after {
+            return Ok(());
+        }
+
+        RoleUpdated {
+            role_id: self.id,
+            before,
+            after,
+        }
+        .dispatch()
+        .await
     }
 
     /// The roles of each of the holders with these ids in `tables`, by the holder's key, each list sorted by name; a
