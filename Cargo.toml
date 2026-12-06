@@ -50,7 +50,12 @@ unicode-security = { version = "0.1.3", default-features = false }
 ts-rs = { version = "12", optional = true }
 
 [dev-dependencies]
-laravel-rust = { version = "0.2.0", default-features = false, features = ["database", "database-postgres", "database-mysql", "database-sqlite"] }
+laravel-rust = { version = "0.2.0", default-features = false, features = [
+    "database",
+    "database-postgres",
+    "database-mysql",
+    "database-sqlite",
+] }
 
 # Lint set of the Pragmatic Rust Guidelines (M-STATIC-VERIFICATION), plus the rules of AGENTS.md.
 [lints.rust]
