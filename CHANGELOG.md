@@ -4,15 +4,19 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.3.2 – 2026-12-06
+
+On MySQL and MariaDB role names tell case and accents apart, as on PostgreSQL and SQLite.
 
 ### Fixed
 
-- On MySQL and MariaDB, a role's name is compared exactly, as on PostgreSQL and SQLite. The column took the table's
-  collation, by default one that ignores case and accents: a role "admin" next to "Admin" failed with a server error
+- On MySQL and MariaDB, a role's name tells case and accents apart, as on PostgreSQL and SQLite. The column took the
+  table's collation, by default one that ignores both: a role "admin" next to "Admin" failed with a server error
   instead of being created, and the console commands that take a role by name found "Admin" when given "admin". A new
   migration gives `roles.name` the collation `utf8mb4_bin` on MySQL and MariaDB and changes nothing elsewhere; names
-  that look alike stay taken, as the package checks them itself. Run `laravel migrate`.
+  that look alike stay taken, as the package checks them itself. Trailing spaces still count for nothing there, as
+  `utf8mb4_bin` pads with spaces: `name = 'Sales '` finds "Sales". The package refuses such a name as taken anyway, on
+  its pages, in its MCP tool and in the console. Run `laravel migrate`.
 
 ### Changed
 

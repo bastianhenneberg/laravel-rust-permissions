@@ -85,6 +85,25 @@ async fn roles_of(user: &User) -> laravel::Result<Vec<String>> {
 }
 
 #[laravel::test(app = common::create)]
+async fn a_role_is_found_only_by_its_own_name(app: Application) -> laravel::Result<()> {
+    let grace = User::named("Grace").await?;
+    let sales = create!(Role { name: "Sales" }).await?;
+
+    for name in ["sales", "SALES", "S\u{e1}les"] {
+        app.command(&format!("permissions:assign-role {} '{name}'", grace.id))
+            .await
+            .assert_failed();
+        app.command(&format!("permissions:delete-role '{name}'"))
+            .await
+            .assert_failed();
+    }
+    assert_eq!(roles_of(&grace).await?, Vec::<&str>::new());
+    app.assert_model_exists(&sales).await;
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
 async fn a_user_is_given_a_role_shown_and_has_it_taken_again(app: Application) -> laravel::Result<()> {
     let grace = User::named("Grace").await?;
     let sales = create!(Role { name: "Sales" }).await?;
