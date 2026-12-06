@@ -16,7 +16,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- Tested on PostgreSQL, MySQL 8.4 and SQLite: CI runs the tests on all three, and so does `scripts/rust-like-ci.sh`.
+- Tested on PostgreSQL, MySQL 8.4, MariaDB 11.8 and SQLite: CI runs the tests on all four, and so does
+  `scripts/rust-like-ci.sh`.
 
 ## 0.3.1 – 2026-12-05
 

@@ -29,7 +29,7 @@ if user.has_permission(&VIEW_CONTACTS).await? {
 
 - Rust 1.99 or newer
 - `laravel-rust` 0.2 with a database driver
-- A `users` table with an `id`, which `user_roles` and `user_permissions` point to. PostgreSQL, MySQL and SQLite are tested, MySQL as 8.4; MariaDB takes MySQL's SQL, without tests of its own.
+- A `users` table with an `id`, which `user_roles` and `user_permissions` point to. PostgreSQL, MySQL 8.4, MariaDB 11.8 and SQLite are tested.
 
 | Feature | Default | What it does |
 | --- | --- | --- |
@@ -369,11 +369,11 @@ Nothing else changes for code of your own: `RoleInput` and the functions such as
 
 ```sh
 cargo clippy --all-targets --all-features --locked -- -D warnings
-cargo test --all-features --locked             # against the database at DATABASE_URL: postgres://, mysql:// or sqlite://
+cargo test --all-features --locked             # against the database at DATABASE_URL: postgres://, mysql://, mariadb:// or sqlite://
 cargo test --no-default-features --locked      # the core alone
 PERMISSIONS_BLESS=1 cargo test --all-features --test typescript   # rewrite the TypeScript fixture after an intended change
 cargo deny check
-scripts/rust-like-ci.sh                        # CI's Rust jobs with the Rust CI pins, in Docker, with its own PostgreSQL, MySQL and SQLite
+scripts/rust-like-ci.sh                        # CI's Rust jobs with the Rust CI pins, in Docker, with its own PostgreSQL, MySQL, MariaDB and SQLite
 npm ci && npm run types:check && npm run check && npm test   # the pages, against stand-ins for shadcn/ui
 ```
 
