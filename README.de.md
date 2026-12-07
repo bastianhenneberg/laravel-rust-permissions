@@ -6,6 +6,8 @@ Rollen und Rechte für Anwendungen mit [Laravel for Rust](https://laravel.com/ru
 
 Das ist ein Community-Paket. Laravel stellt es nicht her, pflegt es nicht und empfiehlt es nicht. English: [README.md](https://github.com/bastianhenneberg/laravel-rust-permissions/blob/main/README.md).
 
+**Frühe Version.** Dieses Paket ist jung, seine API kann sich bis 1.0 noch ändern. Die Versionen folgen semver: Eine Änderung, die bestehenden Code bricht, kommt mit einer neuen Minor-Version (0.x) und einem Eintrag in CHANGELOG.md.
+
 ```rust,ignore
 use laravel_rust_permissions::{HasPermissions, Permission, RequirePermission};
 
@@ -400,6 +402,10 @@ cargo deny check
 scripts/rust-like-ci.sh                        # die Rust-Jobs der CI mit deren Rust-Versionen, in Docker, mit eigenem PostgreSQL, MySQL, MariaDB und SQLite
 npm ci && npm run types:check && npm run check && npm test   # die Seiten, gegen Platzhalter für shadcn/ui
 ```
+
+## Starter-Kit
+
+[laravel-rust-react-starter-kit](https://github.com/bastianhenneberg/laravel-rust-react-starter-kit) ist eine Laravel-for-Rust-Anwendung mit React und Inertia, in der dieses Paket schon eingebaut ist: Seiten für Rollen und Rechte, Administrator als Systemrolle und die Prüfungen in Handlern und MCP-Werkzeugen. Leg damit eine neue App an (Use this template auf GitHub), um das Paket in Aktion zu sehen oder gleich damit anzufangen.
 
 ## Lizenz
 
