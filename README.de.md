@@ -158,14 +158,19 @@ Eine andere Art von Inhaber, etwa ein Dienstkonto, bringt zwei eigene Tabellen m
 
 ## 5. Was nur deine Anwendung weiß
 
-Deine Rechte, und wer Rollen verwalten darf. Hänge die Routen unter das Präfix deiner Wahl, hinter das Recht deiner Wahl:
+Deine Rechte, und wer Rollen verwalten darf: `RoleManager` fragt deinen Benutzertyp, und ohne seine Antwort lassen sich die Routen nicht einhängen. Sie bringen ihre Prüfung mit, `Authenticate` für Gäste und `404` für alle, die `may_manage_roles` abweist; hänge sie also unter das Präfix deiner Wahl:
 
 ```rust,ignore
+use laravel_rust_permissions::RoleManager;
+
+impl RoleManager for User {
+    async fn may_manage_roles(&self) -> laravel::Result<bool> {
+        self.has_permission(&MANAGE_ROLES).await
+    }
+}
+
 routing.web(|route| {
-    route
-        .prefix("/admin")
-        .middleware(RequirePermission::<User>::new(MANAGE_ROLES))
-        .group(laravel_rust_permissions::routes);
+    route.prefix("/admin").group(laravel_rust_permissions::routes::<User>);
 });
 ```
 
@@ -177,7 +182,7 @@ Die Routen antworten, solange das Feature-Flag `permissions` an ist, und das ist
 laravel::feature::deactivate(laravel_rust_permissions::administration).await?;
 ```
 
-`laravel_rust_permissions::menu()` liefert die Seiten des Pakets für dein Menü, mit Textschlüssel, Link und Flag. Zeige sie jedem, der das Recht hat, hinter das du die Routen gehängt hast.
+`laravel_rust_permissions::menu()` liefert die Seiten des Pakets für dein Menü, mit Textschlüssel, Link und Flag. Zeige sie allen, denen `may_manage_roles` ja sagt.
 
 ## Seiten
 
@@ -358,6 +363,23 @@ Mit eingeschaltetem Feature gehört ts-rs zur öffentlichen API: Eine neue Haupt
 Nach `cargo update` mit `ui` `laravel permissions:ui` ausführen, damit die Seiten in `resources/js` zur neuen Version passen; `assert_ui_current` scheitert, bis das geschehen ist.
 
 Ab 0.2.2 bleiben zwei Rollen mit verwechselbaren Namen, die vorher gespeichert wurden, beide bestehen, aber keine lässt sich mehr unter ihrem Namen speichern: Das Speichern scheitert mit `NAME_TAKEN`, auch wenn sich nur ihre Rechte ändern. Benenne eine der beiden um, dann speichern beide wieder.
+
+### Von 0.3 auf 0.4
+
+Hebe die Version auf `0.4`. Die Rollen-Routen bringen ihre Prüfung jetzt mit und müssen wissen, wer sie nutzen darf:
+
+1. Setze `RoleManager` für deinen Benutzertyp um, mit der Antwort, die bisher deine Prüfung gab:
+
+   ```rust,ignore
+   impl RoleManager for User {
+       async fn may_manage_roles(&self) -> laravel::Result<bool> {
+           self.has_permission(&MANAGE_ROLES).await
+       }
+   }
+   ```
+
+2. Hänge `routes::<User>` ein und lass deine Prüfung weg: `route.prefix("/admin").group(laravel_rust_permissions::routes::<User>)`.
+3. Wer angemeldet ist, aber keine Rollen verwalten darf, bekommt dort `404` statt der `403` von `RequirePermission`.
 
 ### Von 0.2 auf 0.3
 

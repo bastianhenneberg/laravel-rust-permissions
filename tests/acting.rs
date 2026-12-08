@@ -1,4 +1,5 @@
-//! Who changes a role on the role routes: a user of the type the provider is given, never a guest.
+//! Who changes a role on the role routes: a user of the type the provider is given who may manage roles, never a
+//! guest, even where the application mounts the routes without a guard of its own.
 
 mod common;
 
@@ -12,7 +13,7 @@ fn with_unguarded_routes() -> Application {
     common::configure()
         .with_routing(|routing, _| {
             routing.web(|route| {
-                route.prefix("/open").group(laravel_rust_permissions::routes);
+                route.prefix("/open").group(laravel_rust_permissions::routes::<User>);
             });
         })
         .create()
@@ -45,6 +46,47 @@ async fn a_guest_changes_no_role_even_where_the_app_forgot_to_guard_the_routes(
         .header("accept", "application/json")
         .await
         .assert_unauthorized();
+
+    assert_eq!(
+        Role::query().order_by(Role::name).pluck(Role::name).await?,
+        ["Managers"]
+    );
+    assert_eq!(Vec::from_iter(managers.permissions().await?), [MANAGE_ROLES]);
+
+    Ok(())
+}
+
+#[laravel::test(app = with_unguarded_routes)]
+async fn someone_who_may_not_manage_roles_finds_no_role_route_where_the_app_set_no_guard(
+    app: Application,
+) -> laravel::Result<()> {
+    let managers = managers().await?;
+    let grace = User::named("Grace").await?;
+    grace.give_permission(&VIEW_CONTACTS).await?;
+
+    app.get("/open/roles").acting_as(&grace).await.assert_not_found();
+    app.get(format!("/open/roles/{}", managers.id))
+        .header("accept", "application/json")
+        .acting_as(&grace)
+        .await
+        .assert_not_found();
+    app.post("/open/roles")
+        .header("accept", "application/json")
+        .acting_as(&grace)
+        .json(json!({ "name": "Contacts", "permissions": ["crm.contacts.view"] }))
+        .await
+        .assert_not_found();
+    app.put(format!("/open/roles/{}", managers.id))
+        .header("accept", "application/json")
+        .acting_as(&grace)
+        .json(json!({ "name": "Renamed", "permissions": [] }))
+        .await
+        .assert_not_found();
+    app.delete(format!("/open/roles/{}", managers.id))
+        .header("accept", "application/json")
+        .acting_as(&grace)
+        .await
+        .assert_not_found();
 
     assert_eq!(
         Role::query().order_by(Role::name).pluck(Role::name).await?,

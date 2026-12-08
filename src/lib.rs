@@ -43,7 +43,7 @@ mod user;
 use std::cmp::Ordering;
 use std::hash::{Hash, Hasher};
 
-use laravel::auth::Authenticatable;
+use laravel::auth::{Authenticatable, Authenticate};
 use laravel::container::{Container, Registrar};
 use laravel::foundation::ServiceProvider;
 use laravel::routing::{Router, resource};
@@ -70,7 +70,7 @@ pub use role::{
 pub use switch::administration;
 #[cfg(feature = "ui")]
 pub use ui::assert_ui_current;
-pub use user::{HasPermissions, HolderTables};
+pub use user::{HasPermissions, HolderTables, RoleManager};
 
 laravel::db::migrations!(fn migrations = "database/migrations");
 
@@ -178,19 +178,26 @@ impl ServiceProvider for PermissionsServiceProvider {
     }
 }
 
-/// The routes for managing roles under `/roles`, answering while [`administration`] is on. Mount them under the
-/// prefix you choose, in a group that checks who may use them:
+/// The routes for managing roles under `/roles`, answering while [`administration`] is on.
+///
+/// They bring their guard with them: the framework's `Authenticate`, which sends a guest to the login page, and
+/// [`RoleManager::may_manage_roles`], which answers `404` to everyone else who may not manage roles. Mount them under
+/// the prefix you choose:
 ///
 /// ```ignore
-/// route.prefix("/admin").middleware(RequirePermission::<User>::new(MANAGE_ROLES)).group(laravel_rust_permissions::routes);
+/// route.prefix("/admin").group(laravel_rust_permissions::routes::<User>);
 /// ```
-pub fn routes(route: &mut Router) {
-    route.middleware(switch::WhileSwitchedOn).group(|route| {
-        #[cfg(feature = "ui")]
-        resource!(roles);
-        #[cfg(not(feature = "ui"))]
-        resource!(roles::{index, show, store, update, destroy});
-    });
+pub fn routes<U: RoleManager>(route: &mut Router) {
+    route
+        .middleware(switch::WhileSwitchedOn)
+        .middleware(Authenticate)
+        .middleware(middleware::MayManageRoles::<U>::new())
+        .group(|route| {
+            #[cfg(feature = "ui")]
+            resource!(roles);
+            #[cfg(not(feature = "ui"))]
+            resource!(roles::{index, show, store, update, destroy});
+        });
 }
 
 /// Declares a [`Permission`] whose label is the key of its translation: `permissions.` and its name.

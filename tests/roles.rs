@@ -104,7 +104,7 @@ async fn only_users_who_may_manage_roles_get_in(app: Application) -> laravel::Re
     app.get("/admin/roles")
         .acting_as(&User::named("Bob").await?)
         .await
-        .assert_forbidden();
+        .assert_not_found();
 
     Ok(())
 }
@@ -512,8 +512,8 @@ async fn only_users_who_may_manage_roles_reach_a_system_role(app: Application) -
         .acting_as(&bob)
         .form([("name", "Renamed")])
         .await
-        .assert_forbidden();
-    app.delete(&path).acting_as(&bob).await.assert_forbidden();
+        .assert_not_found();
+    app.delete(&path).acting_as(&bob).await.assert_not_found();
 
     app.assert_database_has(
         "roles",

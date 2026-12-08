@@ -15,8 +15,8 @@ pub struct MenuItem {
     pub flag: &'static str,
 }
 
-/// The pages of the package, in menu order. Who may open them is the application's to check, with the permission it
-/// guards [`routes`](crate::routes) with.
+/// The pages of the package, in menu order. Show them to whom [`may_manage_roles`](crate::RoleManager::may_manage_roles)
+/// says yes: everyone else gets `404` there.
 ///
 /// # Errors
 ///

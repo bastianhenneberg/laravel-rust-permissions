@@ -4,6 +4,43 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.4.0 – 2026-12-08
+
+The role routes bring their guard with them. An application that mounted them without one left the list of roles
+open to everyone signed in; now it can't mount them without saying who may manage roles.
+
+### Upgrading
+
+1. Raise the dependency to `0.4`.
+2. Implement `RoleManager` for your user type, with the answer your guard gave until now:
+
+   ```rust,ignore
+   impl RoleManager for User {
+       async fn may_manage_roles(&self) -> laravel::Result<bool> {
+           self.has_permission(&MANAGE_ROLES).await
+       }
+   }
+   ```
+
+3. Mount `routes::<User>` and leave your own guard out:
+
+   ```rust,ignore
+   // before
+   route.prefix("/admin").middleware(RequirePermission::<User>::new(MANAGE_ROLES)).group(laravel_rust_permissions::routes);
+   // now
+   route.prefix("/admin").group(laravel_rust_permissions::routes::<User>);
+   ```
+
+### Added
+
+- The trait `RoleManager` with `may_manage_roles`, which has no default.
+
+### Changed
+
+- `routes` is `routes::<U: RoleManager>` and mounts the framework's `Authenticate` and a check of `may_manage_roles`
+  in front of every role route. A guest is sent to the login page; someone signed in who may not manage roles gets
+  `404`, before the route reads its input.
+
 ## 0.3.3 – 2026-12-06
 
 Changes to roles and to what someone holds are told as events, for an audit log or anything else that needs to know.

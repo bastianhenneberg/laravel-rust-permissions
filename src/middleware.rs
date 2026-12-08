@@ -1,9 +1,10 @@
 use std::marker::PhantomData;
 
+use laravel::OrAbort;
 use laravel::auth::{Authenticatable, Authenticate};
 use laravel::http::{Middleware, Next, Request, Response};
 
-use crate::{HasPermissions, Permission};
+use crate::{HasPermissions, Permission, RoleManager};
 
 /// Why a [`RequirePermission`] without permissions refuses: `all([])` would let every user through, `any([])` only
 /// super admins.
@@ -72,6 +73,25 @@ where
         };
 
         laravel::abort_unless(allowed, 403)?;
+
+        Ok(next.run(request).await)
+    }
+}
+
+/// Lets only someone who may manage roles through, before a role route reads its input: `404` for everyone else.
+/// Behind the framework's `Authenticate`, which sends a guest to the login.
+pub(crate) struct MayManageRoles<U>(PhantomData<fn() -> U>);
+
+impl<U> MayManageRoles<U> {
+    pub(crate) fn new() -> Self {
+        Self(PhantomData)
+    }
+}
+
+impl<U: RoleManager> Middleware for MayManageRoles<U> {
+    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+        let user = request.user::<U>().await?.or_abort(404)?;
+        laravel::abort_unless(user.may_manage_roles().await?, 404)?;
 
         Ok(next.run(request).await)
     }

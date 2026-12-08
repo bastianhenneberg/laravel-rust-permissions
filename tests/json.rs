@@ -33,7 +33,7 @@ async fn a_guest_and_someone_without_the_permission_get_no_roles(app: Applicatio
         .header(JSON.0, JSON.1)
         .acting_as(&User::named("Grace").await?)
         .await
-        .assert_forbidden();
+        .assert_not_found();
 
     Ok(())
 }

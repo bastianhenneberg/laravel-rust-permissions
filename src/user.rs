@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use laravel::auth::Authenticatable;
 use laravel::db::{self, Values, col};
 
 use crate::events::{DirectPermissionsChanged, RolesChanged};
@@ -285,6 +286,81 @@ pub trait HasPermissions: Sync {
             Ok(())
         }
     }
+}
+
+/// The application's user, whom the role routes ask whether they may manage roles. Mounting
+/// [`routes`](crate::routes) needs it, so the application always answers who may.
+///
+/// ```ignore
+/// impl RoleManager for User {
+///     async fn may_manage_roles(&self) -> laravel::Result<bool> {
+///         self.has_permission(&MANAGE_ROLES).await
+///     }
+/// }
+/// ```
+///
+/// ```
+/// # use laravel::auth::Authenticatable;
+/// # use laravel::routing::Router;
+/// use laravel_rust_permissions::{HasPermissions, RoleManager};
+///
+/// # #[derive(Clone)]
+/// struct User;
+/// # impl Authenticatable for User {
+/// #     type Id = i64;
+/// #     fn auth_id(&self) -> i64 { 1 }
+/// #     fn auth_password(&self) -> Option<&laravel::hash::PasswordHash> { None }
+/// #     fn remember_token(&self) -> Option<&str> { None }
+/// # }
+///
+/// impl HasPermissions for User {
+///     fn permission_holder_id(&self) -> i64 {
+///         1
+///     }
+/// }
+///
+/// impl RoleManager for User {
+///     async fn may_manage_roles(&self) -> laravel::Result<bool> {
+///         Ok(false)
+///     }
+/// }
+///
+/// fn administration(route: &mut Router) {
+///     route.prefix("/admin").group(laravel_rust_permissions::routes::<User>);
+/// }
+/// ```
+///
+/// Without the answer, the routes can't be mounted:
+///
+/// ```compile_fail,E0277
+/// # use laravel::auth::Authenticatable;
+/// # use laravel::routing::Router;
+/// use laravel_rust_permissions::HasPermissions;
+///
+/// # #[derive(Clone)]
+/// struct User;
+/// # impl Authenticatable for User {
+/// #     type Id = i64;
+/// #     fn auth_id(&self) -> i64 { 1 }
+/// #     fn auth_password(&self) -> Option<&laravel::hash::PasswordHash> { None }
+/// #     fn remember_token(&self) -> Option<&str> { None }
+/// # }
+///
+/// impl HasPermissions for User {
+///     fn permission_holder_id(&self) -> i64 {
+///         1
+///     }
+/// }
+///
+/// fn administration(route: &mut Router) {
+///     route.prefix("/admin").group(laravel_rust_permissions::routes::<User>);
+/// }
+/// ```
+pub trait RoleManager: HasPermissions + Authenticatable + Send + 'static {
+    /// Whether they may list, create, change and delete roles. Asked before every role route reads its input, so
+    /// losing it takes effect at once; to someone who may not, the routes answer `404`. What they may grant within a
+    /// role is still bound by what they hold.
+    fn may_manage_roles(&self) -> impl Future<Output = laravel::Result<bool>> + Send;
 }
 
 /// The names of the roles `holder` holds, sorted.

@@ -10,7 +10,7 @@ use laravel::validation::invalid;
 use laravel::view::Html;
 use laravel_rust_permissions::{
     Catalog, HasPermissions, HolderTables, PasswordConfirmation, Permission, PermissionGroup,
-    PermissionsServiceProvider, RequirePermission,
+    PermissionsServiceProvider, RequirePermission, RoleManager,
 };
 
 laravel::db::migrations!(fn migrations = "tests/migrations");
@@ -40,6 +40,12 @@ impl HasPermissions for User {
 
     fn is_super_admin(&self) -> bool {
         self.is_super_admin
+    }
+}
+
+impl RoleManager for User {
+    async fn may_manage_roles(&self) -> laravel::Result<bool> {
+        self.has_permission(&MANAGE_ROLES).await
     }
 }
 
@@ -149,10 +155,7 @@ pub fn configure_with(permissions: PermissionsServiceProvider) -> ApplicationBui
                 route
                     .get("/nothing/all", async || "all")
                     .middleware(RequirePermission::<User>::all([]));
-                route
-                    .prefix("/admin")
-                    .middleware(RequirePermission::<User>::new(MANAGE_ROLES))
-                    .group(laravel_rust_permissions::routes);
+                route.prefix("/admin").group(laravel_rust_permissions::routes::<User>);
             });
         })
         .with_middleware(|middleware, _| {

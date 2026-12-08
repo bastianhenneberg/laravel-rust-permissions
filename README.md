@@ -158,14 +158,19 @@ Another kind of holder, such as a service account, brings two tables of its own 
 
 ## 5. What only your application knows
 
-Your permissions, and who may manage roles. Mount the routes under the prefix you choose, behind the permission you choose:
+Your permissions, and who may manage roles: `RoleManager` asks your user type, and the routes can't be mounted without its answer. They bring their guard with them, `Authenticate` for guests and `404` for everyone `may_manage_roles` turns away, so mount them under the prefix you choose:
 
 ```rust,ignore
+use laravel_rust_permissions::RoleManager;
+
+impl RoleManager for User {
+    async fn may_manage_roles(&self) -> laravel::Result<bool> {
+        self.has_permission(&MANAGE_ROLES).await
+    }
+}
+
 routing.web(|route| {
-    route
-        .prefix("/admin")
-        .middleware(RequirePermission::<User>::new(MANAGE_ROLES))
-        .group(laravel_rust_permissions::routes);
+    route.prefix("/admin").group(laravel_rust_permissions::routes::<User>);
 });
 ```
 
@@ -177,7 +182,7 @@ The routes answer while the feature flag `permissions` is on, which it is by def
 laravel::feature::deactivate(laravel_rust_permissions::administration).await?;
 ```
 
-`laravel_rust_permissions::menu()` lists the package's pages for your menu, with their label key, link and flag. Show them to whoever holds the permission you mounted the routes behind.
+`laravel_rust_permissions::menu()` lists the package's pages for your menu, with their label key, link and flag. Show them to whom `may_manage_roles` says yes.
 
 ## Pages
 
@@ -357,6 +362,23 @@ ts-rs is part of the public API with this feature on: a new major version of ts-
 After `cargo update`, run `laravel permissions:ui` with `ui`, so the pages in `resources/js` match the new version; `assert_ui_current` fails until you do.
 
 From 0.2.2 on, two roles whose names look alike, saved before, both stay, but neither can be saved under its name any more: saving fails with `NAME_TAKEN`, even to change only what it grants. Rename one of the two, and both save again.
+
+### From 0.3 to 0.4
+
+Raise the version to `0.4`. The role routes bring their guard with them now, and need to know who may use them:
+
+1. Implement `RoleManager` for your user type, with the answer your guard gave until now:
+
+   ```rust,ignore
+   impl RoleManager for User {
+       async fn may_manage_roles(&self) -> laravel::Result<bool> {
+           self.has_permission(&MANAGE_ROLES).await
+       }
+   }
+   ```
+
+2. Mount `routes::<User>` and leave your guard out: `route.prefix("/admin").group(laravel_rust_permissions::routes::<User>)`.
+3. Someone signed in who may not manage roles gets `404` there instead of the `403` of `RequirePermission`.
 
 ### From 0.2 to 0.3
 
