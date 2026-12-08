@@ -186,6 +186,7 @@ async fn switched_off_the_routes_are_missing_and_checks_still_work(app: Applicat
         .await
         .assert_not_found();
     app.assert_model_exists(&sales).await;
+    assert_eq!(laravel_rust_permissions::menu().await?, Vec::new());
     app.get("/contacts").acting_as(&ada).await.assert_ok();
 
     feature::activate(administration).await?;
@@ -199,8 +200,8 @@ async fn switched_off_the_routes_are_missing_and_checks_still_work(app: Applicat
 }
 
 #[laravel::test(app = common::create)]
-fn the_menu_names_the_roles_page_where_it_is_mounted(_app: Application) -> laravel::Result<()> {
-    let [roles] = laravel_rust_permissions::menu()?.try_into().expect("one page");
+async fn the_menu_names_the_roles_page_where_it_is_mounted(_app: Application) -> laravel::Result<()> {
+    let [roles] = laravel_rust_permissions::menu().await?.try_into().expect("one page");
 
     assert_eq!(roles.label, "permissions.roles.title");
     assert!(roles.href.ends_with("/admin/roles"), "{}", roles.href);

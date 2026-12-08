@@ -1,11 +1,11 @@
 //! The package's one switch: whether the pages for managing roles answer.
 
-use laravel::feature::{self, flag};
-use laravel::http::{Middleware, Next, Request, Response};
+use laravel::feature::{RequireFeature, flag};
 
 /// The switch for the pages that manage roles, stored application-wide under `permissions`, on unless switched off.
 ///
-/// Off, every route of [`routes`](crate::routes) answers `404`, as a path that doesn't exist. Checking permissions
+/// Off, every route of [`routes`](crate::routes) answers `404`, as a path that doesn't exist, and [`menu`](crate::menu)
+/// lists nothing; the roles stay as they are, and are there again once it is back on. Checking permissions
 /// is not affected: [`RequirePermission`](crate::RequirePermission), [`HasPermissions`](crate::HasPermissions) and
 /// the roles people hold work either way.
 ///
@@ -19,13 +19,7 @@ pub fn administration() -> bool {
     true
 }
 
-#[derive(Debug)]
-pub(crate) struct WhileSwitchedOn;
-
-impl Middleware for WhileSwitchedOn {
-    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
-        laravel::abort_unless(feature::active(administration).await?, 404)?;
-
-        Ok(next.run(request).await)
-    }
+/// Lets the package's routes answer while [`administration`] is on, and `404` otherwise.
+pub(crate) fn while_switched_on() -> RequireFeature<administration> {
+    RequireFeature::new(administration).otherwise(async || laravel::abort(404))
 }

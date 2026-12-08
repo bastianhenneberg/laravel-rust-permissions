@@ -1,6 +1,6 @@
 //! The package's pages for the application's menu, as data: where they show up is the application's decision.
 
-use laravel::feature::Feature;
+use laravel::feature::{self, Feature};
 use laravel::prelude::*;
 use serde::Serialize;
 
@@ -15,13 +15,19 @@ pub struct MenuItem {
     pub flag: &'static str,
 }
 
-/// The pages of the package, in menu order. Show them to whom [`may_manage_roles`](crate::RoleManager::may_manage_roles)
-/// says yes: everyone else gets `404` there.
+/// The pages of the package, in menu order.
+///
+/// Show them to whom [`may_manage_roles`](crate::RoleManager::may_manage_roles) says yes: everyone else gets `404`
+/// there. None while the package is [switched off](crate::administration).
 ///
 /// # Errors
 ///
-/// When [`routes`](crate::routes) aren't mounted.
-pub fn menu() -> laravel::Result<Vec<MenuItem>> {
+/// When the switch can't be read, or [`routes`](crate::routes) aren't mounted.
+pub async fn menu() -> laravel::Result<Vec<MenuItem>> {
+    if !feature::active(crate::administration).await? {
+        return Ok(Vec::new());
+    }
+
     Ok(vec![MenuItem {
         label: "permissions.roles.title",
         href: route!(crate::roles::index)?,

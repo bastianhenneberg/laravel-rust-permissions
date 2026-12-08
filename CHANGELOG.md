@@ -31,6 +31,8 @@ open to everyone signed in; now it can't mount them without saying who may manag
    route.prefix("/admin").group(laravel_rust_permissions::routes::<User>);
    ```
 
+4. Call `menu().await?` where you called `menu()`.
+
 ### Added
 
 - The trait `RoleManager` with `may_manage_roles`, which has no default.
@@ -40,6 +42,8 @@ open to everyone signed in; now it can't mount them without saying who may manag
 - `routes` is `routes::<U: RoleManager>` and mounts the framework's `Authenticate` and a check of `may_manage_roles`
   in front of every role route. A guest is sent to the login page; someone signed in who may not manage roles gets
   `404`, before the route reads its input.
+- `menu()` is async, returns a `Result` and lists nothing while the package is switched off, whose pages answer `404`
+  then. The switch is the framework's `RequireFeature`, in front of `Authenticate`.
 
 ## 0.3.3 – 2026-12-06
 

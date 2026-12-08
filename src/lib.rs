@@ -189,7 +189,7 @@ impl ServiceProvider for PermissionsServiceProvider {
 /// ```
 pub fn routes<U: RoleManager>(route: &mut Router) {
     route
-        .middleware(switch::WhileSwitchedOn)
+        .middleware(switch::while_switched_on())
         .middleware(Authenticate)
         .middleware(middleware::MayManageRoles::<U>::new())
         .group(|route| {

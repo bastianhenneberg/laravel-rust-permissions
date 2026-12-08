@@ -182,7 +182,7 @@ The routes answer while the feature flag `permissions` is on, which it is by def
 laravel::feature::deactivate(laravel_rust_permissions::administration).await?;
 ```
 
-`laravel_rust_permissions::menu()` lists the package's pages for your menu, with their label key, link and flag. Show them to whom `may_manage_roles` says yes.
+`laravel_rust_permissions::menu().await?` lists the package's pages for your menu, with their label key, link and flag, and none while the package is switched off. Show them to whom `may_manage_roles` says yes.
 
 ## Pages
 

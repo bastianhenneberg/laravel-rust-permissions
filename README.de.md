@@ -182,7 +182,7 @@ Die Routen antworten, solange das Feature-Flag `permissions` an ist, und das ist
 laravel::feature::deactivate(laravel_rust_permissions::administration).await?;
 ```
 
-`laravel_rust_permissions::menu()` liefert die Seiten des Pakets für dein Menü, mit Textschlüssel, Link und Flag. Zeige sie allen, denen `may_manage_roles` ja sagt.
+`laravel_rust_permissions::menu().await?` liefert die Seiten des Pakets für dein Menü, mit Textschlüssel, Link und Flag, und keine, solange das Paket ausgeschaltet ist. Zeige sie allen, denen `may_manage_roles` ja sagt.
 
 ## Seiten
 
