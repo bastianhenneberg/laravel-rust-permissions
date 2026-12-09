@@ -22,6 +22,7 @@
     clippy::must_use_candidate
 )]
 
+mod ability;
 mod access;
 mod actor;
 mod catalog;
@@ -53,6 +54,7 @@ use crate::actor::RequestActor;
 use crate::password::Passwords;
 use crate::user::HolderKinds;
 
+pub use ability::HeldPermission;
 pub use access::Access;
 pub use catalog::{Catalog, PermissionGroup, UNDECLARED};
 pub use grant::{

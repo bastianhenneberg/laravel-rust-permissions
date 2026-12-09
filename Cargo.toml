@@ -42,6 +42,8 @@ typescript = ["dep:ts-rs"]
 laravel-rust = { version = "0.3.0", default-features = false, features = ["database"] }
 # Comes with the framework already: the JSON answers and the Inertia props.
 serde = { version = "1", features = ["derive"] }
+# The framework logs through tracing (MIT) and brings it along: why `RequirePermission` refused, at `DEBUG`.
+tracing = "0.1"
 # The skeletons of Unicode Technical Standard #39, to tell role names that look the same apart: the unicode-rs
 # crate rustc's `confusable_idents` lint uses, MIT/Apache-2.0. The framework has no confusables data.
 unicode-security = { version = "0.1.3", default-features = false }
@@ -56,6 +58,8 @@ laravel-rust = { version = "0.3.0", default-features = false, features = [
     "database-mysql",
     "database-sqlite",
 ] }
+# Comes with the framework already: a test reads what `RequirePermission` logs.
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
 
 # Lint set of the Pragmatic Rust Guidelines (M-STATIC-VERIFICATION), plus the rules of AGENTS.md.
 [lints.rust]

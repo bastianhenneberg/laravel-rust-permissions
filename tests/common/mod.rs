@@ -149,6 +149,13 @@ pub fn configure_with(permissions: PermissionsServiceProvider) -> ApplicationBui
                 route
                     .get("/contacts/both", async || "both")
                     .middleware(RequirePermission::<User>::all([VIEW_CONTACTS, DELETE_CONTACTS]));
+                route.get(
+                    "/contacts/authorized",
+                    async |request: Request| -> laravel::Result<&'static str> {
+                        request.authorize::<User, _, _>(VIEW_CONTACTS, ()).await?;
+                        Ok("authorized")
+                    },
+                );
                 route
                     .get("/nothing/either", async || "either")
                     .middleware(RequirePermission::<User>::any([]));

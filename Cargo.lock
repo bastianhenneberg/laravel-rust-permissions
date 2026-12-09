@@ -2112,6 +2112,8 @@ version = "0.5.0"
 dependencies = [
  "laravel-rust",
  "serde",
+ "tracing",
+ "tracing-subscriber",
  "ts-rs",
  "unicode-security",
 ]

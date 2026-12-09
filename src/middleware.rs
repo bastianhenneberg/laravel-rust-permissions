@@ -12,6 +12,10 @@ const NO_PERMISSION_NAMED: &str = "RequirePermission needs at least one permissi
 
 /// Lets a request through only when the user holds the required permissions, otherwise 403.
 ///
+/// A refusal is logged at `DEBUG` under the target `laravel_rust_permissions`, with the holder's key and the
+/// permissions the route asks for, to tell why someone doesn't see a page: on where the log level shows it, as in
+/// development, off where it doesn't.
+///
 /// A guest gets the same answer as from `Authenticate`: a redirect to the login page, or a 401. Built without any
 /// permission, it lets nobody through: every request fails with a server error that names the mistake.
 pub struct RequirePermission<U> {
@@ -72,7 +76,15 @@ where
             user.has_any_permission(&self.permissions).await?
         };
 
-        laravel::abort_unless(allowed, 403)?;
+        if !allowed {
+            tracing::debug!(
+                holder = user.permission_holder_id(),
+                permissions = ?self.permissions.iter().map(Permission::name).collect::<Vec<_>>(),
+                needs_all = self.needs_all,
+                "Refused: the user lacks the permission"
+            );
+            laravel::abort!(403);
+        }
 
         Ok(next.run(request).await)
     }

@@ -15,6 +15,14 @@ The package runs on laravel-rust 0.3, whose own database drivers replace sqlx.
 2. Nothing changes in how you use the package. Its migrations take the framework's renamed `Transaction`
    and run unchanged, under the names they had, so `laravel migrate` runs none of them again.
 
+### Added
+
+- A `Permission` is an ability of the framework's: `request.authorize::<User, _, _>(VIEW_CONTACTS, ())`,
+  `request.can(..)` and `user.can(VIEW_CONTACTS, ())` ask whether the user holds it, as `has_permission` does; a guest
+  doesn't.
+- `RequirePermission` logs why it refused at `DEBUG`: the holder's key, the permissions the route asks for and whether
+  it needs all of them, to tell why someone doesn't see a page.
+
 ### Changed
 
 - Requires laravel-rust 0.3.

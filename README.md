@@ -224,6 +224,16 @@ user.permissions().await?;  // everything they hold, sorted by name
 
 As middleware: `RequirePermission::<User>::new(..)`, `::any([..])` and `::all([..])`. A guest is asked to sign in like on any route behind `auth`, someone without the permission gets 403. Built without any permission (`any([])`, `all([])`) it lets nobody through and answers with a server error.
 
+A permission is also an ability of the framework's, so its own checks take it as they take a policy method:
+
+```rust,ignore
+request.authorize::<User, _, _>(VIEW_CONTACTS, ()).await?;  // 403 for a guest or without the permission
+request.can::<User, _, _>(VIEW_CONTACTS, ()).await?;
+user.can(VIEW_CONTACTS, ()).await?;
+```
+
+Why `RequirePermission` refused is logged at `DEBUG` under the target `laravel_rust_permissions`: the holder's key, the permissions the route asks for and whether it needs all of them. A log level of `info` or above, as in production, leaves it out.
+
 ## Giving and taking
 
 ```rust,ignore
@@ -362,6 +372,10 @@ ts-rs is part of the public API with this feature on: a new major version of ts-
 After `cargo update`, run `laravel permissions:ui` with `ui`, so the pages in `resources/js` match the new version; `assert_ui_current` fails until you do.
 
 From 0.2.2 on, two roles whose names look alike, saved before, both stay, but neither can be saved under its name any more: saving fails with `NAME_TAKEN`, even to change only what it grants. Rename one of the two, and both save again.
+
+### From 0.4 to 0.5
+
+Upgrade the application to laravel-rust 0.3 first, as its `docs/upgrade.md` describes, and raise this dependency to `0.5` in the same step. Nothing else changes.
 
 ### From 0.3 to 0.4
 
