@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.4.1 – 2026-12-09
+
+### Documentation
+
+- The README says under Limitations that the switch holds `true` or `false`: the framework counts any other
+  value stored for `permissions` in the `features` table as on. Change it only through the package or `laravel::feature`.
+
 ## 0.4.0 – 2026-12-08
 
 The role routes bring their guard with them. An application that mounted them without one left the list of roles
