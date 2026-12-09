@@ -1,6 +1,6 @@
 [package]
 name = "laravel-rust-permissions"
-version = "0.4.1"
+version = "0.5.0"
 edition = "2024"
 rust-version = "1.99"
 description = "Roles and permissions for Laravel for Rust applications."
@@ -39,7 +39,7 @@ ui = ["laravel-rust/inertia"]
 typescript = ["dep:ts-rs"]
 
 [dependencies]
-laravel-rust = { version = "0.2.0", default-features = false, features = ["database"] }
+laravel-rust = { version = "0.3.0", default-features = false, features = ["database"] }
 # Comes with the framework already: the JSON answers and the Inertia props.
 serde = { version = "1", features = ["derive"] }
 # The skeletons of Unicode Technical Standard #39, to tell role names that look the same apart: the unicode-rs
@@ -50,7 +50,7 @@ unicode-security = { version = "0.1.3", default-features = false }
 ts-rs = { version = "12", optional = true }
 
 [dev-dependencies]
-laravel-rust = { version = "0.2.0", default-features = false, features = [
+laravel-rust = { version = "0.3.0", default-features = false, features = [
     "database",
     "database-postgres",
     "database-mysql",
@@ -111,7 +111,8 @@ dbg_macro = "deny"
 print_stdout = "warn"
 print_stderr = "warn"
 
-# Laravel for Rust pulls several versions of some crates (e.g. through sqlx and axum); we can't unify them.
+# Laravel for Rust pulls several versions of some crates (e.g. through its database drivers and axum); we can't
+# unify them.
 multiple_crate_versions = "allow"
 # The guidelines allow it because structured `tracing` fields look like format arguments.
 literal_string_with_formatting_args = "allow"

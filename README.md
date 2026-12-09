@@ -30,7 +30,7 @@ if user.has_permission(&VIEW_CONTACTS).await? {
 ## Requirements
 
 - Rust 1.99 or newer
-- `laravel-rust` 0.2 with a database driver
+- `laravel-rust` 0.3 with a database driver
 - A `users` table with an `id`, which `user_roles` and `user_permissions` point to. PostgreSQL, MySQL 8.4, MariaDB 11.8 and SQLite are tested.
 
 | Feature | Default | What it does |
