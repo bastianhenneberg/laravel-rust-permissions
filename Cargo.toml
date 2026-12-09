@@ -33,7 +33,7 @@ ignored-paths = ["database/migrations/*.rs", "tests/migrations/*.rs"]
 
 [features]
 # The pages for managing roles, rendered with Inertia. Without it the same routes answer JSON.
-ui = ["laravel-rust/inertia"]
+ui = ["laravel-rust/inertia", "dep:laravel-rust-support"]
 # The TypeScript of the types an application's pages show, such as `Access`, through ts-rs: what laravel-rust-wayfinder's
 # `#[derive(Page)]` needs to type a page that passes them on.
 typescript = ["dep:ts-rs"]
@@ -50,6 +50,9 @@ unicode-security = { version = "0.1.3", default-features = false }
 # Writes the TypeScript of the types pages show, only with the `typescript` feature (MIT, the most used Rust-to-TypeScript
 # crate, the one laravel-rust-wayfinder builds on).
 ts-rs = { version = "12", optional = true }
+# What the Laravel for Rust packages share (MIT, laravel-rust-support, with no dependency the framework doesn't bring):
+# `laravel permissions:ui` and `assert_ui_current`, only with the `ui` feature.
+laravel-rust-support = { version = "0.1", optional = true }
 
 [dev-dependencies]
 laravel-rust = { version = "0.3.0", default-features = false, features = [

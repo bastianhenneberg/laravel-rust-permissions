@@ -26,6 +26,12 @@ The package runs on laravel-rust 0.3, whose own database drivers replace sqlx.
 ### Changed
 
 - Requires laravel-rust 0.3.
+- `laravel permissions:ui` and `assert_ui_current` come from `laravel-rust-support`, which all Laravel for Rust
+  packages share, with the same messages. Where they differ: a file the command can't write, read or remove is an
+  error line and exit code 1, as a missing component is, instead of failing the command; a file where the command
+  needs a folder is named as in the way, instead of failing with "Not a directory"; a package folder that can't be
+  read fails `assert_ui_current`, where it was passed over; a page reached through a symbolic link counts as
+  outdated, as the command won't write through it.
 
 ### Semver
 
