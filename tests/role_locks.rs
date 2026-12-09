@@ -23,20 +23,46 @@ use laravel_rust_permissions::{
     ensure_may_grant_to,
 };
 
-/// Every statement from now on, lowercased, with MySQL's quotes and shared lock written as PostgreSQL writes them.
+/// Every statement from now on, lowercased, with MySQL's quotes and shared lock written as PostgreSQL writes them, as
+/// the application runs it.
 fn record_statements() -> Arc<Mutex<Vec<String>>> {
     let statements = Arc::new(Mutex::new(Vec::new()));
     let recorded = Arc::clone(&statements);
     db::listen(move |query| {
-        let statement = query
-            .sql
-            .to_lowercase()
-            .replace('`', "\"")
-            .replace(" lock in share mode", " for share");
+        let statement = as_the_application_runs_it(
+            query
+                .sql
+                .to_lowercase()
+                .replace('`', "\"")
+                .replace(" lock in share mode", " for share"),
+        );
         recorded.lock().unwrap_or_else(PoisonError::into_inner).push(statement);
     });
 
     statements
+}
+
+/// The statement as the application runs it. A test runs in a transaction of its own, so each transaction of the
+/// package is a savepoint in it, one level deeper than in the application: the first is the application's own
+/// `begin`, `commit` or `rollback`.
+fn as_the_application_runs_it(statement: String) -> String {
+    let level = |rest: &str| rest.strip_prefix("laravel_savepoint_")?.parse::<u32>().ok();
+    let (verb, rest) = if let Some(rest) = statement.strip_prefix("release savepoint ") {
+        ("release savepoint", rest)
+    } else if let Some(rest) = statement.strip_prefix("rollback to savepoint ") {
+        ("rollback to savepoint", rest)
+    } else if let Some(rest) = statement.strip_prefix("savepoint ") {
+        ("savepoint", rest)
+    } else {
+        return statement;
+    };
+    match (verb, level(rest)) {
+        ("savepoint", Some(1)) => "begin".to_owned(),
+        ("release savepoint", Some(1)) => "commit".to_owned(),
+        ("rollback to savepoint", Some(1)) => "rollback".to_owned(),
+        (verb, Some(level)) => format!("{verb} laravel_savepoint_{}", level - 1),
+        (_, None) => statement,
+    }
 }
 
 fn driver() -> laravel::Result<Driver> {
