@@ -411,6 +411,7 @@ Nothing else changes for code of your own: `RoleInput` and the functions such as
 - **One guard.** Roles belong to the application, not to a guard or a team.
 - **No wildcards.** `crm.*` is a name like any other, not a pattern.
 - **Look-alike names, saved at the same moment, outside PostgreSQL.** A role's name may not look like another's (the skeletons of [Unicode Technical Standard #39](https://www.unicode.org/reports/tr39/#Confusable_Detection), with spaces as a page shows them): "Аdmin" with a Cyrillic "А" is taken when "Admin" exists. The standard also takes "Kem" for "Kern" ("rn" looks like "m"), so such a pair needs another name. On PostgreSQL creating and renaming wait for each other under an advisory lock, so two roles saved at the same moment can't get round it; that is tested. On SQLite the database writes one transaction at a time, and the second save may fail with a database error instead of `NAME_TAKEN`. On MySQL and MariaDB the package takes no lock, so two roles saved at the same moment can both get through.
+- **The switch holds `true` or `false`.** The framework counts any other value stored for `permissions` in the `features` table as on, and replaces one that isn't JSON with the default, on. Change the switch only through the package or `laravel::feature`, never by hand in the table.
 
 ## Developing
 
