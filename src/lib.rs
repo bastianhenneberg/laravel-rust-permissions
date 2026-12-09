@@ -49,9 +49,9 @@ use laravel::foundation::ServiceProvider;
 use laravel::routing::{Router, resource};
 use serde::Serialize;
 
-use crate::actor::Acting;
+use crate::actor::RequestActor;
 use crate::password::Passwords;
-use crate::user::Holders;
+use crate::user::HolderKinds;
 
 pub use access::Access;
 pub use catalog::{Catalog, PermissionGroup, UNDECLARED};
@@ -96,10 +96,10 @@ pub const MESSAGES: &[(&str, &str)] = &[
 #[derive(Debug)]
 pub struct PermissionsServiceProvider {
     catalog: Catalog,
-    acting: Acting,
+    actor: RequestActor,
     kept: KeptForSelf,
     passwords: Passwords,
-    holders: Holders,
+    holder_kinds: HolderKinds,
 }
 
 impl PermissionsServiceProvider {
@@ -116,10 +116,10 @@ impl PermissionsServiceProvider {
     {
         Self {
             catalog,
-            acting: Acting::new::<U>(),
+            actor: RequestActor::new::<U>(),
             kept: KeptForSelf::default(),
             passwords: Passwords::default(),
-            holders: Holders::default(),
+            holder_kinds: HolderKinds::default(),
         }
     }
 
@@ -156,7 +156,7 @@ impl PermissionsServiceProvider {
     /// ```
     #[must_use]
     pub fn other_holders(mut self, tables: impl IntoIterator<Item = HolderTables>) -> Self {
-        self.holders.add(tables);
+        self.holder_kinds.add(tables);
         self
     }
 }
@@ -166,10 +166,10 @@ impl ServiceProvider for PermissionsServiceProvider {
         app.migrations().add(migrations());
         app.discover(env!("CARGO_CRATE_NAME"));
         app.instance(self.catalog.clone());
-        app.instance(self.acting);
+        app.instance(self.actor);
         app.instance(self.kept.clone());
         app.instance(self.passwords.clone());
-        app.instance(self.holders.clone());
+        app.instance(self.holder_kinds.clone());
     }
 
     /// Refuses to start with a permission declared twice, which would make two permissions one in the database.

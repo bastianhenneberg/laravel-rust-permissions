@@ -33,15 +33,15 @@ impl HolderTables {
 /// The tables of every kind of holder the application has: its users, and those it named with
 /// [`other_holders`](crate::PermissionsServiceProvider::other_holders).
 #[derive(Clone, Debug)]
-pub(crate) struct Holders(Vec<HolderTables>);
+pub(crate) struct HolderKinds(Vec<HolderTables>);
 
-impl Default for Holders {
+impl Default for HolderKinds {
     fn default() -> Self {
         Self(vec![HolderTables::USERS])
     }
 }
 
-impl Holders {
+impl HolderKinds {
     pub(crate) fn add(&mut self, tables: impl IntoIterator<Item = HolderTables>) {
         for tables in tables {
             if !self.0.contains(&tables) {

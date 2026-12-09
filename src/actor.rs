@@ -37,15 +37,15 @@ type Pending<'a> = Pin<Box<dyn Future<Output = laravel::Result<Actor>> + Send + 
 /// Who sends a request to the role routes, through the application's user type, which
 /// [`PermissionsServiceProvider::new`](crate::PermissionsServiceProvider::new) is given.
 #[derive(Clone, Copy)]
-pub(crate) struct Acting(for<'a> fn(&'a Request) -> Pending<'a>);
+pub(crate) struct RequestActor(for<'a> fn(&'a Request) -> Pending<'a>);
 
-impl std::fmt::Debug for Acting {
+impl std::fmt::Debug for RequestActor {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Acting").finish_non_exhaustive()
+        f.debug_struct("RequestActor").finish_non_exhaustive()
     }
 }
 
-impl Acting {
+impl RequestActor {
     pub(crate) fn new<U>() -> Self
     where
         U: Authenticatable + HasPermissions + Send + 'static,

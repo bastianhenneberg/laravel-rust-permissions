@@ -11,7 +11,7 @@ use crate::actor::Actor;
 use crate::events::{RoleCreated, RoleDeleted, RoleState, RoleUpdated};
 use crate::grant::{ensure_may_grant_for, ensure_may_take_for};
 use crate::kept::KeptForSelf;
-use crate::user::Holders;
+use crate::user::HolderKinds;
 use crate::{Catalog, HasPermissions, HolderTables, Permission, holdings};
 
 /// The error on `name` when another role already has it, or a name that looks the same, such as "Admin" with a
@@ -460,7 +460,7 @@ impl Role {
     /// Whether anyone holds the role: a user, or a holder of a kind the application named with
     /// [`other_holders`](crate::PermissionsServiceProvider::other_holders).
     pub(crate) async fn is_held(&self) -> laravel::Result<bool> {
-        for tables in laravel::resolve::<Holders>().await?.tables() {
+        for tables in laravel::resolve::<HolderKinds>().await?.tables() {
             if db::table(tables.roles)
                 .filter(col("role_id").eq(self.id))
                 .exists()

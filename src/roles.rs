@@ -27,7 +27,7 @@ use laravel::prelude::*;
 use laravel::validation::{Sometimes, ValidRequest, invalid};
 use serde::{Deserialize, Serialize};
 
-use crate::actor::Acting;
+use crate::actor::RequestActor;
 use crate::password::Passwords;
 use crate::role::Listed;
 use crate::{Catalog, PERMISSIONS_AS_LIST, Permission, Role, RoleChanges, RoleInput};
@@ -252,7 +252,7 @@ pub async fn create(catalog: Inject<Catalog>) -> laravel::Result<inertia::Page> 
 /// `POST /roles`: create the role with the chosen permissions.
 pub async fn store(input: ValidRequest<RoleInput>) -> laravel::Result<Response> {
     let (form, request) = input.into_parts();
-    let actor = laravel::resolve::<Acting>().await?.of(&request).await?;
+    let actor = laravel::resolve::<RequestActor>().await?.of(&request).await?;
     let role = Role::create_for(actor, form).await?;
 
     #[cfg(feature = "ui")]
@@ -302,7 +302,7 @@ pub async fn update(mut role: Role, input: ValidRequest<RoleForm>) -> laravel::R
         return back_to_list(Toast::SystemLocked);
     }
 
-    let actor = laravel::resolve::<Acting>().await?.of(&request).await?;
+    let actor = laravel::resolve::<RequestActor>().await?.of(&request).await?;
     let passwords = laravel::resolve::<Passwords>().await?;
     // A password is looked at before the transaction, so a wrong guess the application counts isn't undone with it...
     let now = role.permissions().await?;
@@ -389,7 +389,7 @@ pub async fn destroy(role: Role, input: ValidRequest<RoleDeletion>) -> laravel::
         return back_to_list(Toast::SystemLocked);
     }
 
-    let actor = laravel::resolve::<Acting>().await?.of(&request).await?;
+    let actor = laravel::resolve::<RequestActor>().await?.of(&request).await?;
     let passwords = laravel::resolve::<Passwords>().await?;
     // As in `update`: the password before the transaction, whether it's needed once more under the lock.
     let password_checked = deletion.current_password.is_some() || (!role.is_system && role.is_held().await?);
