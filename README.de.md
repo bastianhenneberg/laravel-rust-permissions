@@ -30,7 +30,7 @@ if user.has_permission(&VIEW_CONTACTS).await? {
 ## Voraussetzungen
 
 - Rust 1.99 oder neuer
-- `laravel-rust` 0.2 mit einem Datenbanktreiber
+- `laravel-rust` 0.3 mit einem Datenbanktreiber
 - Eine Tabelle `users` mit `id`, auf die `user_roles` und `user_permissions` zeigen. Getestet sind PostgreSQL, MySQL 8.4, MariaDB 11.8 und SQLite.
 
 | Feature | Standard | Was es tut |
@@ -224,6 +224,16 @@ user.permissions().await?;  // alles, was er hat, nach Namen sortiert
 
 Als Middleware: `RequirePermission::<User>::new(..)`, `::any([..])` und `::all([..])`. Ein Gast wird zur Anmeldung geschickt wie auf jeder Route hinter `auth`, wer das Recht nicht hat, bekommt 403. Ohne ein einziges Recht gebaut (`any([])`, `all([])`) lässt sie niemanden durch und antwortet mit einem Serverfehler.
 
+Ein Recht ist auch eine Ability des Frameworks, seine eigenen Prüfungen nehmen es also wie eine Policy-Methode:
+
+```rust,ignore
+request.authorize::<User, _, _>(VIEW_CONTACTS, ()).await?;  // 403 für einen Gast oder ohne das Recht
+request.can::<User, _, _>(VIEW_CONTACTS, ()).await?;
+user.can(VIEW_CONTACTS, ()).await?;
+```
+
+Warum `RequirePermission` abgelehnt hat, steht auf `DEBUG` unter dem Ziel `laravel_rust_permissions` im Log: der Schlüssel des Inhabers, die Rechte, die die Route verlangt, und ob sie alle braucht. Ein Log-Level ab `info`, wie im Betrieb, lässt es weg.
+
 ## Vergeben und wegnehmen
 
 ```rust,ignore
@@ -363,6 +373,10 @@ Mit eingeschaltetem Feature gehört ts-rs zur öffentlichen API: Eine neue Haupt
 Nach `cargo update` mit `ui` `laravel permissions:ui` ausführen, damit die Seiten in `resources/js` zur neuen Version passen; `assert_ui_current` scheitert, bis das geschehen ist.
 
 Ab 0.2.2 bleiben zwei Rollen mit verwechselbaren Namen, die vorher gespeichert wurden, beide bestehen, aber keine lässt sich mehr unter ihrem Namen speichern: Das Speichern scheitert mit `NAME_TAKEN`, auch wenn sich nur ihre Rechte ändern. Benenne eine der beiden um, dann speichern beide wieder.
+
+### Von 0.4 auf 0.5
+
+Zuerst die Anwendung auf laravel-rust 0.3 heben, wie dessen `docs/upgrade.md` es beschreibt, und diese Abhängigkeit im selben Schritt auf `0.5`. Sonst ändert sich nichts.
 
 ### Von 0.3 auf 0.4
 

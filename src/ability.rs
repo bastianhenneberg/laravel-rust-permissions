@@ -7,9 +7,9 @@ use crate::{HasPermissions, Permission};
 #[derive(Debug)]
 pub enum HeldPermission {}
 
-/// A permission is an ability of the framework: `request.authorize(VIEW_CONTACTS, ()).await?`,
-/// `request.can(VIEW_CONTACTS, ())` and `user.can(VIEW_CONTACTS, ())` ask whether the user holds it, with the
-/// permissions read once per request. A guest doesn't, and `authorize` answers `403`.
+/// A permission is an ability of the framework: `request.authorize::<User, _, _>(VIEW_CONTACTS, ()).await?`,
+/// `request.can::<User, _, _>(VIEW_CONTACTS, ())` and `user.can(VIEW_CONTACTS, ())` ask whether the user
+/// holds it, with the permissions read once per request. A guest doesn't, and `authorize` answers `403`.
 impl<U: HasPermissions> Ability<U, (), HeldPermission> for Permission {
     async fn check(self, user: Option<&U>, (): ()) -> laravel::Result<laravel::auth::Access> {
         match user {
