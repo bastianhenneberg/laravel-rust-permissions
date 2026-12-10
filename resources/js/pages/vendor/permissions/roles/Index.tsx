@@ -41,7 +41,7 @@ export default function Index({ roles, query, create }: IndexProps) {
                     {/* The link covers the whole row, so any cell opens the role... */}
                     <Link
                         href={role.href}
-                        className="font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50"
+                        className="font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring focus-visible:after:ring-inset"
                     >
                         {role.name}
                     </Link>

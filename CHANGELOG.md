@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.5.3 – 2026-12-10
+
+### Fixed
+
+- The focus ring of a role in the list of roles is drawn in the solid colour of `--ring`, no longer at half its
+  opacity, so it stands out from the page with the 3:1 that WCAG 2.2 (SC 1.4.11) asks of a focus indicator wherever
+  `--ring` does, and inside the row, where the table no longer cuts it off. Run `laravel permissions:ui` after the
+  update.
+
 ## 0.5.2 – 2026-12-10
 
 ### Changed

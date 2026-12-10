@@ -36,6 +36,17 @@ describe.each(['de', 'en'])('roles/Index (%s)', (locale) => {
         expect(within(table).getByText(t('count_one', 1))).toBeTruthy();
     });
 
+    // WCAG 1.4.11: a focus ring needs 3:1 against the page, which --ring has only when it is drawn solid.
+    it('rings a focused role in the solid colour of the focus ring', () => {
+        renderIndex([{ name: 'Vertrieb', is_system: false, permissions: 1, href: '/permissions/roles/2/edit' }]);
+
+        const classes = screen.getByRole('link', { name: 'Vertrieb' }).className.split(' ');
+        expect(classes).toEqual(
+            expect.arrayContaining(['focus-visible:after:ring-ring', 'focus-visible:after:ring-inset']),
+        );
+        expect(classes.filter((name) => /ring-ring\/\d+$/.test(name))).toEqual([]);
+    });
+
     it('explains what a role is while there is none', () => {
         renderIndex([]);
 
