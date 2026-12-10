@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.5.2 – 2026-12-10
+
+### Changed
+
+- The README says which catalog the check for a name declared twice sees: only the one given to the provider, not one
+  bound with `app.bind`. Give the provider every group, on and off.
+- A test holds that a system role grants nothing of a switched-off group either.
+
 ## 0.5.1 – 2026-12-10
 
 ### Added
