@@ -62,19 +62,39 @@ async fn a_switched_off_permission_grants_nothing_and_no_form_offers_it(app: App
     let bob = User::named("Bob").await?;
     bob.assign_role(&billing).await?;
     store("user_permissions", "user_id", bob.id, SEND_INVOICES.name()).await?;
+    let administrator = create!(Role {
+        name: "Administrator",
+        is_system: true
+    })
+    .await?;
+    let carol = User::named("Carol").await?;
+    carol.assign_role(&administrator).await?;
     let manager = manager().await?;
 
     assert!(!bob.has_permission(&SEND_INVOICES).await?);
     assert!(!bob.can(SEND_INVOICES, ()).await?);
     assert!(bob.permissions().await?.is_empty());
     assert_eq!(billing.permissions().await?, []);
+    assert!(!carol.has_permission(&SEND_INVOICES).await?);
+    assert!(!carol.can(SEND_INVOICES, ()).await?);
+    assert_eq!(
+        Vec::from_iter(carol.permissions().await?),
+        [MANAGE_ROLES, DELETE_CONTACTS, VIEW_CONTACTS]
+    );
+    assert_eq!(
+        administrator.permissions().await?,
+        [MANAGE_ROLES, DELETE_CONTACTS, VIEW_CONTACTS]
+    );
 
     app.get("/admin/roles")
         .header(JSON.0, JSON.1)
         .acting_as(&manager)
         .await
         .assert_ok()
-        .assert_json(json!([{ "name": "Billing", "is_system": false, "permissions": 0 }]));
+        .assert_json(json!([
+            { "name": "Administrator", "is_system": true, "permissions": 3 },
+            { "name": "Billing", "is_system": false, "permissions": 0 },
+        ]));
     app.get(format!("/admin/roles/{}/edit", billing.id))
         .acting_as(&manager)
         .await

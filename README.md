@@ -77,7 +77,7 @@ Application::configure()
 
 `keep_for_self` names the permissions nobody can take from themselves, so no one locks themselves out of managing roles; leave it out to keep none.
 
-A module your application can switch off keeps its permissions declared with `switched_off`: `Catalog::new([CRM]).switched_off([INVOICES])`. While a group is switched off, its permissions grant nothing and no form offers them, but saving a role or someone's permissions leaves them stored, so they grant again once the group is back among the catalog's groups. A permission no group declares, on or off, goes with the next save, so a name declared again later never grants through an old entry. To switch at runtime, bind the catalog the provider resolves: `app.bind(async |_app| Ok(Catalog::new(on).switched_off(off)))`.
+A module your application can switch off keeps its permissions declared with `switched_off`: `Catalog::new([CRM]).switched_off([INVOICES])`. While a group is switched off, its permissions grant nothing and no form offers them, but saving a role or someone's permissions leaves them stored, so they grant again once the group is back among the catalog's groups. A permission no group declares, on or off, goes with the next save, so a name declared again later never grants through an old entry. To switch at runtime, bind the catalog the provider resolves: `app.bind(async |_app| Ok(Catalog::new(on).switched_off(off)))`. Give the provider itself every group, on and off: its check for a name declared twice sees only that catalog, not one you bind.
 
 A permission whose label is the key of its translation is shorter with `permission!`: `permission!("crm.contacts.view")` is `Permission::new("crm.contacts.view", "permissions.crm.contacts.view")`.
 

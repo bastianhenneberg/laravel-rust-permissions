@@ -103,13 +103,17 @@ impl Catalog {
         self.all().map(|permission| permission.name())
     }
 
-    /// The stored names that replacing them by `granted` keeps: those of the switched-off groups, which come back
-    /// with their group, unless `granted` holds them already.
-    pub(crate) fn kept_beside(&self, granted: &BTreeSet<&str>) -> Vec<&'static str> {
+    /// The names of the switched-off groups' permissions.
+    fn switched_off_names(&self) -> impl Iterator<Item = &'static str> + '_ {
         self.switched_off
             .iter()
             .flat_map(|group| group.permissions)
             .map(Permission::name)
+    }
+
+    /// The names a save that grants `granted` leaves stored: those of the switched-off groups it doesn't grant anew.
+    pub(crate) fn kept_beside(&self, granted: &BTreeSet<&str>) -> Vec<&'static str> {
+        self.switched_off_names()
             .filter(|name| !granted.contains(name))
             .collect()
     }
@@ -145,12 +149,11 @@ impl Catalog {
 
     pub(crate) fn ensure_names_unique(&self) -> laravel::Result<()> {
         let mut names = BTreeSet::new();
-        let switched_off = self
-            .switched_off
-            .iter()
-            .flat_map(|group| group.permissions)
-            .map(Permission::name);
-        if let Some(twice) = self.names().chain(switched_off).find(|name| !names.insert(*name)) {
+        if let Some(twice) = self
+            .names()
+            .chain(self.switched_off_names())
+            .find(|name| !names.insert(*name))
+        {
             return Err(laravel::Error::msg(format!(
                 "The permission `{twice}` is declared twice in the catalog."
             )));
