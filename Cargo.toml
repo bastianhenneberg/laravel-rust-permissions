@@ -1,6 +1,6 @@
 [package]
 name = "laravel-rust-permissions"
-version = "0.5.3"
+version = "0.6.0"
 edition = "2024"
 rust-version = "1.99"
 description = "Roles and permissions for Laravel for Rust applications."
@@ -33,7 +33,7 @@ ignored-paths = ["database/migrations/*.rs", "tests/migrations/*.rs"]
 
 [features]
 # The pages for managing roles, rendered with Inertia. Without it the same routes answer JSON.
-ui = ["laravel-rust/inertia", "dep:laravel-rust-support"]
+ui = ["laravel-rust/inertia", "dep:laravel-rust-support", "dep:laravel-rust-wayfinder", "typescript"]
 # The TypeScript of the types an application's pages show, such as `Access`, through ts-rs: what laravel-rust-wayfinder's
 # `#[derive(Page)]` needs to type a page that passes them on.
 typescript = ["dep:ts-rs"]
@@ -53,6 +53,9 @@ ts-rs = { version = "12", optional = true }
 # What the Laravel for Rust packages share (MIT, laravel-rust-support, with no dependency the framework doesn't bring):
 # `laravel permissions:ui` and `assert_ui_current`, only with the `ui` feature.
 laravel-rust-support = { version = "0.1", optional = true }
+# The props of the pages as typed structs (MIT, ours, the companion of the framework's Inertia): `wayfinder:generate`
+# writes their TypeScript into the application, which the pages read. Only with the `ui` feature.
+laravel-rust-wayfinder = { version = "0.3.2", optional = true }
 
 [dev-dependencies]
 laravel-rust = { version = "0.3.0", default-features = false, features = [

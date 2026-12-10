@@ -3,25 +3,13 @@ import { useEffect } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { type PageProps, type PermissionsRoleRow } from '@/wayfinder/pages';
 
 import { PageHeader } from '../../../../vendor/permissions/frame';
 import { useTranslation } from '../../../../vendor/permissions/i18n';
 import { type PermissionsTableColumn, useDataTable } from '../../../../vendor/permissions/ui';
 
-interface ListedRole {
-    name: string;
-    is_system: boolean;
-    permissions: number;
-    href: string;
-}
-
-interface IndexProps {
-    roles: ListedRole[];
-    query: { sort: 'name' | 'permissions'; direction: 'asc' | 'desc' };
-    create: string;
-}
-
-export default function Index({ roles, query, create }: IndexProps) {
+export default function Index({ roles, query, create }: PageProps<'vendor/permissions/roles/Index'>) {
     const { t, count } = useTranslation();
     const DataTable = useDataTable();
     const { url } = usePage();
@@ -31,7 +19,7 @@ export default function Index({ roles, query, create }: IndexProps) {
         setLayoutProps({ breadcrumbs: [{ title, href: url }] });
     }, [title, url]);
 
-    const columns: PermissionsTableColumn<ListedRole>[] = [
+    const columns: PermissionsTableColumn<PermissionsRoleRow>[] = [
         {
             id: 'name',
             header: t('permissions.roles.name'),

@@ -1,7 +1,8 @@
 import { type ReactNode } from 'react';
 
+import { type Permission, type PermissionGroup } from '@/wayfinder/pages';
+
 import { useTranslation } from './i18n';
-import { type Permission, type PermissionGroup } from './types';
 
 // The catalog's groups as fieldsets, each permission a checkbox row that `choice` fills...
 export function PermissionGroups({

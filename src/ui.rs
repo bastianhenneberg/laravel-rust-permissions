@@ -22,7 +22,6 @@ const PAGES: Pages = laravel_rust_support::pages![
     "vendor/permissions/i18n.ts",
     "vendor/permissions/permission-groups.tsx",
     "vendor/permissions/toasts.ts",
-    "vendor/permissions/types.ts",
     "vendor/permissions/ui.tsx",
 ];
 

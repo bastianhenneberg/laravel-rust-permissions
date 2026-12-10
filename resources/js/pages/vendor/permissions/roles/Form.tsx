@@ -7,23 +7,20 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { type PageProps } from '@/wayfinder/pages';
 
 import { FormFooter, FormSection, PageHeader } from '../../../../vendor/permissions/frame';
 import { useTranslation } from '../../../../vendor/permissions/i18n';
 import { PermissionGroups } from '../../../../vendor/permissions/permission-groups';
-import { type PermissionGroup } from '../../../../vendor/permissions/types';
 
-interface FormProps {
-    role: { id: number; name: string; is_system: boolean } | null;
-    /** Users hold the role: changing its permissions or deleting it needs the password. */
-    held: boolean;
-    granted: string[];
-    groups: PermissionGroup[];
-    action: string;
-    back: string;
-}
-
-export default function Form({ role, held, granted, groups, action, back }: FormProps) {
+export default function Form({
+    role,
+    held,
+    granted,
+    groups,
+    action,
+    back,
+}: PageProps<'vendor/permissions/roles/Form'>) {
     const { t, label } = useTranslation();
     const title = role ? t('permissions.roles.edit', { name: role.name }) : t('permissions.roles.new');
     const page = usePage<{ errors: Partial<Record<string, string>> }>();

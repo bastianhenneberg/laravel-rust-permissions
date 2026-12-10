@@ -22,11 +22,13 @@ use laravel::db::{self, col};
 use laravel::hash::Password;
 use laravel::http::{Created, NoContent};
 #[cfg(feature = "ui")]
-use laravel::inertia::{self, props};
+use laravel::inertia;
 use laravel::prelude::*;
 use laravel::validation::{Sometimes, ValidRequest, invalid};
 use serde::{Deserialize, Serialize};
 
+#[cfg(feature = "ui")]
+use crate::PermissionGroup;
 use crate::actor::RequestActor;
 use crate::password::Passwords;
 use crate::role::Listed;
@@ -34,6 +36,7 @@ use crate::{Catalog, PERMISSIONS_AS_LIST, Permission, Role, RoleChanges, RoleInp
 
 /// A role in the list: what it is called and how many permissions it grants.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ui", derive(ts_rs::TS), ts(rename = "PermissionsListedRole"))]
 pub(crate) struct ListedRole {
     pub(crate) id: i64,
     pub(crate) name: String,
@@ -199,30 +202,20 @@ pub async fn index(
 
     #[cfg(feature = "ui")]
     if !request.wants_json() {
-        #[derive(Serialize)]
-        struct Row {
-            #[serde(flatten)]
-            role: ListedRole,
-            href: String,
-        }
-
         let mut rows = Vec::with_capacity(roles.len());
         for role in roles {
-            rows.push(Row {
+            rows.push(RoleRow {
                 href: route!(edit, role = role.id)?,
                 role,
             });
         }
 
-        return Ok(inertia::render(
-            "vendor/permissions/roles/Index",
-            props! {
-                roles => rows,
-                query => props! { sort => sort, direction => direction },
-                create => route!(create)?,
-            },
-        )
-        .into_response());
+        let page = IndexPage {
+            roles: rows,
+            query: RoleQuery { sort, direction },
+            create: route!(create)?,
+        };
+        return Ok(page.render().into_response());
     }
 
     Ok(Json(roles).into_response())
@@ -236,17 +229,15 @@ pub async fn show(role: Role) -> laravel::Result<Json<impl Serialize>> {
 /// `GET /roles/create`: the form for a new role.
 #[cfg(feature = "ui")]
 pub async fn create(catalog: Inject<Catalog>) -> laravel::Result<inertia::Page> {
-    Ok(inertia::render(
-        "vendor/permissions/roles/Form",
-        props! {
-            role => None::<Role>,
-            held => false,
-            granted => Vec::<&str>::new(),
-            groups => catalog.groups(),
-            action => route!(store)?,
-            back => route!(index)?,
-        },
-    ))
+    let page = FormPage {
+        role: None,
+        held: false,
+        granted: Vec::new(),
+        groups: catalog.groups().to_vec(),
+        action: route!(store)?,
+        back: route!(index)?,
+    };
+    Ok(page.render())
 }
 
 /// `POST /roles`: create the role with the chosen permissions.
@@ -270,17 +261,15 @@ pub async fn edit(catalog: Inject<Catalog>, role: Role) -> laravel::Result<inert
     let held = !role.is_system && role.is_held().await?;
     let RoleDetail { role, permissions } = RoleDetail::of(role).await?;
 
-    Ok(inertia::render(
-        "vendor/permissions/roles/Form",
-        props! {
-            action => action,
-            back => route!(index)?,
-            role => Some(role),
-            held => held,
-            granted => permissions,
-            groups => catalog.groups(),
-        },
-    ))
+    let page = FormPage {
+        role: Some(role),
+        held,
+        granted: permissions,
+        groups: catalog.groups().to_vec(),
+        action,
+        back: route!(index)?,
+    };
+    Ok(page.render())
 }
 
 /// `PUT /roles/{role}`: rename the role and replace its permissions, which it needs, `[]` for none; `PATCH`, the
@@ -428,4 +417,58 @@ mod tests {
             assert_eq!(wording.matches(&key).count(), 2, "{key} in toasts.ts");
         }
     }
+}
+
+/// The list of roles.
+#[cfg(feature = "ui")]
+#[derive(laravel_rust_wayfinder::Page)]
+#[page("vendor/permissions/roles/Index")]
+struct IndexPage {
+    /// Every role, sorted as asked.
+    roles: Vec<RoleRow>,
+    /// How the list is sorted.
+    query: RoleQuery,
+    /// The form for a new role.
+    create: String,
+}
+
+/// A role in the list, with the link to its form.
+#[cfg(feature = "ui")]
+#[derive(Serialize, ts_rs::TS)]
+#[ts(rename = "PermissionsRoleRow")]
+struct RoleRow {
+    #[serde(flatten)]
+    role: ListedRole,
+    /// The role's form.
+    href: String,
+}
+
+/// How the list of roles is sorted, with the defaults filled in.
+#[cfg(feature = "ui")]
+#[derive(Serialize, ts_rs::TS)]
+#[ts(rename = "PermissionsRoleQuery")]
+struct RoleQuery {
+    /// The column.
+    sort: RoleSort,
+    /// The way.
+    direction: RoleDirection,
+}
+
+/// The form for a new role, or for one that exists.
+#[cfg(feature = "ui")]
+#[derive(laravel_rust_wayfinder::Page)]
+#[page("vendor/permissions/roles/Form")]
+struct FormPage {
+    /// The role being edited, none for a new one.
+    role: Option<Role>,
+    /// Users hold the role: changing its permissions or deleting it needs the password.
+    held: bool,
+    /// The names of the permissions the role grants.
+    granted: Vec<&'static str>,
+    /// Every permission the application declares, grouped as the form shows them.
+    groups: Vec<PermissionGroup>,
+    /// Where the form sends the role.
+    action: String,
+    /// The list of roles.
+    back: String,
 }

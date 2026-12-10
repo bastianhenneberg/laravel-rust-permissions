@@ -2108,10 +2108,11 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-permissions"
-version = "0.5.3"
+version = "0.6.0"
 dependencies = [
  "laravel-rust",
  "laravel-rust-support",
+ "laravel-rust-wayfinder",
  "serde",
  "tracing",
  "tracing-subscriber",
@@ -2250,6 +2251,33 @@ dependencies = [
  "proc-macro2",
  "quote",
  "regex",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "laravel-rust-wayfinder"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "79ca5c5fd8b672eef567bc2fd0e365aeeecc9fb0127663477d60b8e9a55fb1b8"
+dependencies = [
+ "icu_normalizer",
+ "inventory",
+ "laravel-rust",
+ "laravel-rust-wayfinder-macros",
+ "serde",
+ "tempfile",
+ "ts-rs",
+ "unicode-ident",
+]
+
+[[package]]
+name = "laravel-rust-wayfinder-macros"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ec5f8dcfd62519b308b21dba8c8c7a74780141808f6be66dd4c89b8e2f3516f5"
+dependencies = [
+ "proc-macro2",
+ "quote",
  "syn 2.0.119",
 ]
 
@@ -3851,6 +3879,7 @@ checksum = "756050066659291d47a554a9f558125db17428b073c5ffce1daf5dcb0f7231d8"
 dependencies = [
  "thiserror",
  "ts-rs-macros",
+ "uuid",
 ]
 
 [[package]]

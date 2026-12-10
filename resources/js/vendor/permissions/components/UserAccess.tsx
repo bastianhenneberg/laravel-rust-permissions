@@ -2,11 +2,11 @@ import { useState } from 'react';
 
 import { Checkbox } from '@/components/ui/checkbox';
 import { FieldError } from '@/components/ui/field';
+import { type PermissionGroup } from '@/wayfinder/pages';
 
 import { FormSection } from '../frame';
 import { useTranslation } from '../i18n';
 import { Choice, PermissionGroups } from '../permission-groups';
-import { type PermissionGroup } from '../types';
 
 export interface Access {
     roles: { id: number; name: string; permissions: string[] }[];

@@ -4,6 +4,30 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.6.0 – Unreleased
+
+The pages' props are typed by the package: each page is a Rust struct that laravel-rust-wayfinder's
+`wayfinder:generate` writes as TypeScript, and the pages read their props from `@/wayfinder/pages`. A minor release:
+the pages `laravel permissions:ui` writes need the application to generate those types.
+
+### Upgrading
+
+1. Raise the version to `0.6`.
+2. With `ui`: add `laravel-rust-wayfinder` 0.3 and register its `WayfinderServiceProvider`, if the application doesn't
+   have it yet.
+3. Run `laravel permissions:ui`, then `laravel wayfinder:generate`. Code of your own that imported `Permission` or
+   `PermissionGroup` from `resources/js/vendor/permissions/types.ts` imports them from `@/wayfinder/pages`.
+
+### Changed
+
+- The `ui` feature brings laravel-rust-wayfinder 0.3 and `typescript` along. The role list and the role form are
+  `#[derive(Page)]` structs, `vendor/permissions/roles/Index` and `vendor/permissions/roles/Form`; the list's rows and
+  its sorting are `PermissionsRoleRow` and `PermissionsRoleQuery` in TypeScript. The props they send are the same as
+  before.
+- The pages and `UserAccess` import `Permission` and `PermissionGroup` from `@/wayfinder/pages`; the package no longer
+  writes `resources/js/vendor/permissions/types.ts`, and `laravel permissions:ui` removes the copy an earlier version
+  wrote.
+
 ## 0.5.3 – 2026-12-10
 
 ### Fixed

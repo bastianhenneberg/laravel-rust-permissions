@@ -32,10 +32,11 @@ if user.has_permission(&VIEW_CONTACTS).await? {
 - Rust 1.99 oder neuer
 - `laravel-rust` 0.3 mit einem Datenbanktreiber
 - Eine Tabelle `users` mit `id`, auf die `user_roles` und `user_permissions` zeigen. Getestet sind PostgreSQL, MySQL 8.4, MariaDB 11.8 und SQLite.
+- Mit `ui`: `laravel-rust-wayfinder` 0.3 in der Anwendung, mit angemeldetem `WayfinderServiceProvider`, für die Typen der Seiten.
 
 | Feature | Standard | Was es tut |
 | --- | --- | --- |
-| `ui` | nein | Die Seiten zur Verwaltung von Rollen, mit Inertia gerendert, und `laravel permissions:ui`. Ohne es antworten dieselben Routen mit JSON. |
+| `ui` | nein | Die Seiten zur Verwaltung von Rollen, mit Inertia gerendert, und `laravel permissions:ui`. Ohne es antworten dieselben Routen mit JSON. Es bringt `typescript` mit. |
 | `typescript` | nein | `ts_rs::TS` für die Typen, die Seiten zeigen, etwa `Access`, damit auch eine eigene Seite getypt ist, die sie weiterreicht (siehe [TypeScript](#typescript)). |
 
 ## 1. Installieren
@@ -203,6 +204,8 @@ fn the_pages_of_the_packages_are_current() {
 
 Solange die Kopie nicht zur Crate passt, scheitert er mit einer Meldung, die die Dateien nennt und mit ``Run `laravel permissions:ui`.`` endet.
 
+Die Seiten lesen ihre Props aus `@/wayfinder/pages`, das `laravel wayfinder:generate` aus den Rust-Typen des Pakets schreibt, und ebenso `UserAccess` die Gruppen der Rechte. Führe es nach `laravel permissions:ui` aus.
+
 Die Seiten importieren die Komponenten von shadcn/ui aus `@/components/ui`, wo shadcn sie in jeder Anwendung ablegt, und bringen Seitenkopf und Formularabschnitte selbst mit. Ihre Listen zeichnet die Tabelle deiner Anwendung, damit sie aussehen wie alle deine Listen: Rendere die Seiten des Pakets in `PermissionsUi` und gib ihm deine Tabelle.
 
 ```tsx
@@ -366,6 +369,8 @@ In TypeScript heißt `Access` `UserAccess` und die Rolle, die es anbietet, `Acce
 | `Permission`, `PermissionGroup`, `Role` | `Permission`, `PermissionGroup`, `Role` |
 | `roles::RoleSort`, `roles::RoleDirection` | `RoleSort`, `RoleDirection` |
 
+Mit `ui` kommen für die Liste der Rollen `PermissionsRoleRow` und `PermissionsRoleQuery` dazu, und `wayfinder:generate` typt die Seiten `vendor/permissions/roles/Index` und `vendor/permissions/roles/Form`.
+
 Zeitstempel sind `string`, wie serde sie schickt.
 
 Mit eingeschaltetem Feature gehört ts-rs zur öffentlichen API: Eine neue Hauptversion von ts-rs kommt mit einer neuen Minor-Version dieser Crate. Ohne das Feature wird nichts davon gebaut.
@@ -375,6 +380,14 @@ Mit eingeschaltetem Feature gehört ts-rs zur öffentlichen API: Eine neue Haupt
 Nach `cargo update` mit `ui` `laravel permissions:ui` ausführen, damit die Seiten in `resources/js` zur neuen Version passen; `assert_ui_current` scheitert, bis das geschehen ist.
 
 Ab 0.2.2 bleiben zwei Rollen mit verwechselbaren Namen, die vorher gespeichert wurden, beide bestehen, aber keine lässt sich mehr unter ihrem Namen speichern: Das Speichern scheitert mit `NAME_TAKEN`, auch wenn sich nur ihre Rechte ändern. Benenne eine der beiden um, dann speichern beide wieder.
+
+### Von 0.5 auf 0.6
+
+Die Props der Seiten typt jetzt das Paket, als Rust-Structs, die `wayfinder:generate` als TypeScript schreibt, und die Seiten lesen sie aus `@/wayfinder/pages`. Ohne `ui` ändert sich nur die Version.
+
+1. Hebe die Version auf `0.6`.
+2. Mit `ui`: Nimm `laravel-rust-wayfinder` 0.3 auf und melde seinen `WayfinderServiceProvider` an, falls die Anwendung ihn noch nicht hat.
+3. Führe `laravel permissions:ui` aus, danach `laravel wayfinder:generate`. Der Befehl entfernt `resources/js/vendor/permissions/types.ts`: Eigener Code, der `Permission` oder `PermissionGroup` von dort importiert hat, importiert sie aus `@/wayfinder/pages`.
 
 ### Von 0.4 auf 0.5
 
@@ -435,7 +448,7 @@ Sonst ändert sich für deinen eigenen Code nichts: `RoleInput` und die Funktion
 cargo clippy --all-targets --all-features --locked -- -D warnings
 cargo test --all-features --locked             # gegen die Datenbank unter DATABASE_URL: postgres://, mysql://, mariadb:// oder sqlite://
 cargo test --no-default-features --locked      # nur der Kern
-PERMISSIONS_BLESS=1 cargo test --all-features --test typescript   # die TypeScript-Fixture nach einer gewollten Änderung neu schreiben
+PERMISSIONS_BLESS=1 cargo test --all-features --test typescript --test roles   # die TypeScript-Fixture und die Typen der Seiten nach einer gewollten Änderung neu schreiben
 cargo deny check
 scripts/rust-like-ci.sh                        # die Rust-Jobs der CI mit deren Rust-Versionen, in Docker, mit eigenem PostgreSQL, MySQL, MariaDB und SQLite
 npm ci && npm run types:check && npm run check && npm test   # die Seiten, gegen Platzhalter für shadcn/ui

@@ -137,6 +137,8 @@ pub fn configure_with(permissions: PermissionsServiceProvider) -> ApplicationBui
         })
         .with_providers(|providers| {
             providers.add(permissions);
+            #[cfg(feature = "ui")]
+            providers.add(laravel_rust_wayfinder::WayfinderServiceProvider::new());
         })
         .with_routing(|routing, _| {
             routing.web(|route| {

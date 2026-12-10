@@ -3,6 +3,8 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
+import { type Role } from '@/wayfinder/pages';
+
 import { type MessageKey, messages } from '../../vendor/permissions/i18n';
 import Form from '../../pages/vendor/permissions/roles/Form';
 import { Ui } from '../ui';
@@ -13,7 +15,7 @@ describe.each(['de', 'en'])('roles/Form (%s)', (locale) => {
     const t = (key: string) => messages[locale][`permissions.roles.${key}` as MessageKey];
 
     function renderForm(
-        role: { id: number; name: string; is_system: boolean } | null,
+        role: Pick<Role, 'id' | 'name' | 'is_system'> | null,
         held = false,
         errors: Record<string, string> = {},
     ) {
@@ -23,7 +25,7 @@ describe.each(['de', 'en'])('roles/Form (%s)', (locale) => {
         } as unknown as ReturnType<typeof usePage>);
         render(
             <Form
-                role={role}
+                role={role && { ...role, created_at: '2026-12-10T08:00:00Z', updated_at: '2026-12-10T08:00:00Z' }}
                 held={held}
                 granted={['users.view']}
                 groups={groups}
