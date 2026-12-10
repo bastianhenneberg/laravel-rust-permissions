@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
-## 0.6.0 – Unreleased
+## 0.6.0 – 2026-12-10
 
 The pages' props are typed by the package: each page is a Rust struct that laravel-rust-wayfinder's
 `wayfinder:generate` writes as TypeScript, and the pages read their props from `@/wayfinder/pages`. A minor release:
