@@ -257,17 +257,19 @@ pub trait HasPermissions: Sync {
         }
     }
 
-    /// Replace the holder's direct permissions with exactly these, all or nothing.
+    /// Replace the holder's direct permissions with exactly these, all or nothing. Those of a
+    /// [switched-off](crate::Catalog::switched_off) group stay stored.
     fn sync_permissions(&self, permissions: &[Permission]) -> impl Future<Output = laravel::Result<()>> + Send {
         async move {
             let tables = self.holder_tables();
             let id = self.permission_holder_id();
             let names: BTreeSet<&str> = permissions.iter().map(Permission::name).collect();
+            let kept = laravel::resolve::<Catalog>().await?.kept_beside(&names);
 
             db::transaction(async |_| {
                 let before = self.direct_permissions().await?;
                 db::table(tables.permissions)
-                    .filter(col(tables.key).eq(id))
+                    .filter(col(tables.key).eq(id) & col("permission").is_not_in(kept))
                     .delete()
                     .await?;
                 if !names.is_empty() {

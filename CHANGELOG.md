@@ -4,6 +4,23 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- `Catalog::switched_off` declares groups that are switched off, such as those of a module the application can turn
+  off: their permissions grant nothing and no form offers them, but saving keeps them stored, so they grant again
+  once the group is back. Duplicate names across switched-on and switched-off groups stop the application from
+  starting, as within one catalog.
+
+### Fixed
+
+- An application that switched a module off by leaving its group out of the catalog lost its permissions from every
+  role and account saved meanwhile: saving a role (its page, its routes, `update_as`, `change_as`,
+  `sync_permissions`) and `sync_permissions` of a holder replaced everything stored. Declare such a group with
+  `switched_off` instead; saving keeps its permissions. A permission no group declares still goes with the next
+  save.
+
 ## 0.5.0 – 2026-12-09
 
 The package runs on laravel-rust 0.3, whose own database drivers replace sqlx.

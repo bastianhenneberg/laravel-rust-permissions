@@ -77,6 +77,8 @@ Application::configure()
 
 `keep_for_self` names the permissions nobody can take from themselves, so no one locks themselves out of managing roles; leave it out to keep none.
 
+A module your application can switch off keeps its permissions declared with `switched_off`: `Catalog::new([CRM]).switched_off([INVOICES])`. While a group is switched off, its permissions grant nothing and no form offers them, but saving a role or someone's permissions leaves them stored, so they grant again once the group is back among the catalog's groups. A permission no group declares, on or off, goes with the next save, so a name declared again later never grants through an old entry. To switch at runtime, bind the catalog the provider resolves: `app.bind(async |_app| Ok(Catalog::new(on).switched_off(off)))`.
+
 A permission whose label is the key of its translation is shorter with `permission!`: `permission!("crm.contacts.view")` is `Permission::new("crm.contacts.view", "permissions.crm.contacts.view")`.
 
 `confirm_passwords_with` is required as well: changing the permissions of a role someone holds, or deleting it, changes what they may do, so the role routes ask for the password of whoever does it, in `current_password`, so that a stranger at an open screen hands out nothing. The check is your application's, with its own limit on wrong guesses:
@@ -406,7 +408,7 @@ Raise the version to `0.4`. The role routes bring their guard with them now, and
 6. The role routes: `PUT` needs `permissions`, `[]` for none; `PATCH` keeps them when it leaves them out; `null` fails everywhere. A client that sent `{ "name": … }` to clear a role sends `"permissions": []` now. Run `laravel permissions:ui`, so the package's form sends `[]` once every box is unticked: an Inertia form sends JSON, which can hold an empty list. A classic form (`application/x-www-form-urlencoded`) can't, so its `PUT` with no box ticked gets 422 instead of a role without permissions; send such forms as JSON, or with `PATCH` to keep the permissions.
 7. Translate `PERMISSIONS_AS_LIST` and `UNKNOWN_ROLE`, in `MESSAGES` as `permissions_permissions_as_list` and `permissions_unknown_role`.
 
-What a role grants and what someone holds now skip permissions no module declares any more: they grant nothing, and they no longer keep someone who doesn't hold them from saving a role that still has one. The next save of such a role drops them from the database. So `has_permission` answers `false` for a permission the catalog doesn't declare, whatever is stored: declare every permission your code checks.
+What a role grants and what someone holds now skip permissions no module declares any more: they grant nothing, and they no longer keep someone who doesn't hold them from saving a role that still has one. The next save of such a role drops them from the database; those of a group the catalog has [switched off](#2-register-the-provider) stay from 0.5.1 on. So `has_permission` answers `false` for a permission the catalog doesn't declare, whatever is stored: declare every permission your code checks.
 
 ### From 0.1 to 0.2
 

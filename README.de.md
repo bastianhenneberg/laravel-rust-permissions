@@ -77,6 +77,8 @@ Application::configure()
 
 `keep_for_self` nennt die Rechte, die sich niemand selbst nehmen kann. So sperrt sich niemand aus der Rollenverwaltung aus; lässt du es weg, behält niemand etwas für sich.
 
+Ein Modul, das deine Anwendung abschalten kann, behält seine Rechte mit `switched_off` deklariert: `Catalog::new([CRM]).switched_off([INVOICES])`. Solange eine Gruppe abgeschaltet ist, gewähren ihre Rechte nichts und kein Formular bietet sie an; das Speichern einer Rolle oder der Rechte einer Person lässt sie aber gespeichert, sodass sie wieder gewähren, sobald die Gruppe wieder zu den Gruppen des Katalogs gehört. Ein Recht, das keine Gruppe deklariert, weder an noch aus, verschwindet beim nächsten Speichern; ein später neu deklarierter Name gewährt so nie über einen alten Eintrag. Zum Umschalten zur Laufzeit binde den Katalog, den der Provider auflöst: `app.bind(async |_app| Ok(Catalog::new(on).switched_off(off)))`.
+
 Ein Recht, dessen Bezeichnung der Schlüssel seiner Übersetzung ist, geht mit `permission!` kürzer: `permission!("crm.contacts.view")` ist `Permission::new("crm.contacts.view", "permissions.crm.contacts.view")`.
 
 Auch `confirm_passwords_with` ist Pflicht: Wer die Rechte einer vergebenen Rolle ändert oder sie löscht, ändert, was ihre Inhaber dürfen. Deshalb verlangen die Rollen-Routen dafür das Passwort dieser Person in `current_password`, damit ein Fremder am offenen Bildschirm nichts vergibt. Die Prüfung gehört deiner Anwendung, mit ihrer eigenen Grenze für Fehlversuche:
@@ -407,7 +409,7 @@ Hebe die Version auf `0.4`. Die Rollen-Routen bringen ihre Prüfung jetzt mit un
 6. Die Rollen-Routen: `PUT` braucht `permissions`, `[]` für keine; `PATCH` behält sie, wenn es sie weglässt; `null` scheitert überall. Ein Client, der `{ "name": … }` schickte, um eine Rolle zu leeren, schickt jetzt `"permissions": []`. Führe `laravel permissions:ui` aus, damit das Formular des Pakets `[]` schickt, wenn kein Kästchen angekreuzt ist: Ein Inertia-Formular schickt JSON, und das kann eine leere Liste enthalten. Ein klassisches Formular (`application/x-www-form-urlencoded`) kann das nicht, deshalb bekommt sein `PUT` ohne angekreuztes Kästchen 422 statt einer Rolle ohne Rechte; schicke solche Formulare als JSON, oder mit `PATCH`, um die Rechte zu behalten.
 7. Übersetze `PERMISSIONS_AS_LIST` und `UNKNOWN_ROLE`, in `MESSAGES` als `permissions_permissions_as_list` und `permissions_unknown_role`.
 
-Was eine Rolle gewährt und was jemand hat, lässt jetzt Rechte aus, die kein Modul mehr deklariert: Sie gewähren nichts und halten niemanden, der sie nicht hat, mehr davon ab, eine Rolle zu speichern, die noch eines davon trägt. Beim nächsten Speichern einer solchen Rolle verschwinden sie aus der Datenbank. Deshalb antwortet `has_permission` für ein Recht, das der Katalog nicht deklariert, mit `false`, was auch immer gespeichert ist: Deklariere jedes Recht, das dein Code prüft.
+Was eine Rolle gewährt und was jemand hat, lässt jetzt Rechte aus, die kein Modul mehr deklariert: Sie gewähren nichts und halten niemanden, der sie nicht hat, mehr davon ab, eine Rolle zu speichern, die noch eines davon trägt. Beim nächsten Speichern einer solchen Rolle verschwinden sie aus der Datenbank; die einer Gruppe, die der Katalog [abgeschaltet](#2-provider-registrieren) hat, bleiben ab 0.5.1. Deshalb antwortet `has_permission` für ein Recht, das der Katalog nicht deklariert, mit `false`, was auch immer gespeichert ist: Deklariere jedes Recht, das dein Code prüft.
 
 ### Von 0.1 auf 0.2
 

@@ -13,6 +13,7 @@ pub const UNDECLARED: &str = "The selected permission does not exist.";
 pub struct Catalog {
     groups: Vec<PermissionGroup>,
     by_name: BTreeMap<&'static str, Permission>,
+    switched_off: Vec<PermissionGroup>,
 }
 
 /// Permissions that belong together, usually those of one module.
@@ -60,7 +61,30 @@ impl Catalog {
             .map(|permission| (permission.name(), *permission))
             .collect();
 
-        Self { groups, by_name }
+        Self {
+            groups,
+            by_name,
+            switched_off: Vec::new(),
+        }
+    }
+
+    /// The catalog with these groups declared but switched off, such as those of a module that is off right now. They
+    /// grant nothing, and no form offers them; but saving a role or someone's permissions keeps them where they are
+    /// stored, so they grant again once the catalog has them among its groups. A permission no group declares, on or
+    /// off, goes with the next save.
+    ///
+    /// ```
+    /// use laravel_rust_permissions::{Catalog, PermissionGroup, permission};
+    ///
+    /// const CRM: PermissionGroup = PermissionGroup::new("CRM", &[permission!("crm.contacts.view")]);
+    /// const INVOICES: PermissionGroup = PermissionGroup::new("Invoices", &[permission!("invoices.send")]);
+    ///
+    /// let catalog = Catalog::new([CRM]).switched_off([INVOICES]);
+    /// ```
+    #[must_use]
+    pub fn switched_off(mut self, groups: impl IntoIterator<Item = PermissionGroup>) -> Self {
+        self.switched_off.extend(groups);
+        self
     }
 
     /// The groups, in the order they were given.
@@ -77,6 +101,17 @@ impl Catalog {
     /// The names of every declared permission, in the order the interface lists them.
     pub(crate) fn names(&self) -> impl Iterator<Item = &'static str> + '_ {
         self.all().map(|permission| permission.name())
+    }
+
+    /// The stored names that replacing them by `granted` keeps: those of the switched-off groups, which come back
+    /// with their group, unless `granted` holds them already.
+    pub(crate) fn kept_beside(&self, granted: &BTreeSet<&str>) -> Vec<&'static str> {
+        self.switched_off
+            .iter()
+            .flat_map(|group| group.permissions)
+            .map(Permission::name)
+            .filter(|name| !granted.contains(name))
+            .collect()
     }
 
     fn find(&self, name: &str) -> Option<Permission> {
@@ -110,7 +145,12 @@ impl Catalog {
 
     pub(crate) fn ensure_names_unique(&self) -> laravel::Result<()> {
         let mut names = BTreeSet::new();
-        if let Some(twice) = self.names().find(|name| !names.insert(*name)) {
+        let switched_off = self
+            .switched_off
+            .iter()
+            .flat_map(|group| group.permissions)
+            .map(Permission::name);
+        if let Some(twice) = self.names().chain(switched_off).find(|name| !names.insert(*name)) {
             return Err(laravel::Error::msg(format!(
                 "The permission `{twice}` is declared twice in the catalog."
             )));

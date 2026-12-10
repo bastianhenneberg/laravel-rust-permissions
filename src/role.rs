@@ -231,7 +231,7 @@ impl Role {
             let held = kept.held_for(actor).await?;
 
             update!(self { name: input.name }).await?;
-            self.store_permissions(&permissions).await?;
+            Box::pin(self.store_permissions(&permissions)).await?;
 
             kept.ensure_still_held_for(actor, &held).await?;
             self.updated(before, permissions).await
@@ -323,7 +323,8 @@ impl Role {
         Ok(())
     }
 
-    /// Replace the role's permissions with exactly these, all or nothing.
+    /// Replace the role's permissions with exactly these, all or nothing. Those of a
+    /// [switched-off](Catalog::switched_off) group stay stored.
     ///
     /// # Errors
     ///
@@ -337,16 +338,17 @@ impl Role {
         .await
     }
 
-    /// Replaces the role's permissions with exactly these, all or nothing, and tells nobody: the caller dispatches
-    /// what the whole change was.
+    /// Replaces the role's permissions with exactly these, all or nothing, keeping those of switched-off groups, and
+    /// tells nobody: the caller dispatches what the whole change was.
     async fn store_permissions(&self, permissions: &[Permission]) -> laravel::Result<()> {
+        let names: BTreeSet<&str> = permissions.iter().map(Permission::name).collect();
+        let kept = laravel::resolve::<Catalog>().await?.kept_beside(&names);
+
         db::transaction(async |_| {
             RolePermission::query()
-                .filter(RolePermission::role_id.eq(self.id))
+                .filter(RolePermission::role_id.eq(self.id) & RolePermission::permission.is_not_in(kept))
                 .delete()
                 .await?;
-
-            let names: BTreeSet<&str> = permissions.iter().map(Permission::name).collect();
 
             for permission in names {
                 create!(RolePermission {
