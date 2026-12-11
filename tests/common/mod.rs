@@ -137,8 +137,12 @@ pub fn configure_with(permissions: PermissionsServiceProvider) -> ApplicationBui
         })
         .with_providers(|providers| {
             providers.add(permissions);
+            // The page types, as an application generates them. The pages get their links as props, so the package's
+            // routes need no actions.
             #[cfg(feature = "ui")]
-            providers.add(laravel_rust_wayfinder::WayfinderServiceProvider::new());
+            providers.add(
+                laravel_rust_wayfinder::WayfinderServiceProvider::new().except(["laravel_rust_permissions::roles"]),
+            );
         })
         .with_routing(|routing, _| {
             routing.web(|route| {

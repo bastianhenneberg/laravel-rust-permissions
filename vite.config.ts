@@ -2,7 +2,7 @@ import { defineConfig } from 'vite-plus';
 
 export default defineConfig({
     lint: {
-        ignorePatterns: ['target/**', 'resources/js/actions/**', 'resources/js/wayfinder/**'],
+        ignorePatterns: ['target/**', 'resources/js/wayfinder/**'],
         // No leftovers: debug output, TODO notes and silenced checks without a reason.
         rules: {
             'no-console': 'error',
@@ -17,13 +17,12 @@ export default defineConfig({
         tabWidth: 4,
         singleQuote: true,
         // The TypeScript fixture is ts-rs's output as it comes, which tests/typescript.rs compares byte for byte; the
-        // route actions and page props are written by `wayfinder:generate`, whose `--check` compares them the same way.
+        // page props are written by `wayfinder:generate`, whose `--check` compares them the same way.
         ignorePatterns: [
             '**/*.md',
             'target/**',
             'skills-lock.json',
             'tests/fixtures/typescript.ts',
-            'resources/js/actions/**',
             'resources/js/wayfinder/**',
         ],
     },

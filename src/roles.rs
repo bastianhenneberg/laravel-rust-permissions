@@ -404,21 +404,6 @@ pub async fn destroy(role: Role, input: ValidRequest<RoleDeletion>) -> laravel::
     Ok(NoContent.into_response())
 }
 
-#[cfg(all(test, feature = "ui"))]
-mod tests {
-    use super::Toast;
-
-    #[test]
-    fn every_toast_has_its_wording_in_both_languages() {
-        let wording = include_str!("../resources/js/vendor/permissions/toasts.ts");
-
-        for toast in [Toast::Created, Toast::Saved, Toast::Deleted, Toast::SystemLocked] {
-            let key = format!("'{}':", toast.flashed().message);
-            assert_eq!(wording.matches(&key).count(), 2, "{key} in toasts.ts");
-        }
-    }
-}
-
 /// The list of roles.
 #[cfg(feature = "ui")]
 #[derive(laravel_rust_wayfinder::Page)]
@@ -471,4 +456,19 @@ struct FormPage {
     action: String,
     /// The list of roles.
     back: String,
+}
+
+#[cfg(all(test, feature = "ui"))]
+mod tests {
+    use super::Toast;
+
+    #[test]
+    fn every_toast_has_its_wording_in_both_languages() {
+        let wording = include_str!("../resources/js/vendor/permissions/toasts.ts");
+
+        for toast in [Toast::Created, Toast::Saved, Toast::Deleted, Toast::SystemLocked] {
+            let key = format!("'{}':", toast.flashed().message);
+            assert_eq!(wording.matches(&key).count(), 2, "{key} in toasts.ts");
+        }
+    }
 }
