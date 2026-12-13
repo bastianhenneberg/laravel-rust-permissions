@@ -70,8 +70,9 @@ impl Catalog {
 
     /// The catalog with these groups declared but switched off, such as those of a module that is off right now. They
     /// grant nothing, and no form offers them; but saving a role or someone's permissions keeps them where they are
-    /// stored, so they grant again once the catalog has them among its groups. A permission no group declares, on or
-    /// off, goes with the next save.
+    /// stored, so they grant again once the catalog has them among its groups. Giving and taking count them all the
+    /// same: only who holds one gives a role that stores it, deletes such a role, or changes someone who holds it. A
+    /// permission no group declares, on or off, goes with the next save.
     ///
     /// ```
     /// use laravel_rust_permissions::{Catalog, PermissionGroup, permission};
@@ -103,12 +104,19 @@ impl Catalog {
         self.all().map(|permission| permission.name())
     }
 
+    /// The permissions of the switched-off groups, in the order they were given.
+    pub(crate) fn all_switched_off(&self) -> impl Iterator<Item = Permission> + '_ {
+        self.switched_off.iter().flat_map(|group| group.permissions).copied()
+    }
+
+    /// Every permission a group declares, on or off: what a system role grants once every group is on.
+    pub(crate) fn all_with_switched_off(&self) -> impl Iterator<Item = Permission> + '_ {
+        self.all().chain(self.all_switched_off())
+    }
+
     /// The names of the switched-off groups' permissions.
     fn switched_off_names(&self) -> impl Iterator<Item = &'static str> + '_ {
-        self.switched_off
-            .iter()
-            .flat_map(|group| group.permissions)
-            .map(Permission::name)
+        self.all_switched_off().map(|permission| permission.name())
     }
 
     /// The names a save that grants `granted` leaves stored: those of the switched-off groups it doesn't grant anew.
@@ -145,6 +153,27 @@ impl Catalog {
     /// grants nothing, so it is left out.
     pub(crate) fn declared<'a>(&self, names: impl IntoIterator<Item = &'a str>) -> BTreeSet<Permission> {
         names.into_iter().filter_map(|name| self.find(name)).collect()
+    }
+
+    /// The permissions of switched-off groups among these names, as the database stores them: they grant nothing
+    /// now, and again once their group is on.
+    pub(crate) fn switched_off_among<'a>(&self, names: impl IntoIterator<Item = &'a str>) -> BTreeSet<Permission> {
+        let names: BTreeSet<&str> = names.into_iter().collect();
+
+        self.all_switched_off()
+            .filter(|permission| names.contains(permission.name()))
+            .collect()
+    }
+
+    /// The permissions among these names that grant now or once their group is on: what giving and taking compare.
+    pub(crate) fn declared_or_switched_off<'a>(
+        &self,
+        names: impl IntoIterator<Item = &'a str> + Clone,
+    ) -> BTreeSet<Permission> {
+        let mut permissions = self.declared(names.clone());
+        permissions.extend(self.switched_off_among(names));
+
+        permissions
     }
 
     pub(crate) fn ensure_names_unique(&self) -> laravel::Result<()> {

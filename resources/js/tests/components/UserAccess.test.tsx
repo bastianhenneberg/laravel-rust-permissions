@@ -10,6 +10,7 @@ const access = {
     roles: [{ id: 7, name: 'Sales', permissions: ['users.view'] }],
     assigned: [],
     direct: [],
+    switched_off: [],
     groups: [{ label: 'Users', permissions: [{ name: 'users.view', label: 'View users' }] }],
 };
 
@@ -36,5 +37,21 @@ describe.each(['de', 'en'])('UserAccess (%s)', (locale) => {
 
         expect(permission().disabled).toBe(false);
         expect(permission().checked).toBe(false);
+    });
+
+    it('shows the permissions of switched-off modules given directly, ticked and locked', () => {
+        vi.mocked(usePage).mockReturnValue({ props: { locale, errors: {} } } as unknown as ReturnType<typeof usePage>);
+        render(
+            <UserAccess
+                access={{ ...access, switched_off: [{ name: 'invoices.send', label: 'Send invoices' }] }}
+                errors={{}}
+            />,
+        );
+
+        const stored = screen.getByRole('checkbox', { name: 'Send invoices' }) as HTMLInputElement;
+        expect(stored.checked).toBe(true);
+        expect(stored.disabled).toBe(true);
+        expect(stored.name).toBe('');
+        expect(screen.getByText(messages[locale]['permissions.switched_off.title'])).toBeTruthy();
     });
 });

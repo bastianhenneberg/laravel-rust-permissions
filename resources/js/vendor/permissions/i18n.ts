@@ -37,6 +37,9 @@ const en = {
     'permissions.users.direct': 'Additional permissions',
     'permissions.users.direct_hint': 'Given to this account only, on top of its roles.',
     'permissions.users.through_role': 'through a role',
+    'permissions.switched_off.title': 'Switched off',
+    'permissions.switched_off.hint':
+        'Permissions of modules that are switched off. They grant nothing now and grant again once their module is back on. Saving keeps them.',
 } as const;
 
 /** A text of the package, such as `permissions.roles.title`. */
@@ -73,6 +76,9 @@ const de: Record<MessageKey, string> = {
     'permissions.users.direct': 'Zusätzliche Rechte',
     'permissions.users.direct_hint': 'Nur für dieses Konto, zusätzlich zu seinen Rollen.',
     'permissions.users.through_role': 'über Rolle',
+    'permissions.switched_off.title': 'Abgeschaltet',
+    'permissions.switched_off.hint':
+        'Rechte von Modulen, die abgeschaltet sind. Sie gelten gerade nicht und gelten wieder, sobald ihr Modul eingeschaltet ist. Beim Speichern bleiben sie erhalten.',
 };
 
 export const messages: Record<string, Record<MessageKey, string>> = { en, de };

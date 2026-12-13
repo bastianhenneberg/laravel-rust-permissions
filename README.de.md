@@ -252,6 +252,8 @@ role.sync_permissions(&[VIEW_CONTACTS]).await?;
 
 Diese Methoden ändern, was man ihnen sagt. Wo ein Mensch entscheidet, prüfe vorher, ob er darf: `ensure_may_grant` lehnt ein Recht ab, das er nicht hat, `may_change` sagt, ob er ein Konto überhaupt ändern darf, und `held_beyond`, was im Weg steht. Die Routen des Pakets tun das schon.
 
+Die Rechte einer [abgeschalteten](#2-provider-registrieren) Gruppe zählen hier mit, auf beiden Seiten: Sie gewähren gerade nichts, aber wieder, sobald die Gruppe an ist. Nur wer eines hat, über eine Rolle oder direkt, vergibt also eine Rolle, die es gespeichert hat, löscht eine solche Rolle oder ändert jemanden, der es hat. Die Formulare zeigen sie angehakt und gesperrt unter „Abgeschaltet“.
+
 Prüfe und vergib in einer Transaktion, die Prüfung zuerst. `ensure_may_grant` hält die Rollen, die es bekommt, bis diese Transaktion endet, wer auch immer sie vergibt. So ändert oder löscht niemand eine davon zwischen Prüfung und Vergabe; eine Rolle, die seit dem Laden gelöscht wurde, scheitert mit `UNKNOWN_ROLE` an `roles`, wie bei `sync_roles`. Außerhalb der Transaktion liest die Prüfung einen Stand, den die Rolle bis zur Vergabe schon verlassen haben kann:
 
 ```rust,ignore
@@ -380,6 +382,10 @@ Mit eingeschaltetem Feature gehört ts-rs zur öffentlichen API: Eine neue Haupt
 Nach `cargo update` mit `ui` `laravel permissions:ui` ausführen, damit die Seiten in `resources/js` zur neuen Version passen; `assert_ui_current` scheitert, bis das geschehen ist.
 
 Ab 0.2.2 bleiben zwei Rollen mit verwechselbaren Namen, die vorher gespeichert wurden, beide bestehen, aber keine lässt sich mehr unter ihrem Namen speichern: Das Speichern scheitert mit `NAME_TAKEN`, auch wenn sich nur ihre Rechte ändern. Benenne eine der beiden um, dann speichern beide wieder.
+
+### Von 0.6.0 auf 0.6.1
+
+Vergeben und Wegnehmen zählen die gespeicherten Rechte abgeschalteter Gruppen mit: Wer eine Rolle mit einem solchen Recht vergab oder löschte, ohne es selbst zu haben, wird jetzt abgewiesen. Mit `ui`: `laravel permissions:ui` ausführen, danach `laravel wayfinder:generate`, denn das Rollenformular und `UserAccess` zeigen diese Rechte.
 
 ### Von 0.5 auf 0.6
 

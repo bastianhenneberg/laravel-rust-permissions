@@ -7,9 +7,11 @@ use common::{CurrentPassword, DELETE_CONTACTS, MANAGE_ROLES, ROBOT_TABLES, Robot
 use laravel::db::{self, Values, col};
 use laravel::model::create;
 use laravel::testing::prelude::*;
+use laravel::validation::InvalidInput;
 use laravel::validation::Sometimes;
 use laravel_rust_permissions::{
-    Catalog, HasPermissions, Permission, PermissionGroup, PermissionsServiceProvider, Role, RoleChanges,
+    Access, Catalog, GRANT_EXCEEDS_OWN, HasPermissions, Permission, PermissionGroup, PermissionsServiceProvider, Role,
+    RoleChanges, TAKING_EXCEEDS_OWN, ensure_may_grant_to, held_beyond, may_change,
 };
 
 const SEND_INVOICES: Permission = Permission::new("invoices.send", "Send invoices");
@@ -206,6 +208,116 @@ async fn without_switched_off_groups_saving_drops_what_the_catalog_doesnt_declar
 
     assert!(!stored("role_permissions", "role_id", sales.id, SEND_INVOICES.name()).await?);
     assert!(!stored("user_permissions", "user_id", ada.id, SEND_INVOICES.name()).await?);
+
+    Ok(())
+}
+
+fn refusal(result: laravel::Result<()>) -> Vec<(String, String)> {
+    let Err(error) = result else {
+        return Vec::new();
+    };
+
+    error
+        .downcast_ref::<InvalidInput>()
+        .into_iter()
+        .flat_map(InvalidInput::errors)
+        .flat_map(|(field, messages)| messages.iter().map(move |message| (field.clone(), message.clone())))
+        .collect()
+}
+
+#[laravel::test(app = with_invoices_switched_off)]
+async fn nobody_gives_themselves_a_role_with_a_switched_off_permission_they_dont_hold(
+    _app: Application,
+) -> laravel::Result<()> {
+    let billing = create!(Role { name: "Billing" }).await?;
+    store("role_permissions", "role_id", billing.id, SEND_INVOICES.name()).await?;
+    let ada = manager().await?;
+
+    let refused = ensure_may_grant_to(&ada, &ada, std::slice::from_ref(&billing), &[]).await;
+
+    assert_eq!(refusal(refused), [("roles".to_owned(), GRANT_EXCEEDS_OWN.to_owned())]);
+
+    Ok(())
+}
+
+#[laravel::test(app = with_invoices_switched_off)]
+async fn whoever_holds_a_switched_off_permission_may_give_a_role_with_it(_app: Application) -> laravel::Result<()> {
+    let billing = create!(Role { name: "Billing" }).await?;
+    store("role_permissions", "role_id", billing.id, SEND_INVOICES.name()).await?;
+    let ada = manager().await?;
+    store("user_permissions", "user_id", ada.id, SEND_INVOICES.name()).await?;
+    let bob = User::named("Bob").await?;
+
+    ensure_may_grant_to(&ada, &bob, std::slice::from_ref(&billing), &[]).await?;
+
+    Ok(())
+}
+
+#[laravel::test(app = with_invoices_switched_off)]
+async fn nobody_deletes_a_role_with_a_switched_off_permission_they_dont_hold(app: Application) -> laravel::Result<()> {
+    let billing = create!(Role { name: "Billing" }).await?;
+    store("role_permissions", "role_id", billing.id, SEND_INVOICES.name()).await?;
+    let ada = manager().await?;
+
+    let refused = billing.clone().delete_as(&ada).await;
+
+    assert_eq!(
+        refusal(refused),
+        [("permissions".to_owned(), TAKING_EXCEEDS_OWN.to_owned())]
+    );
+    app.assert_model_exists(&billing).await;
+
+    ada.give_permission(&SEND_INVOICES).await?;
+    billing.clone().delete_as(&ada).await?;
+    app.assert_model_missing(&billing).await;
+
+    Ok(())
+}
+
+#[laravel::test(app = with_invoices_switched_off)]
+async fn nobody_changes_an_account_holding_a_switched_off_permission_they_dont(
+    _app: Application,
+) -> laravel::Result<()> {
+    let billing = create!(Role { name: "Billing" }).await?;
+    store("role_permissions", "role_id", billing.id, SEND_INVOICES.name()).await?;
+    let ada = manager().await?;
+    let bob = User::named("Bob").await?;
+    bob.assign_role(&billing).await?;
+
+    assert_eq!(held_beyond(&ada, &bob).await?, [SEND_INVOICES]);
+    assert!(!may_change(&ada, &bob).await?);
+
+    ada.give_permission(&SEND_INVOICES).await?;
+    assert_eq!(held_beyond(&ada, &bob).await?, []);
+    assert!(may_change(&ada, &bob).await?);
+
+    Ok(())
+}
+
+#[laravel::test(app = with_invoices_switched_off)]
+async fn the_forms_show_the_switched_off_permissions_stored(app: Application) -> laravel::Result<()> {
+    let billing = create!(Role { name: "Billing" }).await?;
+    billing.grant(&VIEW_CONTACTS).await?;
+    store("role_permissions", "role_id", billing.id, SEND_INVOICES.name()).await?;
+    store("role_permissions", "role_id", billing.id, REMOVED).await?;
+    let bob = User::named("Bob").await?;
+    store("user_permissions", "user_id", bob.id, SEND_INVOICES.name()).await?;
+
+    app.get(format!("/admin/roles/{}/edit", billing.id))
+        .acting_as(&manager().await?)
+        .await
+        .assert_inertia()
+        .equals("granted", json!(["crm.contacts.view"]))
+        .equals(
+            "switched_off",
+            json!([{ "name": "invoices.send", "label": "Send invoices" }]),
+        );
+    let access = json!(Access::of(Some(&bob), &common::catalog().switched_off([INVOICES])).await?);
+    assert_eq!(access["direct"], json!([]));
+    assert_eq!(
+        access["switched_off"],
+        json!([{ "name": "invoices.send", "label": "Send invoices" }])
+    );
 
     Ok(())
 }

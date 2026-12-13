@@ -152,7 +152,7 @@ impl Role {
         ensure_may_grant_for(actor, &[], &permissions).await?;
 
         db::transaction(async |_| {
-            lock_names().await?;
+            lock_role_changes().await?;
             ensure_name_free(&input.name, None).await?;
             let role = create!(Role { name: input.name }).await?;
             role.store_permissions(&permissions).await?;
@@ -226,7 +226,7 @@ impl Role {
         let kept = laravel::resolve::<KeptForSelf>().await?;
 
         undone_whole(db::transaction(async |_| {
-            lock_names().await?;
+            lock_role_changes().await?;
             ensure_name_free(&input.name, Some(self.id)).await?;
             let held = kept.held_for(actor).await?;
 
@@ -254,7 +254,12 @@ impl Role {
     pub(crate) async fn delete_for(self, actor: Actor) -> laravel::Result<()> {
         ensure_not_system(&self)?;
         let permissions = self.permissions().await?;
-        ensure_may_take_for(actor, &permissions).await?;
+        let taken: Vec<Permission> = permissions
+            .iter()
+            .copied()
+            .chain(self.switched_off_permissions().await?)
+            .collect();
+        ensure_may_take_for(actor, &taken).await?;
         let kept = laravel::resolve::<KeptForSelf>().await?;
         let deleted = RoleDeleted {
             role_id: self.id,
@@ -262,6 +267,7 @@ impl Role {
         };
 
         undone_whole(db::transaction(async |_| {
+            lock_role_changes().await?;
             let held = kept.held_for(actor).await?;
 
             self.delete().await?;
@@ -490,6 +496,27 @@ impl Role {
         self.is_held().await
     }
 
+    /// The permissions of [switched-off](Catalog::switched_off) groups the role stores, sorted by name: they grant
+    /// nothing now, and again once their group is on. A system role will grant every one of them.
+    pub(crate) async fn switched_off_permissions(&self) -> laravel::Result<Vec<Permission>> {
+        let catalog = laravel::resolve::<Catalog>().await?;
+        if self.is_system {
+            let mut everything: Vec<Permission> = catalog.all_switched_off().collect();
+            everything.sort_unstable();
+            return Ok(everything);
+        }
+
+        let names = RolePermission::query()
+            .filter(RolePermission::role_id.eq(self.id))
+            .pluck(RolePermission::permission)
+            .await?;
+
+        Ok(catalog
+            .switched_off_among(names.iter().map(String::as_str))
+            .into_iter()
+            .collect())
+    }
+
     /// The permissions the role grants, sorted by name: the whole [`Catalog`] for a [system role](Self::is_system),
     /// else those stored for it that the application declares. A permission no module declares any more grants
     /// nothing and isn't among them.
@@ -537,17 +564,22 @@ fn ensure_not_system(role: &Role) -> laravel::Result<()> {
     Ok(())
 }
 
-/// The key of the lock [`lock_names`] takes: "rolename" in ASCII, which an application's own locks are unlikely to use.
-const NAMES_LOCK: i64 = 0x726f_6c65_6e61_6d65;
+/// The key of the lock [`lock_role_changes`] takes: "rolename" in ASCII, which an application's own locks are
+/// unlikely to use.
+const ROLE_CHANGES_LOCK: i64 = 0x726f_6c65_6e61_6d65;
 
-/// Holds the role names until the transaction ends, so two roles saved at the same moment can't take names that look
-/// the same: the second waits, and then reads the first one's name. On PostgreSQL a transaction-level advisory lock.
-/// SQLite writes one transaction at a time, and one that read the names before another's commit fails instead of
-/// writing. MySQL and MariaDB have no lock that ends with the transaction, so there two roles saved at the same moment
-/// may take names that look the same.
-async fn lock_names() -> laravel::Result<()> {
+/// Holds the roles' names and what their changes leave the person making them until the transaction ends: of two
+/// roles saved or deleted at the same moment the second waits, then reads the first one's name, and what the person
+/// still holds once the first took its share. So two roles can't take names that look the same, and deleting two
+/// roles at once can't take a [kept permission](crate::PermissionsServiceProvider::keep_for_self) that each alone
+/// leaves.
+///
+/// On PostgreSQL a transaction-level advisory lock. SQLite writes one transaction at a time, and one that read before
+/// another's commit fails instead of writing. MySQL and MariaDB have no lock that ends with the transaction, so there
+/// two changes at the same moment may still do both.
+async fn lock_role_changes() -> laravel::Result<()> {
     if db::default_connection()?.driver() == Driver::Postgres {
-        db::query!("SELECT pg_advisory_xact_lock({NAMES_LOCK})")
+        db::query!("SELECT pg_advisory_xact_lock({ROLE_CHANGES_LOCK})")
             .statement()
             .await?;
     }

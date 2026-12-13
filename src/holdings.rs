@@ -7,8 +7,16 @@ use laravel::db::{self, col};
 
 use crate::{Catalog, HasPermissions, HolderTables, Permission};
 
-/// What a holder holds, each permission declared in the [`Catalog`].
-pub(crate) type Held = Arc<BTreeSet<Permission>>;
+/// What a holder holds.
+#[derive(Debug, Default)]
+pub(crate) struct Holding {
+    /// What grants now: each permission declared in the [`Catalog`].
+    pub(crate) granted: BTreeSet<Permission>,
+    /// What grants now or once its switched-off group is on: what giving and taking compare.
+    pub(crate) with_switched_off: BTreeSet<Permission>,
+}
+
+pub(crate) type Held = Arc<Holding>;
 
 /// A holder among all kinds of holders: user 5 and service account 5 are two.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -88,12 +96,19 @@ pub(crate) async fn remember(tables: HolderTables, ids: &[i64]) -> laravel::Resu
     let catalog = laravel::resolve::<Catalog>().await?;
     let mut known = lock(&remembered);
     for (id, (names, everything)) in held {
-        let permissions = if everything {
-            catalog.all().collect()
+        let holding = if everything {
+            Holding {
+                granted: catalog.all().collect(),
+                with_switched_off: catalog.all_with_switched_off().collect(),
+            }
         } else {
-            catalog.declared(names.iter().map(String::as_str))
+            let names = names.iter().map(String::as_str);
+            Holding {
+                granted: catalog.declared(names.clone()),
+                with_switched_off: catalog.declared_or_switched_off(names),
+            }
         };
-        known.entry(Key { tables, id }).or_insert_with(|| Arc::new(permissions));
+        known.entry(Key { tables, id }).or_insert_with(|| Arc::new(holding));
     }
 
     Ok(())

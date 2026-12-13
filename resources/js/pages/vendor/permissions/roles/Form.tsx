@@ -11,12 +11,13 @@ import { type PageProps } from '@/wayfinder/pages';
 
 import { FormFooter, FormSection, PageHeader } from '../../../../vendor/permissions/frame';
 import { useTranslation } from '../../../../vendor/permissions/i18n';
-import { PermissionGroups } from '../../../../vendor/permissions/permission-groups';
+import { PermissionGroups, SwitchedOff } from '../../../../vendor/permissions/permission-groups';
 
 export default function Form({
     role,
     held,
     granted,
+    switched_off,
     groups,
     action,
     back,
@@ -101,6 +102,8 @@ export default function Form({
                             {/* Deleting goes past the form, so its error arrives only with the page... */}
                             <FieldError>{errors.permissions ?? deleteError}</FieldError>
                         </FormSection>
+
+                        <SwitchedOff permissions={switched_off} />
 
                         {held && !locked && (
                             <FormSection

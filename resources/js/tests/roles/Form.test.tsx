@@ -18,6 +18,7 @@ describe.each(['de', 'en'])('roles/Form (%s)', (locale) => {
         role: Pick<Role, 'id' | 'name' | 'is_system'> | null,
         held = false,
         errors: Record<string, string> = {},
+        switchedOff: { name: string; label: string }[] = [],
     ) {
         vi.mocked(usePage).mockReturnValue({
             url: '/permissions/roles/1/edit',
@@ -28,6 +29,7 @@ describe.each(['de', 'en'])('roles/Form (%s)', (locale) => {
                 role={role && { ...role, created_at: '2026-12-10T08:00:00Z', updated_at: '2026-12-10T08:00:00Z' }}
                 held={held}
                 granted={['users.view']}
+                switched_off={switchedOff}
                 groups={groups}
                 action="/permissions/roles/1"
                 back="/permissions/roles"
@@ -46,6 +48,26 @@ describe.each(['de', 'en'])('roles/Form (%s)', (locale) => {
         expect(screen.getByRole('link', { name: t('back') })).toBeTruthy();
         expect(screen.queryByRole('button', { name: t('save') })).toBeNull();
         expect(screen.queryByRole('button', { name: t('delete') })).toBeNull();
+    });
+
+    it('shows what the role stores of switched-off modules, ticked and locked, and never sends it', () => {
+        const switchedOff = (key: string) => messages[locale][`permissions.switched_off.${key}` as MessageKey];
+        renderForm({ id: 4, name: 'Billing', is_system: false }, false, {}, [
+            { name: 'invoices.send', label: 'Send invoices' },
+        ]);
+
+        const stored = screen.getByRole('checkbox', { name: 'Send invoices' }) as HTMLInputElement;
+        expect(stored.checked).toBe(true);
+        expect(stored.disabled).toBe(true);
+        expect(stored.name).toBe('');
+        expect(screen.getByText(switchedOff('title'))).toBeTruthy();
+        expect(screen.getByText(switchedOff('hint'))).toBeTruthy();
+    });
+
+    it('has no switched-off section while nothing is stored of one', () => {
+        renderForm({ id: 2, name: 'Editor', is_system: false });
+
+        expect(screen.queryByText(messages[locale]['permissions.switched_off.title'])).toBeNull();
     });
 
     it('leaves an ordinary role editable', () => {

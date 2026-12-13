@@ -89,7 +89,7 @@ pub trait HasPermissions: Sync {
 
             let held = holdings::of(holdings::key(self)).await?;
 
-            Ok(permissions.iter().any(|permission| held.contains(permission)))
+            Ok(permissions.iter().any(|permission| held.granted.contains(permission)))
         }
     }
 
@@ -102,26 +102,21 @@ pub trait HasPermissions: Sync {
 
             let held = holdings::of(holdings::key(self)).await?;
 
-            Ok(permissions.iter().all(|permission| held.contains(permission)))
+            Ok(permissions.iter().all(|permission| held.granted.contains(permission)))
         }
     }
 
     /// Every permission the holder holds, through roles and directly, sorted by name. A super admin's own entries
     /// only. A permission the application no longer declares grants nothing and isn't among them.
     fn permissions(&self) -> impl Future<Output = laravel::Result<BTreeSet<Permission>>> + Send {
-        async move { Ok(holdings::of(holdings::key(self)).await?.as_ref().clone()) }
+        async move { Ok(holdings::of(holdings::key(self)).await?.granted.clone()) }
     }
 
     /// The permissions given to the holder directly, without those of their roles, sorted by name. As
     /// [`permissions`](Self::permissions), only those the application declares.
     fn direct_permissions(&self) -> impl Future<Output = laravel::Result<BTreeSet<Permission>>> + Send {
         async move {
-            let tables = self.holder_tables();
-            let names: Vec<String> = db::table(tables.permissions)
-                .select(["permission"])
-                .filter(col(tables.key).eq(self.permission_holder_id()))
-                .pluck("permission")
-                .await?;
+            let names = direct_permission_names(self).await?;
 
             Ok(laravel::resolve::<Catalog>()
                 .await?
@@ -363,6 +358,17 @@ pub trait RoleManager: HasPermissions + Authenticatable + Send + 'static {
     /// losing it takes effect at once; to someone who may not, the routes answer `404`. What they may grant within a
     /// role is still bound by what they hold.
     fn may_manage_roles(&self) -> impl Future<Output = laravel::Result<bool>> + Send;
+}
+
+/// The names of the permissions given to `holder` directly, as stored: declared, switched off or no longer declared.
+pub(crate) async fn direct_permission_names<H: HasPermissions + ?Sized>(holder: &H) -> laravel::Result<Vec<String>> {
+    let tables = holder.holder_tables();
+
+    db::table(tables.permissions)
+        .select(["permission"])
+        .filter(col(tables.key).eq(holder.permission_holder_id()))
+        .pluck("permission")
+        .await
 }
 
 /// The names of the roles `holder` holds, sorted.

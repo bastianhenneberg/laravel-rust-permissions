@@ -19,6 +19,9 @@ pub const TAKING_EXCEEDS_OWN: &str = "You can only take away what you hold yours
 
 /// Fails unless `by` holds every permission that `roles` and `permissions` grant.
 ///
+/// Those of [switched-off](Catalog::switched_off) groups that the roles store count on both sides: they grant
+/// nothing now, but again once their group is on, so only who holds them so may give them.
+///
 /// A [system role](Role::is_system) grants the whole [`Catalog`]. Pass only what a change **adds**, so that keeping what someone already has needs nothing more. A super admin holds
 /// everything and may grant anything.
 ///
@@ -102,9 +105,9 @@ pub(crate) async fn ensure_may_grant_for(
     if roles.is_empty() && permissions.is_empty() {
         return Ok(());
     }
-    let held = holdings::of(key).await?;
+    let held = &holdings::of(key).await?.with_switched_off;
 
-    if !granted_by(roles).await?.is_subset(&held) {
+    if !granted_by(roles).await?.is_subset(held) {
         invalid!(roles => GRANT_EXCEEDS_OWN);
     }
     if !permissions.iter().all(|permission| held.contains(permission)) {
@@ -114,14 +117,14 @@ pub(crate) async fn ensure_may_grant_for(
     Ok(())
 }
 
-/// Every permission these roles grant, in one query however many roles.
+/// Every permission these roles grant, now or once a switched-off group is on, in one query however many roles.
 async fn granted_by(roles: &[Role]) -> laravel::Result<BTreeSet<Permission>> {
     if roles.is_empty() {
         return Ok(BTreeSet::new());
     }
     let catalog = laravel::resolve::<Catalog>().await?;
     if roles.iter().any(|role| role.is_system) {
-        return Ok(catalog.all().collect());
+        return Ok(catalog.all_with_switched_off().collect());
     }
 
     let names = RolePermission::query()
@@ -129,7 +132,7 @@ async fn granted_by(roles: &[Role]) -> laravel::Result<BTreeSet<Permission>> {
         .pluck(RolePermission::permission)
         .await?;
 
-    Ok(catalog.declared(names.iter().map(String::as_str)))
+    Ok(catalog.declared_or_switched_off(names.iter().map(String::as_str)))
 }
 
 /// Whether `by` may change `account` at all, such as rename, deactivate or take roles from it: only when `account`
@@ -164,6 +167,9 @@ pub async fn read_permissions_of(tables: HolderTables, ids: &[i64]) -> laravel::
 /// The permissions of the [`Catalog`] that `account` holds and `by` doesn't, in the order the interface lists them: why
 /// `by` may not [change](may_change) it.
 ///
+/// Those of [switched-off](Catalog::switched_off) groups count as well, after the others: they grant nothing now,
+/// but again once their group is on.
+///
 /// None when `by` is a super admin or `account` themselves. Read once per request for each, however often asked.
 ///
 /// # Errors
@@ -179,12 +185,15 @@ pub async fn held_beyond(by: &impl HasPermissions, account: &impl HasPermissions
     let catalog = laravel::resolve::<Catalog>().await?;
 
     Ok(catalog
-        .all()
-        .filter(|permission| theirs.contains(permission) && !held.contains(permission))
+        .all_with_switched_off()
+        .filter(|permission| {
+            theirs.with_switched_off.contains(permission) && !held.with_switched_off.contains(permission)
+        })
         .collect())
 }
 
-/// Fails on `permissions` with [`TAKING_EXCEEDS_OWN`] unless the actor holds every one of `taken`.
+/// Fails on `permissions` with [`TAKING_EXCEEDS_OWN`] unless the actor holds every one of `taken`, now or once its
+/// switched-off group is on.
 pub(crate) async fn ensure_may_take_for(actor: Actor, taken: &[Permission]) -> laravel::Result<()> {
     let Actor::Holder(key) = actor else {
         return Ok(());
@@ -194,7 +203,10 @@ pub(crate) async fn ensure_may_take_for(actor: Actor, taken: &[Permission]) -> l
     }
 
     let held = holdings::of(key).await?;
-    if !taken.iter().all(|permission| held.contains(permission)) {
+    if !taken
+        .iter()
+        .all(|permission| held.with_switched_off.contains(permission))
+    {
         invalid!(permissions => TAKING_EXCEEDS_OWN);
     }
 

@@ -2,16 +2,17 @@ import { useState } from 'react';
 
 import { Checkbox } from '@/components/ui/checkbox';
 import { FieldError } from '@/components/ui/field';
-import { type PermissionGroup } from '@/wayfinder/pages';
+import { type Permission, type PermissionGroup } from '@/wayfinder/pages';
 
 import { FormSection } from '../frame';
 import { useTranslation } from '../i18n';
-import { Choice, PermissionGroups } from '../permission-groups';
+import { Choice, PermissionGroups, SwitchedOff } from '../permission-groups';
 
 export interface Access {
     roles: { id: number; name: string; permissions: string[] }[];
     assigned: number[];
     direct: string[];
+    switched_off: Permission[];
     groups: PermissionGroup[];
 }
 
@@ -87,6 +88,8 @@ export function UserAccess({ access, errors }: UserAccessProps) {
                 />
                 <FieldError>{errors.permissions}</FieldError>
             </FormSection>
+
+            <SwitchedOff permissions={access.switched_off} />
         </>
     );
 }

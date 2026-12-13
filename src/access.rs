@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use serde::Serialize;
 
 use crate::role::RolePermission;
+use crate::user;
 use crate::{Catalog, HasPermissions, Permission, PermissionGroup, Role};
 
 /// What the form for one user's roles and direct permissions needs, ready to pass as a page prop.
@@ -12,6 +13,7 @@ pub struct Access {
     roles: Vec<RoleChoice>,
     assigned: Vec<i64>,
     direct: Vec<&'static str>,
+    switched_off: Vec<Permission>,
     groups: Vec<PermissionGroup>,
 }
 
@@ -25,6 +27,9 @@ struct RoleChoice {
 
 impl Access {
     /// Every role with its permissions, and what this user holds. Without a user, nothing is held yet.
+    ///
+    /// Besides, the permissions of [switched-off](Catalog::switched_off) groups given to the user directly, for the
+    /// form to show: they grant nothing now, and again once their group is on. Saving keeps them.
     ///
     /// # Errors
     ///
@@ -57,18 +62,30 @@ impl Access {
             })
             .collect();
 
-        let (assigned, direct) = match user {
-            Some(user) => (
-                user.roles().await?.iter().map(|role| role.id).collect(),
-                user.direct_permissions().await?.iter().map(Permission::name).collect(),
-            ),
-            None => (Vec::new(), Vec::new()),
+        let (assigned, direct, switched_off) = match user {
+            Some(user) => {
+                let names = user::direct_permission_names(user).await?;
+                (
+                    user.roles().await?.iter().map(|role| role.id).collect(),
+                    catalog
+                        .declared(names.iter().map(String::as_str))
+                        .iter()
+                        .map(Permission::name)
+                        .collect(),
+                    catalog
+                        .switched_off_among(names.iter().map(String::as_str))
+                        .into_iter()
+                        .collect(),
+                )
+            }
+            None => (Vec::new(), Vec::new(), Vec::new()),
         };
 
         Ok(Self {
             roles,
             assigned,
             direct,
+            switched_off,
             groups: catalog.groups().to_vec(),
         })
     }

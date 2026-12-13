@@ -195,6 +195,43 @@ async fn deleting_a_role_asks_whether_anyone_holds_it_under_a_lock(app: Applicat
     Ok(())
 }
 
+/// Two roles deleted at the same moment, through each of which the person deleting them holds a
+/// [kept permission](laravel_rust_permissions::PermissionsServiceProvider::keep_for_self): each would leave it through
+/// the other. On PostgreSQL the deletions take turns under the lock that saving roles takes, so the second sees what
+/// the first took.
+#[laravel::test(app = common::create)]
+async fn deleting_a_role_takes_the_lock_of_role_changes(app: Application) -> laravel::Result<()> {
+    if driver()? != Driver::Postgres {
+        return Ok(());
+    }
+    let ada = admin().await?;
+    let support = create!(Role { name: "Support" }).await?;
+    let statements = record_statements();
+
+    app.delete(format!("/admin/roles/{}", support.id))
+        .acting_as(&ada)
+        .json(json!({}))
+        .await
+        .assert_no_content();
+
+    let statements = taken(&statements);
+    let begin = statements.iter().position(|statement| statement == "begin");
+    let lock = statements
+        .iter()
+        .position(|statement| statement.starts_with("select pg_advisory_xact_lock("));
+    let deleted = statements
+        .iter()
+        .position(|statement| statement.starts_with(r#"delete from "roles""#));
+    let commit = statements.iter().position(|statement| statement == "commit");
+    assert!(
+        matches!((begin, lock, deleted, commit), (Some(begin), Some(lock), Some(deleted), Some(commit))
+            if begin < lock && lock < deleted && deleted < commit),
+        "the role not deleted under the lock of role changes: {statements:#?}"
+    );
+
+    Ok(())
+}
+
 #[laravel::test(app = common::create)]
 async fn giving_roles_locks_them_before_the_holders_rows(_app: Application) -> laravel::Result<()> {
     if driver()? == Driver::Sqlite {

@@ -53,5 +53,5 @@ export type RoleSort = "name" | "permissions";
 /**
  * What the form for one user's roles and direct permissions needs, ready to pass as a page prop.
  */
-export type UserAccess = { roles: Array<AccessRole>, assigned: Array<number>, direct: Array<string>, groups: Array<PermissionGroup>, };
+export type UserAccess = { roles: Array<AccessRole>, assigned: Array<number>, direct: Array<string>, switched_off: Array<Permission>, groups: Array<PermissionGroup>, };
 

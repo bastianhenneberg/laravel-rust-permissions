@@ -81,6 +81,11 @@ export type VendorPermissionsRolesForm = {
     held: boolean;
     /** The names of the permissions the role grants. */
     granted: Array<string>;
+    /**
+     * The permissions of switched-off groups the role stores: they grant nothing now, and again once their group is
+     * on. Saving keeps them.
+     */
+    switched_off: Array<Permission>;
     /** Every permission the application declares, grouped as the form shows them. */
     groups: Array<PermissionGroup>;
     /** Where the form sends the role. */

@@ -252,6 +252,8 @@ role.sync_permissions(&[VIEW_CONTACTS]).await?;
 
 These change what they are told to. Where a person decides, check first that they may: `ensure_may_grant` refuses a permission they don't hold, `may_change` tells whether they may change an account at all, and `held_beyond` what stands in the way. The package's own routes do this already.
 
+The permissions of a [switched-off](#2-register-the-provider) group count here too, on both sides: they grant nothing now, but again once the group is on. So only who holds one, through a role or directly, gives a role that stores it, deletes such a role or changes someone who holds it. The forms show them ticked and locked under "Switched off".
+
 Check and give in one transaction, the check first. `ensure_may_grant` holds the roles it is given until that transaction ends, whoever gives them, so nobody changes or deletes one of them between the check and the giving; a role deleted since you loaded it fails with `UNKNOWN_ROLE` on `roles`, as `sync_roles` does; outside it, the check reads a state the role may have left by the time you give it:
 
 ```rust,ignore
@@ -379,6 +381,10 @@ ts-rs is part of the public API with this feature on: a new major version of ts-
 After `cargo update`, run `laravel permissions:ui` with `ui`, so the pages in `resources/js` match the new version; `assert_ui_current` fails until you do.
 
 From 0.2.2 on, two roles whose names look alike, saved before, both stay, but neither can be saved under its name any more: saving fails with `NAME_TAKEN`, even to change only what it grants. Rename one of the two, and both save again.
+
+### From 0.6.0 to 0.6.1
+
+Giving and taking count the stored permissions of switched-off groups: someone who gave a role carrying one they don't hold, or deleted it, is refused now. With `ui`, run `laravel permissions:ui`, then `laravel wayfinder:generate`, as the role form and `UserAccess` show those permissions.
 
 ### From 0.5 to 0.6
 

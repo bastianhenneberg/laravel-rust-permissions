@@ -4,6 +4,33 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.6.1 – 2026-12-13
+
+A security fix. The permissions of a switched-off group that a role or someone stores grant again once the group is
+on, but giving and taking didn't count them: someone managing roles could give themselves a role carrying one they
+don't hold, which then granted it as soon as the group was switched on, and could delete a role that took one from its
+holders.
+
+### Upgrading
+
+Raise the version to `0.6.1`. A change that gives, deletes or takes such a permission without holding it is refused
+now. With `ui`, run `laravel permissions:ui`, then `laravel wayfinder:generate`: the role form and `UserAccess` have a
+new prop.
+
+### Security
+
+- `ensure_may_grant`, `ensure_may_grant_to`, deleting a role, `may_change` and `held_beyond` count the stored
+  permissions of switched-off groups on both sides: what a role or account stores, and what the person changing it
+  holds through roles or directly. A system role counts with every one of them.
+- Deleting a role takes the lock that saving roles takes, on PostgreSQL. Two roles deleted at the same moment, through
+  each of which the person deleting them holds a kept permission, can no longer take it together.
+
+### Added
+
+- The role form and `UserAccess` show the switched-off permissions a role or someone stores, ticked and locked under
+  "Switched off", in English and German: the form neither gives nor takes them, and saving keeps them. The pages get
+  them as `switched_off`.
+
 ## 0.6.0 – 2026-12-10
 
 The pages' props are typed by the package: each page is a Rust struct that laravel-rust-wayfinder's

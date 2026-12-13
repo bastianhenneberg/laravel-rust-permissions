@@ -233,6 +233,7 @@ pub async fn create(catalog: Inject<Catalog>) -> laravel::Result<inertia::Page> 
         role: None,
         held: false,
         granted: Vec::new(),
+        switched_off: Vec::new(),
         groups: catalog.groups().to_vec(),
         action: route!(store)?,
         back: route!(index)?,
@@ -259,12 +260,14 @@ pub async fn store(input: ValidRequest<RoleInput>) -> laravel::Result<Response> 
 pub async fn edit(catalog: Inject<Catalog>, role: Role) -> laravel::Result<inertia::Page> {
     let action = route!(update, &role)?;
     let held = !role.is_system && role.is_held().await?;
+    let switched_off = role.switched_off_permissions().await?;
     let RoleDetail { role, permissions } = RoleDetail::of(role).await?;
 
     let page = FormPage {
         role: Some(role),
         held,
         granted: permissions,
+        switched_off,
         groups: catalog.groups().to_vec(),
         action,
         back: route!(index)?,
@@ -450,6 +453,9 @@ struct FormPage {
     held: bool,
     /// The names of the permissions the role grants.
     granted: Vec<&'static str>,
+    /// The permissions of switched-off groups the role stores: they grant nothing now, and again once their group is
+    /// on. Saving keeps them.
+    switched_off: Vec<Permission>,
     /// Every permission the application declares, grouped as the form shows them.
     groups: Vec<PermissionGroup>,
     /// Where the form sends the role.

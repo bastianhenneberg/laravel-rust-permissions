@@ -72,7 +72,7 @@ impl KeptForSelf {
         Ok(self
             .permissions
             .iter()
-            .filter(|permission| held.contains(*permission))
+            .filter(|permission| held.granted.contains(*permission))
             .copied()
             .collect())
     }
