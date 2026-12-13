@@ -4,6 +4,36 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.7.0 – 2026-12-13
+
+The menu entry and the list of messages come from `laravel-rust-support`, as in the other packages, and a browser
+that opens a role lands on its form.
+
+### Upgrading
+
+Raise the version to `0.7`. With `ui`, run `laravel permissions:ui`, then `laravel wayfinder:generate`. A `match` on
+`roles::RoleSort` needs a `_` arm, and a `MenuItem` is built with `MenuItem::new(..)` instead of a struct literal. The
+README's "From 0.6 to 0.7" has the details.
+
+### Changed
+
+- `GET /roles/{role}` redirects a browser to the role's form instead of showing it as JSON; a client that asks for
+  JSON still gets the role.
+- `MenuItem` is `laravel_rust_support::MenuItem`, re-exported, with the same fields and `#[non_exhaustive]`.
+  `laravel-rust-support` 0.1.2 is a dependency of every build now, not only with `ui`.
+- `MESSAGES` and the message constants are written with `laravel_rust_support::messages!`: the same names and texts,
+  with two equal texts refused when the crate compiles. Every message's documentation says to translate it by its
+  name, as `MESSAGES` always did.
+- `roles::RoleSort` and the marker `HeldPermission` are `#[non_exhaustive]`. `roles::RoleDirection` stays exhaustive:
+  a list runs one of two ways.
+- Changing or deleting a role from the application's own code locks its row before the lock of role changes, in the
+  order the routes take them, so a change through the code and one through a route at the same time no longer end as
+  a deadlock on PostgreSQL.
+- Deleting a role and its form read what it stores once instead of twice.
+- The README's examples and those in the documentation compile as doctests; comments end as sentences; the spelling
+  is American, which CI and a test of the English texts now check, as `cargo shear` checks for unused dependencies.
+- The README names the oldest laravel-rust-wayfinder it needs, 0.3.2.
+
 ## 0.6.1 – 2026-12-13
 
 A security fix. The permissions of a switched-off group that a role or someone stores grant again once the group is
@@ -14,8 +44,8 @@ holders.
 ### Upgrading
 
 Raise the version to `0.6.1`. A change that gives, deletes or takes such a permission without holding it is refused
-now. With `ui`, run `laravel permissions:ui`, then `laravel wayfinder:generate`: the role form and `UserAccess` have a
-new prop.
+now. With `ui`, run `laravel permissions:ui`, then `laravel wayfinder:generate`: the role form has a
+new prop, `switched_off`, and the `access` that `UserAccess` gets a new field of the same name.
 
 ### Security
 

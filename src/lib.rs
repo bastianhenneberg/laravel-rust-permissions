@@ -14,6 +14,7 @@
 //! given. Nor does anyone take away what they don't hold: roles refuse to lose a permission the person changing or
 //! deleting them doesn't hold, and [`may_change`] tells whether someone may change an account at all, which holds
 //! nothing more than they do, and [`held_beyond`] what stands in the way. A super admin holds everything.
+#![cfg_attr(docsrs, feature(doc_cfg))]
 #![warn(
     missing_docs,
     missing_debug_implementations,
@@ -32,6 +33,7 @@ mod grant;
 mod holdings;
 mod kept;
 mod menu;
+mod messages;
 mod middleware;
 mod password;
 mod role;
@@ -56,43 +58,24 @@ use crate::user::HolderKinds;
 
 pub use ability::HeldPermission;
 pub use access::Access;
-pub use catalog::{Catalog, PermissionGroup, UNDECLARED};
-pub use grant::{
-    GRANT_EXCEEDS_OWN, TAKING_EXCEEDS_OWN, ensure_may_grant, ensure_may_grant_to, held_beyond, is_same_holder,
-    may_change, read_permissions_of,
+pub use catalog::{Catalog, PermissionGroup};
+pub use grant::{ensure_may_grant, ensure_may_grant_to, held_beyond, is_same_holder, may_change, read_permissions_of};
+pub use kept::KeptForSelf;
+pub use laravel_rust_support::MenuItem;
+pub use menu::menu;
+pub use messages::{
+    GRANT_EXCEEDS_OWN, INVISIBLE_CHARACTERS, KEPT_FOR_SELF, MESSAGES, NAME_TAKEN, PASSWORD_REQUIRED,
+    PERMISSIONS_AS_LIST, SYSTEM_ROLE_LOCKED, TAKING_EXCEEDS_OWN, UNDECLARED, UNKNOWN_ROLE,
 };
-pub use kept::{KEPT_FOR_SELF, KeptForSelf};
-pub use menu::{MenuItem, menu};
 pub use middleware::RequirePermission;
-pub use password::{PASSWORD_REQUIRED, PasswordConfirmation};
-pub use role::{
-    INVISIBLE_CHARACTERS, NAME_TAKEN, PERMISSIONS_AS_LIST, Role, RoleChanges, RoleInput, SYSTEM_ROLE_LOCKED,
-    UNKNOWN_ROLE,
-};
+pub use password::PasswordConfirmation;
+pub use role::{Role, RoleChanges, RoleInput};
 pub use switch::administration;
 #[cfg(feature = "ui")]
 pub use ui::assert_ui_current;
 pub use user::{HasPermissions, HolderTables, RoleManager};
 
 laravel::db::migrations!(fn migrations = "database/migrations");
-
-/// The messages of the package's own errors, each with a name to translate it under, such as
-/// `validation.permissions_grant_exceeds_own`.
-///
-/// Translate them by these names, not by their English text, which may change in a patch release; a message added
-/// later joins the list.
-pub const MESSAGES: &[(&str, &str)] = &[
-    ("permissions_undeclared", UNDECLARED),
-    ("permissions_grant_exceeds_own", GRANT_EXCEEDS_OWN),
-    ("permissions_taking_exceeds_own", TAKING_EXCEEDS_OWN),
-    ("permissions_kept_for_self", KEPT_FOR_SELF),
-    ("permissions_name_taken", NAME_TAKEN),
-    ("permissions_system_role_locked", SYSTEM_ROLE_LOCKED),
-    ("permissions_invisible_characters", INVISIBLE_CHARACTERS),
-    ("permissions_password_required", PASSWORD_REQUIRED),
-    ("permissions_unknown_role", UNKNOWN_ROLE),
-    ("permissions_permissions_as_list", PERMISSIONS_AS_LIST),
-];
 
 /// Registers the package's tables and the application's [`Catalog`]; add it in the app's `with_providers`.
 #[derive(Debug)]
@@ -108,8 +91,33 @@ impl PermissionsServiceProvider {
     /// The provider for an application whose users are of type `U` and that declares these permissions. The role
     /// routes ask `U` who sends a request, and refuse a guest with `401`.
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # #[laravel::model::model]
+    /// # #[derive(laravel::auth::Authenticatable)]
+    /// # pub struct User {
+    /// #     pub id: i64,
+    /// #     #[auth(username)]
+    /// #     pub name: String,
+    /// #     #[serde(skip)]
+    /// #     pub password: laravel::hash::PasswordHash,
+    /// #     #[serde(skip)]
+    /// #     pub remember_token: Option<laravel::auth::RememberToken>,
+    /// #     #[default]
+    /// #     pub is_super_admin: bool,
+    /// # }
+    /// # impl laravel_rust_permissions::HasPermissions for User {
+    /// #     fn permission_holder_id(&self) -> i64 { self.id }
+    /// # }
+    /// # impl laravel_rust_permissions::RoleManager for User {
+    /// #     async fn may_manage_roles(&self) -> laravel::Result<bool> { Ok(true) }
+    /// # }
+    /// # use laravel_rust_permissions::PermissionsServiceProvider;
+    /// # mod permissions { pub fn catalog() -> laravel_rust_permissions::Catalog { laravel_rust_permissions::Catalog::new([]) } }
+    /// # fn main() {
+    /// # let _ =
     /// PermissionsServiceProvider::new::<User>(permissions::catalog())
+    /// # ;
+    /// # }
     /// ```
     #[must_use]
     pub fn new<U>(catalog: Catalog) -> Self
@@ -129,8 +137,35 @@ impl PermissionsServiceProvider {
     /// deleting a role that would do it is undone, with [`KEPT_FOR_SELF`] as the error on
     /// `permissions`. The application's own pages check the same through [`KeptForSelf`]. A super admin is exempt.
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # #[laravel::model::model]
+    /// # #[derive(laravel::auth::Authenticatable)]
+    /// # pub struct User {
+    /// #     pub id: i64,
+    /// #     #[auth(username)]
+    /// #     pub name: String,
+    /// #     #[serde(skip)]
+    /// #     pub password: laravel::hash::PasswordHash,
+    /// #     #[serde(skip)]
+    /// #     pub remember_token: Option<laravel::auth::RememberToken>,
+    /// #     #[default]
+    /// #     pub is_super_admin: bool,
+    /// # }
+    /// # impl laravel_rust_permissions::HasPermissions for User {
+    /// #     fn permission_holder_id(&self) -> i64 { self.id }
+    /// # }
+    /// # impl laravel_rust_permissions::RoleManager for User {
+    /// #     async fn may_manage_roles(&self) -> laravel::Result<bool> { Ok(true) }
+    /// # }
+    /// # pub const MANAGE_ROLES: laravel_rust_permissions::Permission = laravel_rust_permissions::Permission::new("admin.roles.manage", "Manage roles");
+    /// # const MANAGE_USERS: laravel_rust_permissions::Permission = laravel_rust_permissions::Permission::new("admin.users.manage", "Manage users");
+    /// # use laravel_rust_permissions::PermissionsServiceProvider;
+    /// # fn main() {
+    /// # let catalog = laravel_rust_permissions::Catalog::new([laravel_rust_permissions::PermissionGroup::new("Administration", &[MANAGE_ROLES])]);
+    /// # let _ =
     /// PermissionsServiceProvider::new::<User>(catalog).keep_for_self([MANAGE_USERS, MANAGE_ROLES])
+    /// # ;
+    /// # }
     /// ```
     #[must_use]
     pub fn keep_for_self(mut self, permissions: impl IntoIterator<Item = Permission>) -> Self {
@@ -150,11 +185,42 @@ impl PermissionsServiceProvider {
     /// Kinds of holders besides users, such as service accounts, by their [`HolderTables`]. Changing the permissions
     /// of a role one of them holds, or deleting it, then needs the password as well, as for a role a user holds.
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # #[laravel::model::model]
+    /// # #[derive(laravel::auth::Authenticatable)]
+    /// # pub struct User {
+    /// #     pub id: i64,
+    /// #     #[auth(username)]
+    /// #     pub name: String,
+    /// #     #[serde(skip)]
+    /// #     pub password: laravel::hash::PasswordHash,
+    /// #     #[serde(skip)]
+    /// #     pub remember_token: Option<laravel::auth::RememberToken>,
+    /// #     #[default]
+    /// #     pub is_super_admin: bool,
+    /// # }
+    /// # impl laravel_rust_permissions::HasPermissions for User {
+    /// #     fn permission_holder_id(&self) -> i64 { self.id }
+    /// # }
+    /// # impl laravel_rust_permissions::RoleManager for User {
+    /// #     async fn may_manage_roles(&self) -> laravel::Result<bool> { Ok(true) }
+    /// # }
+    /// # pub const MANAGE_ROLES: laravel_rust_permissions::Permission = laravel_rust_permissions::Permission::new("admin.roles.manage", "Manage roles");
+    /// # struct CurrentPassword;
+    /// # impl laravel_rust_permissions::PasswordConfirmation for CurrentPassword {
+    /// #     async fn confirm(&self, _: &laravel::http::Request, _: &laravel::hash::Password) -> laravel::Result<()> { Ok(()) }
+    /// # }
+    /// # const SERVICE_ACCOUNT_TABLES: laravel_rust_permissions::HolderTables = laravel_rust_permissions::HolderTables { roles: "service_account_roles", permissions: "service_account_permissions", key: "service_account_id" };
+    /// # use laravel_rust_permissions::PermissionsServiceProvider;
+    /// # fn main() {
+    /// # let catalog = laravel_rust_permissions::Catalog::new([laravel_rust_permissions::PermissionGroup::new("Administration", &[MANAGE_ROLES])]);
+    /// # let _ =
     /// PermissionsServiceProvider::new::<User>(catalog)
     ///     .keep_for_self([MANAGE_ROLES])
     ///     .confirm_passwords_with(CurrentPassword)
     ///     .other_holders([SERVICE_ACCOUNT_TABLES])
+    /// # ;
+    /// # }
     /// ```
     #[must_use]
     pub fn other_holders(mut self, tables: impl IntoIterator<Item = HolderTables>) -> Self {
@@ -186,8 +252,33 @@ impl ServiceProvider for PermissionsServiceProvider {
 /// [`RoleManager::may_manage_roles`], which answers `404` to everyone else who may not manage roles. Mount them under
 /// the prefix you choose:
 ///
-/// ```ignore
+/// ```no_run
+/// # #[laravel::model::model]
+/// # #[derive(laravel::auth::Authenticatable)]
+/// # pub struct User {
+/// #     pub id: i64,
+/// #     #[auth(username)]
+/// #     pub name: String,
+/// #     #[serde(skip)]
+/// #     pub password: laravel::hash::PasswordHash,
+/// #     #[serde(skip)]
+/// #     pub remember_token: Option<laravel::auth::RememberToken>,
+/// #     #[default]
+/// #     pub is_super_admin: bool,
+/// # }
+/// # impl laravel_rust_permissions::HasPermissions for User {
+/// #     fn permission_holder_id(&self) -> i64 { self.id }
+/// # }
+/// # impl laravel_rust_permissions::RoleManager for User {
+/// #     async fn may_manage_roles(&self) -> laravel::Result<bool> { Ok(true) }
+/// # }
+/// # fn main() {
+/// # laravel::Application::configure().with_routing(|routing, _| {
+/// #     routing.web(|route| {
 /// route.prefix("/admin").group(laravel_rust_permissions::routes::<User>);
+/// #     });
+/// # });
+/// # }
 /// ```
 pub fn routes<U: RoleManager>(route: &mut Router) {
     route
@@ -273,3 +364,12 @@ impl Ord for Permission {
         self.name.cmp(other.name)
     }
 }
+
+// The README's examples need an application, so they compile without running, and with the pages' types.
+#[doc = include_str!("../README.md")]
+#[cfg(all(doctest, feature = "ui"))]
+struct ReadmeDoctests;
+
+#[doc = include_str!("../README.de.md")]
+#[cfg(all(doctest, feature = "ui"))]
+struct ReadmeDoctestsGerman;

@@ -2,7 +2,7 @@ import { usePage } from '@inertiajs/react';
 import { renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
-import { useTranslation } from '../vendor/permissions/i18n';
+import { messages, useTranslation } from '../vendor/permissions/i18n';
 
 function translation(props: Record<string, unknown>) {
     vi.mocked(usePage).mockReturnValue({ props } as unknown as ReturnType<typeof usePage>);
@@ -36,5 +36,17 @@ describe('useTranslation', () => {
     it('takes the other form for a plural form the package has no wording for', () => {
         // Polish says "few" for 3, which the package's English, the fallback, doesn't have.
         expect(translation({ locale: 'pl' }).count('permissions.roles.count', 3)).toBe('3 permissions');
+    });
+});
+
+// The package writes American English: a British spelling among its texts is a slip.
+const BRITISH =
+    /\b\w*(recognis|organis|authoris|normalis|colour|behaviour|favour|neighbour|licence|cancell(ed|ing)|centre)\w*/i;
+
+describe('the English texts', () => {
+    it('use American spelling', () => {
+        const british = Object.entries(messages.en).filter(([, text]) => BRITISH.test(text));
+
+        expect(british).toEqual([]);
     });
 });

@@ -144,7 +144,7 @@ async fn the_form_shows_the_declared_permissions_by_group(app: Application) -> l
         .equals("groups.0.permissions.1.name", "crm.contacts.delete")
         .equals("held", false);
 
-    // Once people hold it, changing it asks for the password...
+    // Once people hold it, changing it asks for the password.
     User::named("Bob").await?.assign_role(&sales).await?;
     app.get(format!("/admin/roles/{}/edit", sales.id))
         .acting_as(&manager().await?)
@@ -155,10 +155,27 @@ async fn the_form_shows_the_declared_permissions_by_group(app: Application) -> l
     Ok(())
 }
 
+// A browser that opens a role's address gets its form, not the role as JSON.
+#[laravel::test(app = common::create)]
+async fn a_browser_opening_a_role_goes_to_its_form(app: Application) -> laravel::Result<()> {
+    let sales = create!(Role { name: "Sales" }).await?;
+
+    app.get(format!("/admin/roles/{}", sales.id))
+        .acting_as(&manager().await?)
+        .await
+        .assert_redirect_to(format!("/admin/roles/{}/edit", sales.id));
+    app.get(format!("/admin/roles/{}", sales.id))
+        .acting_as(&User::named("Bob").await?)
+        .await
+        .assert_not_found();
+
+    Ok(())
+}
+
 #[laravel::test(app = common::create)]
 async fn a_role_is_created_with_its_permissions(app: Application) -> laravel::Result<()> {
     let ada = manager().await?;
-    // What a role grants, its creator holds...
+    // What a role grants, its creator holds.
     ada.give_permission(&VIEW_CONTACTS).await?;
     ada.give_permission(&DELETE_CONTACTS).await?;
     app.post("/admin/roles")
@@ -354,7 +371,7 @@ async fn nobody_takes_a_kept_permission_from_themselves_through_a_role(app: Appl
         .await
         .assert_invalid_messages(&[("permissions", KEPT_FOR_SELF)]);
 
-    // An undone change confirms nothing...
+    // An undone change confirms nothing.
     app.delete(format!("/admin/roles/{}", admins.id))
         .acting_as(&ada)
         .from(&format!("/admin/roles/{}/edit", admins.id))
@@ -365,7 +382,7 @@ async fn nobody_takes_a_kept_permission_from_themselves_through_a_role(app: Appl
         .component("vendor/permissions/roles/Form")
         .missing_flash("toast");
 
-    // Both are undone whole, the name included...
+    // Both are undone whole, the name included.
     let admins = Role::find_or_fail(admins.id).await?;
     assert_eq!(admins.name, "Admins");
     assert_eq!(
@@ -552,7 +569,7 @@ async fn the_application_checks_kept_permissions_of_any_change(_app: Application
     ada.sync_permissions(&[MANAGE_ROLES]).await?;
     kept.ensure_still_held_by(&ada, &before).await?;
 
-    // Refused inside a transaction, the change is undone, and so is what the request remembered of it...
+    // Refused inside a transaction, the change is undone, and so is what the request remembered of it.
     let refused = laravel::db::transaction(async |_| {
         ada.sync_permissions(&[]).await?;
         kept.ensure_still_held_by(&ada, &before).await

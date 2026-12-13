@@ -39,7 +39,7 @@ describe.each(['de', 'en'])('roles/Index (%s)', (locale) => {
     });
 
     // WCAG 1.4.11: a focus ring needs 3:1 against the page, which --ring has only when it is drawn solid.
-    it('rings a focused role in the solid colour of the focus ring', () => {
+    it('rings a focused role in the solid color of the focus ring', () => {
         renderIndex([{ id: 2, name: 'Vertrieb', is_system: false, permissions: 1, href: '/permissions/roles/2/edit' }]);
 
         const classes = screen.getByRole('link', { name: 'Vertrieb' }).className.split(' ');

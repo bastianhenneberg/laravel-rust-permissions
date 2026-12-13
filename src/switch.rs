@@ -9,10 +9,14 @@ use laravel::feature::{RequireFeature, flag};
 /// is not affected: [`RequirePermission`](crate::RequirePermission), [`HasPermissions`](crate::HasPermissions) and
 /// the roles people hold work either way.
 ///
-/// ```ignore
+/// ```no_run
+/// # async fn example() -> laravel::Result<()> {
 /// use laravel::feature;
 ///
 /// feature::deactivate(laravel_rust_permissions::administration).await?;
+/// # Ok(())
+/// # }
+/// # fn main() {}
 /// ```
 #[flag(name = "permissions")]
 pub fn administration() -> bool {

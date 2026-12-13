@@ -22,7 +22,7 @@ interface UserAccessProps {
 }
 
 // The roles and direct permissions of one user, as two form sections with fields named roles[] and
-// permissions[] for the surrounding form...
+// permissions[] for the surrounding form.
 export function UserAccess({ access, errors }: UserAccessProps) {
     const { t, label } = useTranslation();
     const [assigned, setAssigned] = useState(access.assigned);

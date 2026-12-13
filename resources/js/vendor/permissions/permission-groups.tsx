@@ -6,7 +6,7 @@ import { type Permission, type PermissionGroup } from '@/wayfinder/pages';
 import { FormSection } from './frame';
 import { useTranslation } from './i18n';
 
-// The catalog's groups as fieldsets, each permission a checkbox row that `choice` fills...
+// The catalog's groups as fieldsets, each permission a checkbox row that `choice` fills.
 export function PermissionGroups({
     groups,
     choice,

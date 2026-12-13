@@ -66,7 +66,7 @@ pub(crate) async fn listed(
     sort: RoleSort,
     direction: RoleDirection,
 ) -> laravel::Result<Vec<ListedRole>> {
-    // A permission no module declares any more grants nothing, so it isn't counted...
+    // A permission no module declares any more grants nothing, so it isn't counted.
     let granted: HashMap<i64, i64> = db::table("role_permissions")
         .select(("role_id", col("id").count()))
         .filter(col("permission").is_in(catalog.names().collect::<Vec<_>>()))
@@ -157,6 +157,7 @@ fn back_to_list(toast: Toast) -> laravel::Result<Response> {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum RoleSort {
     /// By name, as the database collates it.
     #[default]
@@ -165,6 +166,8 @@ pub enum RoleSort {
     Permissions,
 }
 
+// Not `#[non_exhaustive]`, unlike the crate's other enums: a list runs one of two ways, and a `match` on them may stay
+// without a wildcard.
 /// Which way the role list runs, as `direction` in the URL.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
@@ -221,9 +224,22 @@ pub async fn index(
     Ok(Json(roles).into_response())
 }
 
-/// `GET /roles/{role}`: the role with the names of the permissions it grants.
-pub async fn show(role: Role) -> laravel::Result<Json<impl Serialize>> {
-    Ok(Json(RoleDetail::of(role).await?))
+/// `GET /roles/{role}`: the role with the names of the permissions it grants. A browser, which has
+/// no use for that as JSON, goes to the role's form.
+pub async fn show(
+    role: Role,
+    #[cfg_attr(
+        not(feature = "ui"),
+        expect(unused_variables, reason = "only the pages ask what the client wants")
+    )]
+    request: Request,
+) -> laravel::Result<Response> {
+    #[cfg(feature = "ui")]
+    if !request.wants_json() {
+        return Ok(redirect!(edit, role = role.id).into_response());
+    }
+
+    Ok(Json(RoleDetail::of(role).await?).into_response())
 }
 
 /// `GET /roles/create`: the form for a new role.
@@ -260,13 +276,12 @@ pub async fn store(input: ValidRequest<RoleInput>) -> laravel::Result<Response> 
 pub async fn edit(catalog: Inject<Catalog>, role: Role) -> laravel::Result<inertia::Page> {
     let action = route!(update, &role)?;
     let held = !role.is_system && role.is_held().await?;
-    let switched_off = role.switched_off_permissions().await?;
-    let RoleDetail { role, permissions } = RoleDetail::of(role).await?;
+    let (granted, switched_off) = role.granted_and_switched_off().await?;
 
     let page = FormPage {
         role: Some(role),
         held,
-        granted: permissions,
+        granted: granted.iter().map(Permission::name).collect(),
         switched_off,
         groups: catalog.groups().to_vec(),
         action,
@@ -296,7 +311,7 @@ pub async fn update(mut role: Role, input: ValidRequest<RoleForm>) -> laravel::R
 
     let actor = laravel::resolve::<RequestActor>().await?.of(&request).await?;
     let passwords = laravel::resolve::<Passwords>().await?;
-    // A password is looked at before the transaction, so a wrong guess the application counts isn't undone with it...
+    // A password is looked at before the transaction, so a wrong guess the application counts isn't undone with it.
     let now = role.permissions().await?;
     let password_checked = current_password.is_some() || role.changes_access(&changes.onto(&now), &now).await?;
     if password_checked {

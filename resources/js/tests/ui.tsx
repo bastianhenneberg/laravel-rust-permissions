@@ -3,7 +3,7 @@ import { type ReactNode } from 'react';
 import { type PermissionsTableProps, PermissionsUi } from '../vendor/permissions/ui';
 
 // A plain table in place of the application's: the tests check the pages, not how an application
-// draws its lists...
+// draws its lists.
 function DataTable<T extends object>({ label, columns, rows, rowKey, empty }: PermissionsTableProps<T>) {
     return (
         <table aria-label={label}>

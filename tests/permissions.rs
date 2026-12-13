@@ -238,7 +238,7 @@ async fn what_someone_holds_beyond_you_stands_in_the_way_of_changing_them(_app: 
 
     assert_eq!(held_beyond(&ada, &bob).await?, [DELETE_CONTACTS]);
     assert!(!may_change(&ada, &bob).await?);
-    // No more permissions than Ada, but another one, stands in the way as well...
+    // No more permissions than Ada, but another one, stands in the way as well.
     assert_eq!(held_beyond(&ada, &cy).await?, [MANAGE_ROLES]);
     assert!(!may_change(&ada, &cy).await?);
 
@@ -247,7 +247,7 @@ async fn what_someone_holds_beyond_you_stands_in_the_way_of_changing_them(_app: 
     assert_eq!(held_beyond(&ada, &ada).await?, []);
     assert_eq!(held_beyond(&root, &bob).await?, []);
     assert!(may_change(&root, &bob).await?);
-    // Only a super admin changes one, whatever else anyone holds...
+    // Only a super admin changes one, whatever else anyone holds.
     assert!(!may_change(&bob, &root).await?);
 
     Ok(())
@@ -348,12 +348,12 @@ async fn another_kind_of_holder_keeps_its_own_roles_and_permissions(_app: Applic
 
 #[test]
 fn two_permissions_with_one_name_are_one_whatever_their_labels() {
-    let labelled = Permission::new("crm.contacts.view", "View contacts");
+    let labeled = Permission::new("crm.contacts.view", "View contacts");
     let keyed = Permission::new("crm.contacts.view", "permissions.crm.contacts.view");
 
-    assert_eq!(labelled, keyed);
-    assert_eq!(labelled.cmp(&keyed), std::cmp::Ordering::Equal);
-    assert_eq!(BTreeSet::from([labelled, keyed]).len(), 1);
-    assert_eq!(HashSet::from([labelled, keyed]).len(), 1);
-    assert_ne!(labelled, Permission::new("crm.contacts.delete", "View contacts"));
+    assert_eq!(labeled, keyed);
+    assert_eq!(labeled.cmp(&keyed), std::cmp::Ordering::Equal);
+    assert_eq!(BTreeSet::from([labeled, keyed]).len(), 1);
+    assert_eq!(HashSet::from([labeled, keyed]).len(), 1);
+    assert_ne!(labeled, Permission::new("crm.contacts.delete", "View contacts"));
 }

@@ -4,19 +4,38 @@ use laravel::validation::invalid;
 
 use crate::actor::Actor;
 use crate::holdings;
+use crate::messages::KEPT_FOR_SELF;
 use crate::{HasPermissions, Permission};
-
-/// The error when a change would take a kept permission from the person making it. Translate it by this text.
-pub const KEPT_FOR_SELF: &str = "You cannot take this permission from yourself.";
 
 /// The permissions [`keep_for_self`](crate::PermissionsServiceProvider::keep_for_self) set up, for an
 /// application's own pages that change what someone holds. Resolve it from the container:
 ///
-/// ```ignore
+/// ```no_run
+/// # #[laravel::model::model]
+/// # #[derive(laravel::auth::Authenticatable)]
+/// # pub struct User {
+/// #     pub id: i64,
+/// #     #[auth(username)]
+/// #     pub name: String,
+/// #     #[serde(skip)]
+/// #     pub password: laravel::hash::PasswordHash,
+/// #     #[serde(skip)]
+/// #     pub remember_token: Option<laravel::auth::RememberToken>,
+/// #     #[default]
+/// #     pub is_super_admin: bool,
+/// # }
+/// # impl laravel_rust_permissions::HasPermissions for User {
+/// #     fn permission_holder_id(&self) -> i64 { self.id }
+/// # }
+/// # use laravel_rust_permissions::{HasPermissions, KeptForSelf, Role};
+/// # async fn example(me: User, roles: Vec<Role>) -> laravel::Result<()> {
 /// let kept = laravel::resolve::<KeptForSelf>().await?;
 /// let before = kept.held_by(&me).await?;
 /// me.sync_roles(&roles).await?;
 /// kept.ensure_still_held_by(&me, &before).await?;
+/// # Ok(())
+/// # }
+/// # fn main() {}
 /// ```
 ///
 /// Run both calls and the change between them in one transaction, so a refused change is undone.

@@ -155,7 +155,7 @@ export default function Form({
 }
 
 // A second click confirms, so no browser dialog interrupts the page. The password, where the role asks for one,
-// comes from the form's field...
+// comes from the form's field.
 function DeleteRole({ action, saving }: { action: string; saving: boolean }) {
     const { t } = useTranslation();
     const [asking, setAsking] = useState(false);

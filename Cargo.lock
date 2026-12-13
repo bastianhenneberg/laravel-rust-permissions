@@ -2108,7 +2108,7 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-permissions"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "laravel-rust",
  "laravel-rust-support",
@@ -2231,11 +2231,13 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-support"
-version = "0.1.0"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7da791046f5a056b2d4717c9ee86f64953ec626814cd053ba980c20d599c8d75"
+checksum = "07a2dcd2fac2d6cbddeb925e6efe075c54508effda223b9583684db0c489a62f"
 dependencies = [
+ "getrandom 0.4.3",
  "hex",
+ "serde",
  "sha2 0.11.3",
  "subtle",
 ]
@@ -3482,7 +3484,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",

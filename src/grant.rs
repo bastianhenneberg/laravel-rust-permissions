@@ -6,21 +6,14 @@ use std::collections::BTreeSet;
 use laravel::validation::invalid;
 
 use crate::actor::Actor;
+use crate::messages::{GRANT_EXCEEDS_OWN, TAKING_EXCEEDS_OWN};
 use crate::role::RolePermission;
 use crate::{Catalog, HasPermissions, HolderTables, Permission, Role, holdings};
-
-/// The error on `roles` or `permissions` when someone grants a permission they don't hold themselves. Translate it
-/// by this text.
-pub const GRANT_EXCEEDS_OWN: &str = "You can only grant what you hold yourself.";
-
-/// The error on `permissions` when someone takes a permission from a role, or deletes a role, while they don't hold
-/// what it loses. Translate it by this text.
-pub const TAKING_EXCEEDS_OWN: &str = "You can only take away what you hold yourself.";
 
 /// Fails unless `by` holds every permission that `roles` and `permissions` grant.
 ///
 /// Those of [switched-off](Catalog::switched_off) groups that the roles store count on both sides: they grant
-/// nothing now, but again once their group is on, so only who holds them so may give them.
+/// nothing now, but again once their group is on, so only who holds them may give them.
 ///
 /// A [system role](Role::is_system) grants the whole [`Catalog`]. Pass only what a change **adds**, so that keeping what someone already has needs nothing more. A super admin holds
 /// everything and may grant anything.
@@ -61,7 +54,7 @@ pub async fn ensure_may_grant_to(
     roles: &[Role],
     permissions: &[Permission],
 ) -> laravel::Result<()> {
-    // Nothing chosen, nothing to compare...
+    // Nothing chosen, nothing to compare.
     let held_roles = if roles.is_empty() {
         Vec::new()
     } else {

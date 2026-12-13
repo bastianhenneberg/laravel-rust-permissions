@@ -4,9 +4,7 @@ use laravel::validation::invalid;
 use serde::Serialize;
 
 use crate::Permission;
-
-/// The error when a form names a permission the application doesn't declare. Translate it by this text.
-pub const UNDECLARED: &str = "The selected permission does not exist.";
+use crate::messages::UNDECLARED;
 
 /// Every permission the application declares, grouped the way the interface shows them.
 #[derive(Debug, Clone, Default)]

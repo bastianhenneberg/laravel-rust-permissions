@@ -122,7 +122,7 @@ async fn deleting_a_held_role_takes_the_password(app: Application) -> laravel::R
     Ok(())
 }
 
-// Checked before the save, so it counts even when someone is given the role while it's saved...
+// Checked before the save, so it counts even when someone is given the role while it's saved.
 #[laravel::test(app = common::create)]
 async fn a_password_sent_along_is_checked_where_none_is_needed(app: Application) -> laravel::Result<()> {
     let ada = admin().await?;

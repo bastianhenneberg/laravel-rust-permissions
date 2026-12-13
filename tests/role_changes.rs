@@ -60,14 +60,14 @@ async fn nobody_grants_a_role_more_than_they_hold(_app: Application) -> laravel:
     );
     assert_eq!(Vec::from_iter(sales.permissions().await?), [VIEW_CONTACTS]);
 
-    // What the role already grants may stay, even when its editor lost it since...
+    // What the role already grants may stay, even when its editor lost it since.
     let mut cleaners = Role::create_as(&root().await?, input("Cleaners", &["crm.contacts.delete"])).await?;
     cleaners
         .update_as(&ada, input("Cleaning", &["crm.contacts.delete"]))
         .await?;
     assert_eq!(cleaners.name, "Cleaning");
 
-    // A super admin holds everything...
+    // A super admin holds everything.
     Role::create_as(
         &root().await?,
         input("Everything", &["crm.contacts.delete", "admin.roles.manage"]),
@@ -105,7 +105,7 @@ async fn nobody_takes_from_a_role_what_they_dont_hold(_app: Application) -> lara
     );
     assert!(Role::query().find(cleaners.id).await?.is_some());
 
-    // What she holds herself she may take away...
+    // What she holds herself she may take away.
     cleaners
         .update_as(&ada, input("Cleaners", &["crm.contacts.delete"]))
         .await?;

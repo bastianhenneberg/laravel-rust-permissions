@@ -11,26 +11,9 @@ use crate::actor::Actor;
 use crate::events::{RoleCreated, RoleDeleted, RoleState, RoleUpdated};
 use crate::grant::{ensure_may_grant_for, ensure_may_take_for};
 use crate::kept::KeptForSelf;
+use crate::messages::{NAME_TAKEN, PERMISSIONS_AS_LIST, SYSTEM_ROLE_LOCKED, UNKNOWN_ROLE};
 use crate::user::HolderKinds;
 use crate::{Catalog, HasPermissions, HolderTables, Permission, holdings};
-
-/// The error on `name` when another role already has it, or a name that looks the same, such as "Admin" with a
-/// Cyrillic "а". Translate it by this text.
-pub const NAME_TAKEN: &str = "Another role already has this name.";
-
-/// The error on `roles` when a role to give is gone, deleted after it was loaded. Translate it by this text.
-pub const UNKNOWN_ROLE: &str = "The selected role does not exist.";
-
-/// The error on `permissions` when a request leaves them out where they are needed, or sends `null`. Translate it by
-/// this text.
-pub const PERMISSIONS_AS_LIST: &str = "Send the permissions as a list of names, [] for none.";
-
-/// The error on `role` when a [system role](Role::is_system) was to be changed or deleted. Translate it by this text.
-pub const SYSTEM_ROLE_LOCKED: &str = "A system role can't be changed or deleted.";
-
-/// The error on `name` when it contains a control character such as NUL or a format character such as a
-/// right-to-left override. Translate it by this text.
-pub const INVISIBLE_CHARACTERS: &str = "The :attribute field can't contain control or invisible characters.";
 
 /// A role's name and permissions, whole, as a new role or one replaced with `PUT` has them.
 ///
@@ -41,7 +24,7 @@ pub const INVISIBLE_CHARACTERS: &str = "The :attribute field can't contain contr
 pub struct RoleInput {
     /// The role's name, unique among roles, without control characters such as NUL nor format characters such as a
     /// right-to-left override, apart from the zero width joiner and non-joiner that some scripts and emoji need, else
-    /// [`INVISIBLE_CHARACTERS`].
+    /// [`INVISIBLE_CHARACTERS`](crate::INVISIBLE_CHARACTERS).
     #[validate(
         required,
         max_length(255),
@@ -226,6 +209,7 @@ impl Role {
         let kept = laravel::resolve::<KeptForSelf>().await?;
 
         undone_whole(db::transaction(async |_| {
+            self.lock_for_change().await?;
             lock_role_changes().await?;
             ensure_name_free(&input.name, Some(self.id)).await?;
             let held = kept.held_for(actor).await?;
@@ -253,12 +237,8 @@ impl Role {
 
     pub(crate) async fn delete_for(self, actor: Actor) -> laravel::Result<()> {
         ensure_not_system(&self)?;
-        let permissions = self.permissions().await?;
-        let taken: Vec<Permission> = permissions
-            .iter()
-            .copied()
-            .chain(self.switched_off_permissions().await?)
-            .collect();
+        let (permissions, switched_off) = self.granted_and_switched_off().await?;
+        let taken: Vec<Permission> = permissions.iter().copied().chain(switched_off).collect();
         ensure_may_take_for(actor, &taken).await?;
         let kept = laravel::resolve::<KeptForSelf>().await?;
         let deleted = RoleDeleted {
@@ -267,6 +247,7 @@ impl Role {
         };
 
         undone_whole(db::transaction(async |_| {
+            self.lock_for_change().await?;
             lock_role_changes().await?;
             let held = kept.held_for(actor).await?;
 
@@ -452,6 +433,9 @@ impl Role {
     /// transaction that does both, so none of them waits on another in a circle. Locking the role's rows in the holder
     /// tables wouldn't do, as a new holder's row isn't there yet to lock.
     ///
+    /// Changing or deleting a role takes it before the [lock of role changes](lock_role_changes), whether a route or
+    /// the application's own code does it: one order everywhere, so two of them never wait on each other in a circle.
+    ///
     /// Aborts with `404` when the row is gone: the role was deleted while the change waited for the lock.
     pub(crate) async fn lock_for_change(&self) -> laravel::Result<()> {
         db::table("roles")
@@ -496,25 +480,26 @@ impl Role {
         self.is_held().await
     }
 
-    /// The permissions of [switched-off](Catalog::switched_off) groups the role stores, sorted by name: they grant
-    /// nothing now, and again once their group is on. A system role will grant every one of them.
-    pub(crate) async fn switched_off_permissions(&self) -> laravel::Result<Vec<Permission>> {
+    /// What the role stores, read at once: the permissions it grants, as [`permissions`](Self::permissions) says, and
+    /// those of [switched-off](Catalog::switched_off) groups, which grant nothing now and again once their group is
+    /// on; each sorted by name. A system role will grant every one of them.
+    pub(crate) async fn granted_and_switched_off(&self) -> laravel::Result<(Vec<Permission>, Vec<Permission>)> {
         let catalog = laravel::resolve::<Catalog>().await?;
         if self.is_system {
-            let mut everything: Vec<Permission> = catalog.all_switched_off().collect();
-            everything.sort_unstable();
-            return Ok(everything);
+            let mut granted: Vec<Permission> = catalog.all().collect();
+            let mut switched_off: Vec<Permission> = catalog.all_switched_off().collect();
+            granted.sort_unstable();
+            switched_off.sort_unstable();
+            return Ok((granted, switched_off));
         }
 
-        let names = RolePermission::query()
-            .filter(RolePermission::role_id.eq(self.id))
-            .pluck(RolePermission::permission)
-            .await?;
+        let names = self.stored_names().await?;
+        let names = || names.iter().map(String::as_str);
 
-        Ok(catalog
-            .switched_off_among(names.iter().map(String::as_str))
-            .into_iter()
-            .collect())
+        Ok((
+            catalog.declared(names()).into_iter().collect(),
+            catalog.switched_off_among(names()).into_iter().collect(),
+        ))
     }
 
     /// The permissions the role grants, sorted by name: the whole [`Catalog`] for a [system role](Self::is_system),
@@ -532,12 +517,16 @@ impl Role {
             return Ok(everything);
         }
 
-        let names = RolePermission::query()
-            .filter(RolePermission::role_id.eq(self.id))
-            .pluck(RolePermission::permission)
-            .await?;
+        let names = self.stored_names().await?;
 
         Ok(catalog.declared(names.iter().map(String::as_str)).into_iter().collect())
+    }
+
+    async fn stored_names(&self) -> laravel::Result<Vec<String>> {
+        RolePermission::query()
+            .filter(RolePermission::role_id.eq(self.id))
+            .pluck(RolePermission::permission)
+            .await
     }
 }
 
@@ -546,7 +535,7 @@ async fn granted(names: &[String]) -> laravel::Result<Vec<Permission>> {
 }
 
 /// The permissions read inside a transaction that was rolled back are gone with it, so later checks in
-/// the same request read them again...
+/// the same request read them again.
 async fn undone_whole(change: impl Future<Output = laravel::Result<()>>) -> laravel::Result<()> {
     let result = change.await;
     if result.is_err() {

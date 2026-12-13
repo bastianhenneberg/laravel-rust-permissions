@@ -19,8 +19,8 @@ use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel::validation::InvalidInput;
 use laravel_rust_permissions::{
-    HasPermissions, PasswordConfirmation, Permission, PermissionsServiceProvider, Role, UNKNOWN_ROLE, ensure_may_grant,
-    ensure_may_grant_to,
+    HasPermissions, PasswordConfirmation, Permission, PermissionsServiceProvider, Role, RoleInput, UNKNOWN_ROLE,
+    ensure_may_grant, ensure_may_grant_to,
 };
 
 /// Every statement from now on, lowercased, with MySQL's quotes and shared lock written as PostgreSQL writes them, as
@@ -228,6 +228,90 @@ async fn deleting_a_role_takes_the_lock_of_role_changes(app: Application) -> lar
             if begin < lock && lock < deleted && deleted < commit),
         "the role not deleted under the lock of role changes: {statements:#?}"
     );
+
+    Ok(())
+}
+
+/// Changing or deleting a role from the application's own code locks its row before the lock of role changes, in the
+/// order the routes take them: two that took them the other way round would wait on each other until PostgreSQL ends
+/// one of them as a deadlock.
+#[laravel::test(app = common::create)]
+async fn the_role_s_row_is_locked_before_the_lock_of_role_changes(_app: Application) -> laravel::Result<()> {
+    if driver()? != Driver::Postgres {
+        return Ok(());
+    }
+    let root = root().await?;
+    let mut sales = create!(Role { name: "Sales" }).await?;
+    let support = create!(Role { name: "Support" }).await?;
+    let row_before_lock = |statements: &[String]| {
+        let row = statements
+            .iter()
+            .position(|statement| statement.contains(r#"from "roles""#) && statement.ends_with("for update"));
+        let lock = statements
+            .iter()
+            .position(|statement| statement.starts_with("select pg_advisory_xact_lock("));
+        matches!((row, lock), (Some(row), Some(lock)) if row < lock)
+    };
+
+    let statements = record_statements();
+    sales
+        .update_as(
+            &root,
+            RoleInput {
+                name: "Sales team".into(),
+                permissions: Vec::new(),
+            },
+        )
+        .await?;
+    let changed = taken(&statements);
+    assert!(row_before_lock(&changed), "{changed:#?}");
+
+    let statements = record_statements();
+    support.delete_as(&root).await?;
+    let deleted = taken(&statements);
+    assert!(row_before_lock(&deleted), "{deleted:#?}");
+
+    Ok(())
+}
+
+/// How many statements read what roles store.
+fn reads_of_role_permissions(statements: &[String]) -> usize {
+    statements
+        .iter()
+        .filter(|statement| statement.starts_with("select") && statement.contains(r#"from "role_permissions""#))
+        .count()
+}
+
+/// Deleting a role reads what it stores once, the switched-off permissions with the rest.
+#[laravel::test(app = common::create)]
+async fn deleting_a_role_reads_what_it_stores_once(_app: Application) -> laravel::Result<()> {
+    let root = root().await?;
+    let sales = create!(Role { name: "Sales" }).await?;
+
+    let statements = record_statements();
+    sales.delete_as(&root).await?;
+    let deleted = taken(&statements);
+
+    assert_eq!(reads_of_role_permissions(&deleted), 1, "{deleted:#?}");
+
+    Ok(())
+}
+
+/// The role's form reads what it stores once, the switched-off permissions with the rest.
+#[cfg(feature = "ui")]
+#[laravel::test(app = common::create)]
+async fn the_form_reads_what_a_role_stores_once(app: Application) -> laravel::Result<()> {
+    let root = root().await?;
+    let sales = create!(Role { name: "Sales" }).await?;
+
+    let statements = record_statements();
+    app.get(format!("/admin/roles/{}/edit", sales.id))
+        .acting_as(&root)
+        .await
+        .assert_ok();
+    let shown = taken(&statements);
+
+    assert_eq!(reads_of_role_permissions(&shown), 1, "{shown:#?}");
 
     Ok(())
 }

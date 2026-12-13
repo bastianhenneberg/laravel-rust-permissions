@@ -5,7 +5,7 @@ import { toasts } from './toasts';
 type Translations = { [key: string]: string | Translations };
 
 // The package's own wording. An application overrides any of it under the same key in the
-// translations it shares with every page...
+// translations it shares with every page.
 const en = {
     ...toasts.en,
     'permissions.roles.title': 'Roles',
@@ -104,7 +104,7 @@ export function useTranslation() {
     const { locale, translations } = usePage<{ locale?: string; translations?: Translations }>().props;
     // Laravel names locales with an underscore ("pt_BR"), BCP 47 with a hyphen ("pt-BR"): the language comes first in both.
     const language = locale?.split(/[-_]/)[0] || 'en';
-    // `:count` and `:counter` are two placeholders, so each is replaced by its whole name...
+    // `:count` and `:counter` are two placeholders, so each is replaced by its whole name.
     const t = (key: MessageKey, replace: Record<string, string | number> = {}) =>
         (shared(translations, key) ?? (messages[language] ?? en)[key]).replace(/:(\w+)/g, (placeholder, name: string) =>
             name in replace ? String(replace[name]) : placeholder,
@@ -120,7 +120,7 @@ export function useTranslation() {
             return t(isMessageKey(form) ? form : (`${key}_other` as const), { count });
         },
         // An application declares its permissions with a label that is either the text itself or the key of
-        // its translation...
+        // its translation.
         label: (label: string) => shared(translations, label) ?? label,
     };
 }

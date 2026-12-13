@@ -2,18 +2,7 @@
 
 use laravel::feature::{self, Feature};
 use laravel::prelude::*;
-use serde::Serialize;
-
-/// A page of the package an application may list in its menu.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct MenuItem {
-    /// The key of its name in the package's wording, such as `permissions.roles.title`.
-    pub label: &'static str,
-    /// Where it is, as the application mounted [`routes`](crate::routes).
-    pub href: String,
-    /// The flag that has to be on for the page to answer: [`administration`](crate::administration)'s name.
-    pub flag: &'static str,
-}
+use laravel_rust_support::MenuItem;
 
 /// The pages of the package, in menu order.
 ///
@@ -28,9 +17,9 @@ pub async fn menu() -> laravel::Result<Vec<MenuItem>> {
         return Ok(Vec::new());
     }
 
-    Ok(vec![MenuItem {
-        label: "permissions.roles.title",
-        href: route!(crate::roles::index)?,
-        flag: <crate::administration as Feature>::NAME,
-    }])
+    Ok(vec![MenuItem::new(
+        "permissions.roles.title",
+        route!(crate::roles::index)?,
+        <crate::administration as Feature>::NAME,
+    )])
 }

@@ -44,7 +44,7 @@ pub(crate) async fn of(key: Key) -> laravel::Result<Held> {
 
 /// Reads the permissions of all these holders at once, so that a page asking about each of many costs one query.
 // One query for every way a permission arrives: through roles, directly, and the whole catalog through a system
-// role, flagged by the last column...
+// role, flagged by the last column.
 pub(crate) async fn remember(tables: HolderTables, ids: &[i64]) -> laravel::Result<()> {
     let remembered = remembered().await;
     let missing: Vec<i64> = {
@@ -118,7 +118,7 @@ pub(crate) async fn forget(key: Key) {
     lock(&remembered().await).remove(&key);
 }
 
-/// A role changed, which touches every holder of it...
+/// A role changed, which touches every holder of it.
 pub(crate) async fn forget_everyone() {
     lock(&remembered().await).clear();
 }

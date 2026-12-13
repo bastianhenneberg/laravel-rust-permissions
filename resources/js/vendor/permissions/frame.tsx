@@ -4,7 +4,7 @@ import { type ReactNode, useId } from 'react';
 import { FieldDescription, FieldGroup } from '@/components/ui/field';
 
 // The frame of the package's pages: a header across the full width, and form sections with their title
-// and explanation on the left and the fields on the right...
+// and explanation on the left and the fields on the right.
 export function PageHeader({ title, actions }: { title: string; actions?: ReactNode }) {
     return (
         <header className="flex flex-wrap items-end justify-between gap-4">

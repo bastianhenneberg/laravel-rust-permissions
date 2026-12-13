@@ -5,6 +5,7 @@ use crate::{HasPermissions, Permission};
 /// Tells the framework's [`Ability`] for a [`Permission`] apart from those for functions. Never named.
 #[doc(hidden)]
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum HeldPermission {}
 
 /// A permission is an ability of the framework: `request.authorize::<User, _, _>(VIEW_CONTACTS, ()).await?`,
