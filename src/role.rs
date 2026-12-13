@@ -184,7 +184,9 @@ impl Role {
     /// lock of the role's row, in the transaction that changes it, and its error ends the change.
     ///
     /// What `check` reads about the role so stays true until the change is done, such as whether anyone holds it:
-    /// giving someone the role waits for that lock. It needs no lock of its own.
+    /// giving someone the role waits for that lock. Let it read, and neither lock nor change anything: a check that
+    /// locks another row, or changes another role, takes the locks in another order than everywhere else and may wait
+    /// in a circle with a change at the same time, as with [`update_as`](Self::update_as).
     ///
     /// ```no_run
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/doctests/holder.rs"));
@@ -426,7 +428,7 @@ impl Role {
         let after: BTreeSet<Permission> = after.iter().copied().collect();
         let names: BTreeSet<&str> = after.iter().map(Permission::name).collect();
         let mut stays = laravel::resolve::<Catalog>().await?.kept_beside(&names);
-        stays.extend(names);
+        stays.extend(after.intersection(&before).map(Permission::name));
 
         RolePermission::query()
             .filter(RolePermission::role_id.eq(self.id) & RolePermission::permission.is_not_in(stays))

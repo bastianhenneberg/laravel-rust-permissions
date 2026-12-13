@@ -19,7 +19,6 @@ describe.each(['de', 'en'])('roles/Form (%s)', (locale) => {
         held = false,
         errors: Record<string, string> = {},
         switchedOff: { name: string; label: string }[] = [],
-        notHeld: string[] = [],
     ) {
         vi.mocked(usePage).mockReturnValue({
             url: '/permissions/roles/1/edit',
@@ -30,7 +29,6 @@ describe.each(['de', 'en'])('roles/Form (%s)', (locale) => {
                 role={role && { ...role, created_at: '2026-12-10T08:00:00Z', updated_at: '2026-12-10T08:00:00Z' }}
                 held={held}
                 granted={['users.view']}
-                not_held={notHeld}
                 switched_off={switchedOff}
                 groups={groups}
                 action="/permissions/roles/1"
@@ -64,41 +62,6 @@ describe.each(['de', 'en'])('roles/Form (%s)', (locale) => {
         expect(stored.name).toBe('');
         expect(screen.getByText(switchedOff('title'))).toBeTruthy();
         expect(screen.getByText(switchedOff('hint'))).toBeTruthy();
-    });
-
-    it('shows a refused deletion at the switched-off permissions the person deleting doesn’t hold, naming them', () => {
-        const refusal = 'You can only take away what you hold yourself.';
-        renderForm(
-            { id: 4, name: 'Billing', is_system: false },
-            false,
-            { permissions: refusal },
-            [
-                { name: 'invoices.send', label: 'Send invoices' },
-                { name: 'invoices.view', label: 'View invoices' },
-            ],
-            ['invoices.send'],
-        );
-
-        const alert = screen.getByRole('alert');
-        expect(alert.textContent).toBe(`${refusal} ${t('not_held').replace(':permissions', 'Send invoices')}`);
-        const section = screen.getByText(messages[locale]['permissions.switched_off.title']);
-        expect(section.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    });
-
-    it('shows a refused deletion at the permissions, naming those the person deleting doesn’t hold', () => {
-        const refusal = 'You can only take away what you hold yourself.';
-        renderForm(
-            { id: 4, name: 'Billing', is_system: false },
-            false,
-            { permissions: refusal },
-            [{ name: 'invoices.send', label: 'Send invoices' }],
-            ['users.view', 'invoices.send'],
-        );
-
-        const alert = screen.getByRole('alert');
-        expect(alert.textContent).toBe(`${refusal} ${t('not_held').replace(':permissions', 'View users')}`);
-        const section = screen.getByText(messages[locale]['permissions.switched_off.title']);
-        expect(section.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
     });
 
     it('has no switched-off section while nothing is stored of one', () => {

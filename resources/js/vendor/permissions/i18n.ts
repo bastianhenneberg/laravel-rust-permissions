@@ -28,7 +28,6 @@ const en = {
     'permissions.roles.confirm_hint':
         'This role is assigned. Changing its permissions or deleting it changes what its holders may do, so it needs your password.',
     'permissions.roles.current_password': 'Your password',
-    'permissions.roles.not_held': 'You don’t hold: :permissions.',
     'permissions.roles.back': 'Back',
     'permissions.roles.system': 'System',
     'permissions.roles.system_hint':
@@ -69,7 +68,6 @@ const de: Record<MessageKey, string> = {
     'permissions.roles.confirm_hint':
         'Diese Rolle ist vergeben. Wer ihre Rechte ändert oder sie löscht, ändert, was ihre Inhaber dürfen – dafür braucht es dein Passwort.',
     'permissions.roles.current_password': 'Dein Passwort',
-    'permissions.roles.not_held': 'Dir fehlt: :permissions.',
     'permissions.roles.back': 'Zurück',
     'permissions.roles.system': 'System',
     'permissions.roles.system_hint':

@@ -86,11 +86,6 @@ export type VendorPermissionsRolesForm = {
     /** The names of the permissions the role grants. */
     granted: Array<string>;
     /**
-     * The names of the permissions the role stores, granted or switched off, that the person looking doesn't hold:
-     * they can't take them away, so neither delete the role.
-     */
-    not_held: Array<string>;
-    /**
      * The permissions of switched-off groups the role stores: they grant nothing now, and again once their group is
      * on. Saving keeps them.
      */

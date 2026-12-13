@@ -308,7 +308,6 @@ async fn the_forms_show_the_switched_off_permissions_stored(app: Application) ->
         .await
         .assert_inertia()
         .equals("granted", json!(["crm.contacts.view"]))
-        .equals("not_held", json!(["invoices.send"]))
         .equals(
             "switched_off",
             json!([{ "name": "invoices.send", "label": "Send invoices" }]),
@@ -323,37 +322,49 @@ async fn the_forms_show_the_switched_off_permissions_stored(app: Application) ->
     Ok(())
 }
 
-/// The form names what the person looking doesn't hold of the role, as only they may delete it who hold all of it.
+/// `sync_permissions` takes any permission, one of a switched-off group or one no module declares any more too, and
+/// writes each it is given once, whether the role stores it already or not. Of those it leaves out, only the
+/// switched-off ones stay, as with every save.
 #[laravel::test(app = with_invoices_switched_off)]
-async fn the_role_form_names_what_the_person_looking_doesnt_hold(app: Application) -> laravel::Result<()> {
-    let billing = create!(Role { name: "Billing" }).await?;
-    billing.grant(&VIEW_CONTACTS).await?;
-    billing.grant(&DELETE_CONTACTS).await?;
-    store("role_permissions", "role_id", billing.id, SEND_INVOICES.name()).await?;
-    let ada = User::named("Ada").await?;
-    ada.sync_permissions(&[MANAGE_ROLES, VIEW_CONTACTS]).await?;
-    let root = create!(User {
-        name: "Root",
-        password: "secret",
-        is_super_admin: true
-    })
-    .await?;
+async fn syncing_writes_each_permission_once_whatever_the_role_stores_already(
+    _app: Application,
+) -> laravel::Result<()> {
+    const EXPORT: Permission = Permission::new(REMOVED, "Export");
+    // What the role stores, what it is given, and whether that is stored afterwards.
+    let cases = [
+        (Some(SEND_INVOICES), Some(SEND_INVOICES), true),
+        (Some(SEND_INVOICES), None, true),
+        (None, Some(SEND_INVOICES), true),
+        (Some(EXPORT), Some(EXPORT), true),
+        (Some(EXPORT), None, false),
+        (None, Some(EXPORT), true),
+        (Some(VIEW_CONTACTS), Some(VIEW_CONTACTS), true),
+        (Some(VIEW_CONTACTS), None, false),
+        (None, Some(VIEW_CONTACTS), true),
+    ];
 
-    app.get(format!("/admin/roles/{}/edit", billing.id))
-        .acting_as(&ada)
-        .await
-        .assert_inertia()
-        .equals("not_held", json!(["crm.contacts.delete", "invoices.send"]));
-    app.get(format!("/admin/roles/{}/edit", billing.id))
-        .acting_as(&root)
-        .await
-        .assert_inertia()
-        .equals("not_held", json!([]));
-    app.get("/admin/roles/create")
-        .acting_as(&ada)
-        .await
-        .assert_inertia()
-        .equals("not_held", json!([]));
+    for (index, (stored_before, given, kept)) in cases.into_iter().enumerate() {
+        let permission = stored_before.or(given).map_or("", |permission| permission.name());
+        let role = create!(Role {
+            name: format!("Case {index}")
+        })
+        .await?;
+        if stored_before.is_some() {
+            store("role_permissions", "role_id", role.id, permission).await?;
+        }
+
+        role.sync_permissions(&[DELETE_CONTACTS].into_iter().chain(given).collect::<Vec<_>>())
+            .await?;
+
+        assert_eq!(
+            stored("role_permissions", "role_id", role.id, permission).await?,
+            kept,
+            "{permission}, stored before: {}, given: {}",
+            stored_before.is_some(),
+            given.is_some()
+        );
+        assert!(stored("role_permissions", "role_id", role.id, DELETE_CONTACTS.name()).await?);
+    }
 
     Ok(())
 }

@@ -7,13 +7,12 @@ All notable changes to this project are documented here. The format follows
 ## 0.7.2 – 2026-12-13
 
 Saving a role costs as many queries however many permissions it grants, the application can check something of its
-own under the lock of a role's row, and the role pages say where a refused deletion comes from and what a role stores
-of switched-off modules.
+own under the lock of a role's row, and the role list says what a role stores of switched-off modules.
 
 ### Upgrading
 
-1. With `ui`, run `laravel permissions:ui`, then `laravel wayfinder:generate`, after raising the version: the pages
-   and their props changed, and `assert_ui_current` fails until the application's copy is the new one.
+1. With `ui`, run `laravel permissions:ui`, then `laravel wayfinder:generate`, after raising the version: the role
+   list and its props changed, and `assert_ui_current` fails until the application's copy is the new one.
 
 ### Added
 
@@ -24,8 +23,6 @@ of switched-off modules.
 - The role list counts what a role stores of switched-off groups beside what it grants, as `switched_off` in its JSON
   and in the console's `permissions:roles`; the page shows "1 permission · 2 switched off" where it showed
   "1 permission" for a role that stores three.
-- The role form gets `not_held`, the names of the role's permissions, granted or switched off, that the person looking
-  doesn't hold.
 
 ### Changed
 
@@ -39,9 +36,6 @@ of switched-off modules.
 
 ### Fixed
 
-- A deletion refused for permissions of switched-off groups that the person deleting doesn't hold shows at those
-  permissions on the role's form, not at the others, and names them, as one refused for others names those. The error
-  stays on `permissions` for a JSON client.
 - The pages take English for a language they have no texts in, whatever the locale is called. A locale named like a
   property every JavaScript object has, such as `constructor`, broke the page; a placeholder so named took the
   property's text.
