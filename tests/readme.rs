@@ -9,15 +9,20 @@ fn examples(path: &str) -> Vec<String> {
         .unwrap_or_else(|error| panic!("{path}: {error}"));
     let mut examples = Vec::new();
     let mut example: Option<String> = None;
+    let mut indent = "";
     for line in markdown.lines() {
         match &mut example {
-            None if line.starts_with("```rust") => example = Some(String::new()),
-            Some(code) if line == "```" => {
+            // A block in a list is indented as deep as its fence; its code is shown without that.
+            None if line.trim_start().starts_with("```rust") => {
+                indent = &line[..line.len() - line.trim_start().len()];
+                example = Some(String::new());
+            }
+            Some(code) if line.strip_prefix(indent) == Some("```") => {
                 examples.push(std::mem::take(code));
                 example = None;
             }
             Some(code) => {
-                code.push_str(line);
+                code.push_str(line.strip_prefix(indent).unwrap_or(line));
                 code.push('\n');
             }
             None => {}

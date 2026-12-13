@@ -171,6 +171,8 @@ impl Role {
     /// Change the role as `by`, as [`update_as`](Self::update_as) does, with only what `changes` sends: left out,
     /// the role keeps what it grants.
     ///
+    /// Change one role in a transaction of your own, not several, as with [`update_as`](Self::update_as).
+    ///
     /// # Errors
     ///
     /// As [`update_as`](Self::update_as).
@@ -254,7 +256,7 @@ impl Role {
         self.delete_for(Actor::of(by)).await
     }
 
-    pub(crate) async fn delete_for(self, actor: Actor) -> laravel::Result<()> {
+    pub(crate) async fn delete_for(mut self, actor: Actor) -> laravel::Result<()> {
         ensure_not_system(&self)?;
         let kept = laravel::resolve::<KeptForSelf>().await?;
 
@@ -455,14 +457,18 @@ impl Role {
     /// Changing or deleting a role takes it before the [lock of role changes](lock_role_changes), whether a route or
     /// the application's own code does it: one order everywhere, so two of them never wait on each other in a circle.
     ///
+    /// Reads the role's name with it, which someone may have changed since the role was loaded, so that what the
+    /// change tells has it right.
+    ///
     /// Aborts with `404` when the row is gone: the role was deleted while the change waited for the lock.
-    pub(crate) async fn lock_for_change(&self) -> laravel::Result<()> {
-        db::table("roles")
+    pub(crate) async fn lock_for_change(&mut self) -> laravel::Result<()> {
+        self.name = db::table("roles")
             .filter(col("id").eq(self.id))
             .lock_for_update()
-            .pluck::<i64>("id")
+            .pluck::<String>("name")
             .await?
-            .first()
+            .into_iter()
+            .next()
             .or_abort(404)?;
 
         Ok(())

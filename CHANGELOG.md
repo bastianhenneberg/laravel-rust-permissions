@@ -17,11 +17,14 @@ A security fix for applications that change roles from their own code.
 
 ### Changed
 
+- The events of a change, `RoleUpdated`'s `before` and `RoleDeleted`, tell the name the role has when it changes,
+  read under the lock of its row, also when the role was loaded before someone renamed it.
 - Each of the three says to change one role per transaction of your own: a second one in the same transaction takes
   the locks in the other order and may end as a deadlock with a change at the same time.
-- The READMEs show their examples without the hidden lines that make them compile, which GitHub showed. Those live in
-  `docs/readme-examples.md` now, which the doctests compile and a test keeps equal to both READMEs; the shared user
-  model of the examples is one file under `docs/doctests`.
+- The READMEs show their examples without the hidden lines that make them compile, which GitHub showed, the one in
+  the upgrade notes too, which no doctest compiled any more. Those lines live in `docs/readme-examples.md` now, under
+  the README's sections, which the doctests compile and a test keeps equal to both READMEs; the shared user model of
+  the examples is one file under `docs/doctests`.
 - The README's "From 0.6 to 0.7" adds that `roles::show` takes the request too, for an application that calls it
   itself.
 

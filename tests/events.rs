@@ -220,3 +220,26 @@ async fn a_listener_in_the_transaction_that_fails_undoes_the_change(_app: Applic
 
     Ok(())
 }
+
+/// The name an event tells is the one the role has when it changes, also for a copy loaded before someone renamed it.
+#[laravel::test(app = common::create)]
+async fn an_event_tells_the_name_the_role_has_when_it_changes(_app: Application) -> laravel::Result<()> {
+    let root = root().await?;
+    let mut sales = Role::create_as(&root, input("Sales", &[VIEW_CONTACTS])).await?;
+    let mut loaded_before = Role::find_or_fail(sales.id).await?;
+    let deleted_later = Role::find_or_fail(sales.id).await?;
+    sales.update_as(&root, input("Field sales", &[VIEW_CONTACTS])).await?;
+    let events = event::fake();
+
+    loaded_before.update_as(&root, input("Field sales", &[])).await?;
+    deleted_later.delete_as(&root).await?;
+
+    let updated = events.dispatched::<RoleUpdated>();
+    assert_eq!(updated.len(), 1);
+    assert_eq!(updated[0].before.name, "Field sales");
+    let deleted = events.dispatched::<RoleDeleted>();
+    assert_eq!(deleted.len(), 1);
+    assert_eq!(deleted[0].role.name, "Field sales");
+
+    Ok(())
+}

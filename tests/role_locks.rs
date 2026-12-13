@@ -85,7 +85,7 @@ fn assert_held_asked_under_lock(statements: &[String], writing: &str) {
     let begin = after(0, &|statement| statement == "begin");
     let lock = begin.and_then(|begin| {
         after(begin, &|statement| {
-            statement.starts_with(r#"select "id" from "roles" where "id" = "#) && statement.ends_with(" for update")
+            statement.starts_with(r#"select "name" from "roles" where "id" = "#) && statement.ends_with(" for update")
         })
     });
     let held = lock.and_then(|lock| after(lock, &|statement| statement.contains(r#"from "user_roles""#)));
@@ -279,25 +279,11 @@ async fn the_role_s_row_is_locked_before_the_lock_of_role_changes(_app: Applicat
 /// doesn't hold it, unchecked.
 #[laravel::test(app = common::create)]
 async fn what_a_role_grants_is_read_under_the_lock_of_its_row(_app: Application) -> laravel::Result<()> {
+    let driver = driver()?;
     let root = root().await?;
     let mut sales = create!(Role { name: "Sales" }).await?;
     let mut service = create!(Role { name: "Service" }).await?;
     let support = create!(Role { name: "Support" }).await?;
-    let read_under_lock = |statements: &[String]| {
-        // The lock of the row reads its key, and ends in `for update` where the database knows it.
-        let row = statements
-            .iter()
-            .position(|statement| statement.starts_with(r#"select "id" from "roles""#));
-        let reads: Vec<usize> = statements
-            .iter()
-            .enumerate()
-            .filter(|(_, statement)| {
-                statement.starts_with("select") && statement.contains(r#"from "role_permissions""#)
-            })
-            .map(|(position, _)| position)
-            .collect();
-        matches!(row, Some(row) if !reads.is_empty() && reads.iter().all(|read| *read > row))
-    };
 
     let statements = record_statements();
     sales
@@ -310,7 +296,7 @@ async fn what_a_role_grants_is_read_under_the_lock_of_its_row(_app: Application)
         )
         .await?;
     let updated = taken(&statements);
-    assert!(read_under_lock(&updated), "{updated:#?}");
+    assert_granted_read_under_lock(&updated, r#"update "roles""#, driver);
 
     let statements = record_statements();
     service
@@ -323,14 +309,43 @@ async fn what_a_role_grants_is_read_under_the_lock_of_its_row(_app: Application)
         )
         .await?;
     let changed = taken(&statements);
-    assert!(read_under_lock(&changed), "{changed:#?}");
+    assert_granted_read_under_lock(&changed, r#"update "roles""#, driver);
 
     let statements = record_statements();
     support.delete_as(&root).await?;
     let deleted = taken(&statements);
-    assert!(read_under_lock(&deleted), "{deleted:#?}");
+    assert_granted_read_under_lock(&deleted, r#"delete from "roles""#, driver);
 
     Ok(())
+}
+
+/// Fails unless what the role grants is first read after its row was locked, in the transaction that then runs
+/// `writing`. The lock reads the row's key and ends in `for update` where the database knows it; SQLite locks no rows.
+fn assert_granted_read_under_lock(statements: &[String], writing: &str, driver: Driver) {
+    let read = statements
+        .iter()
+        .position(|statement| statement.starts_with("select") && statement.contains(r#"from "role_permissions""#));
+    let begin = read.and_then(|read| statements[..read].iter().rposition(|statement| statement == "begin"));
+    let locked = begin.zip(read).is_some_and(|(begin, read)| {
+        statements[begin..read].iter().any(|statement| {
+            statement.starts_with(r#"select "name" from "roles" where "id" = "#)
+                && (driver == Driver::Sqlite || statement.ends_with(" for update"))
+        })
+    });
+    let written = read.and_then(|read| {
+        statements[read..]
+            .iter()
+            .position(|statement| statement.starts_with(writing))
+            .map(|at| read + at)
+    });
+    let committed_between = begin
+        .zip(written)
+        .map(|(begin, written)| statements[begin..written].iter().any(|statement| statement == "commit"));
+
+    assert!(
+        locked && committed_between == Some(false),
+        "what the role grants not read under the lock of its row, in the transaction that writes: {statements:#?}"
+    );
 }
 
 /// How many statements read what roles store.

@@ -388,7 +388,7 @@ pub struct RoleDeletion {
 /// Undone when it would take a [kept permission](crate::PermissionsServiceProvider::keep_for_self) from the
 /// person deleting it, refused for a system role. Needs `current_password` when someone holds the role; one that is
 /// sent is checked in any case.
-pub async fn destroy(role: Role, input: ValidRequest<RoleDeletion>) -> laravel::Result<Response> {
+pub async fn destroy(mut role: Role, input: ValidRequest<RoleDeletion>) -> laravel::Result<Response> {
     let (deletion, request) = input.into_parts();
     // A JSON client gets the role's validation error from `delete_for`.
     #[cfg(feature = "ui")]

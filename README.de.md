@@ -413,31 +413,12 @@ Hebe die Version auf `0.4`. Die Rollen-Routen bringen ihre Prüfung jetzt mit un
 
 1. Setze `RoleManager` für deinen Benutzertyp um, mit der Antwort, die bisher deine Prüfung gab:
 
-   ```rust,no_run
-   # #[laravel::model::model]
-   # #[derive(laravel::auth::Authenticatable)]
-   # pub struct User {
-   #     pub id: i64,
-   #     #[auth(username)]
-   #     pub name: String,
-   #     #[serde(skip)]
-   #     pub password: laravel::hash::PasswordHash,
-   #     #[serde(skip)]
-   #     pub remember_token: Option<laravel::auth::RememberToken>,
-   #     #[default]
-   #     pub is_super_admin: bool,
-   # }
-   # impl laravel_rust_permissions::HasPermissions for User {
-   #     fn permission_holder_id(&self) -> i64 { self.id }
-   # }
-   # pub const MANAGE_ROLES: laravel_rust_permissions::Permission = laravel_rust_permissions::Permission::new("admin.roles.manage", "Manage roles");
-   # use laravel_rust_permissions::{HasPermissions, RoleManager};
+   ```rust
    impl RoleManager for User {
        async fn may_manage_roles(&self) -> laravel::Result<bool> {
            self.has_permission(&MANAGE_ROLES).await
        }
    }
-   # fn main() {}
    ```
 
 2. Hänge `routes::<User>` ein und lass deine Prüfung weg: `route.prefix("/admin").group(laravel_rust_permissions::routes::<User>)`.
