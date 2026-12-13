@@ -42,7 +42,10 @@ export default function Index({ roles, query, create }: PageProps<'vendor/permis
             header: t('permissions.roles.permissions'),
             sortable: 'desc-first',
             className: 'text-right text-muted-foreground',
-            cell: (role) => count('permissions.roles.count', role.permissions),
+            cell: (role) =>
+                role.switched_off > 0
+                    ? `${count('permissions.roles.count', role.permissions)} · ${t('permissions.roles.count_switched_off', { count: role.switched_off })}`
+                    : count('permissions.roles.count', role.permissions),
         },
     ];
 

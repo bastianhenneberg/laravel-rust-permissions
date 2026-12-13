@@ -4,6 +4,48 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.7.2 – 2026-12-13
+
+Saving a role costs as many queries however many permissions it grants, the application can check something of its
+own under the lock of a role's row, and the role pages say where a refused deletion comes from and what a role stores
+of switched-off modules.
+
+### Upgrading
+
+1. With `ui`, run `laravel permissions:ui`, then `laravel wayfinder:generate`, after raising the version: the pages
+   and their props changed, and `assert_ui_current` fails until the application's copy is the new one.
+
+### Added
+
+- `Role::change_as_checking` and `Role::delete_as_checking` change and delete a role as `change_as` and `delete_as`
+  do, once a check of the application's own lets them, such as whether people hold the role. The check runs first,
+  under the lock of the role's row that the change takes anyway, so what it reads stays true until the change is done
+  and the application takes no lock of its own.
+- The role list counts what a role stores of switched-off groups beside what it grants, as `switched_off` in its JSON
+  and in the console's `permissions:roles`; the page shows "1 permission · 2 switched off" where it showed
+  "1 permission" for a role that stores three.
+- The role form gets `not_held`, the names of the role's permissions, granted or switched off, that the person looking
+  doesn't hold.
+
+### Changed
+
+- Saving a role writes only what changed: one statement removes what it no longer grants, one adds what is new,
+  instead of removing everything and adding each permission again with a query of its own (two on MySQL). Unchanged,
+  a change from code costs 8 queries on PostgreSQL and 7 on MySQL, for a role with no permission as for one with five
+  (14 and 19, 13 and 23 before); a change through the route 11 and 10 (17 and 22, 16 and 26 before). Saving forgets
+  what holders were read to hold only when what the role grants changed. A name no module declares any more is still
+  removed with the rest.
+- A change or deletion locks the role's row once instead of twice, also through the routes.
+
+### Fixed
+
+- A deletion refused for permissions of switched-off groups that the person deleting doesn't hold shows at those
+  permissions on the role's form, not at the others, and names them, as one refused for others names those. The error
+  stays on `permissions` for a JSON client.
+- The pages take English for a language they have no texts in, whatever the locale is called. A locale named like a
+  property every JavaScript object has, such as `constructor`, broke the page; a placeholder so named took the
+  property's text.
+
 ## 0.7.1 – 2026-12-13
 
 A security fix for applications that change roles from their own code.

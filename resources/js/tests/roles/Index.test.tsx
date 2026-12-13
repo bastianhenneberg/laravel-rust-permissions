@@ -24,8 +24,22 @@ describe.each(['de', 'en'])('roles/Index (%s)', (locale) => {
 
     it('lists the roles in the application’s table, each opening its form', () => {
         renderIndex([
-            { id: 1, name: 'Administrator', is_system: true, permissions: 12, href: '/permissions/roles/1/edit' },
-            { id: 2, name: 'Vertrieb', is_system: false, permissions: 1, href: '/permissions/roles/2/edit' },
+            {
+                id: 1,
+                name: 'Administrator',
+                is_system: true,
+                permissions: 12,
+                switched_off: 0,
+                href: '/permissions/roles/1/edit',
+            },
+            {
+                id: 2,
+                name: 'Vertrieb',
+                is_system: false,
+                permissions: 1,
+                switched_off: 0,
+                href: '/permissions/roles/2/edit',
+            },
         ]);
 
         const table = screen.getByRole('table', { name: t('title') });
@@ -38,9 +52,34 @@ describe.each(['de', 'en'])('roles/Index (%s)', (locale) => {
         expect(within(table).getByText(t('count_one', 1))).toBeTruthy();
     });
 
+    it('counts what a role stores of switched-off modules beside what it grants', () => {
+        renderIndex([
+            {
+                id: 3,
+                name: 'Projekte',
+                is_system: false,
+                permissions: 1,
+                switched_off: 2,
+                href: '/permissions/roles/3/edit',
+            },
+        ]);
+
+        const switchedOff = messages[locale]['permissions.roles.count_switched_off'].replace(':count', '2');
+        expect(screen.getByText(`${t('count_one', 1)} · ${switchedOff}`)).toBeTruthy();
+    });
+
     // WCAG 1.4.11: a focus ring needs 3:1 against the page, which --ring has only when it is drawn solid.
     it('rings a focused role in the solid color of the focus ring', () => {
-        renderIndex([{ id: 2, name: 'Vertrieb', is_system: false, permissions: 1, href: '/permissions/roles/2/edit' }]);
+        renderIndex([
+            {
+                id: 2,
+                name: 'Vertrieb',
+                is_system: false,
+                permissions: 1,
+                switched_off: 0,
+                href: '/permissions/roles/2/edit',
+            },
+        ]);
 
         const classes = screen.getByRole('link', { name: 'Vertrieb' }).className.split(' ');
         expect(classes).toEqual(

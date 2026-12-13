@@ -113,7 +113,7 @@ impl Catalog {
     }
 
     /// The names of the switched-off groups' permissions.
-    fn switched_off_names(&self) -> impl Iterator<Item = &'static str> + '_ {
+    pub(crate) fn switched_off_names(&self) -> impl Iterator<Item = &'static str> + '_ {
         self.all_switched_off().map(|permission| permission.name())
     }
 

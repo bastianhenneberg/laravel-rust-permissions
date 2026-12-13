@@ -33,6 +33,24 @@ describe('useTranslation', () => {
         expect(translation({ locale }).count('permissions.roles.count', count)).toBe(text);
     });
 
+    it.each(['constructor', '__proto__', 'toString'])(
+        'takes English for a locale named like a property every object has: %s',
+        (locale) => {
+            const { t } = translation({ locale });
+
+            expect(t('permissions.roles.title')).toBe('Roles');
+        },
+    );
+
+    it('leaves a placeholder named like a property every object has as it is', () => {
+        const { t } = translation({
+            locale: 'en',
+            translations: { permissions: { roles: { title: 'Roles of :constructor' } } },
+        });
+
+        expect(t('permissions.roles.title')).toBe('Roles of :constructor');
+    });
+
     it('takes the other form for a plural form the package has no wording for', () => {
         // Polish says "few" for 3, which the package's English, the fallback, doesn't have.
         expect(translation({ locale: 'pl' }).count('permissions.roles.count', 3)).toBe('3 permissions');

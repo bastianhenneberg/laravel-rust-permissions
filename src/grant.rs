@@ -188,20 +188,28 @@ pub async fn held_beyond(by: &impl HasPermissions, account: &impl HasPermissions
 /// Fails on `permissions` with [`TAKING_EXCEEDS_OWN`] unless the actor holds every one of `taken`, now or once its
 /// switched-off group is on.
 pub(crate) async fn ensure_may_take_for(actor: Actor, taken: &[Permission]) -> laravel::Result<()> {
-    let Actor::Holder(key) = actor else {
-        return Ok(());
-    };
-    if taken.is_empty() {
-        return Ok(());
-    }
-
-    let held = holdings::of(key).await?;
-    if !taken
-        .iter()
-        .all(|permission| held.with_switched_off.contains(permission))
-    {
+    if !not_held_by(actor, taken).await?.is_empty() {
         invalid!(permissions => TAKING_EXCEEDS_OWN);
     }
 
     Ok(())
+}
+
+/// Those of `permissions` the actor doesn't hold, now or once their switched-off group is on: none for the operator
+/// and a super admin.
+pub(crate) async fn not_held_by(actor: Actor, permissions: &[Permission]) -> laravel::Result<Vec<Permission>> {
+    let Actor::Holder(key) = actor else {
+        return Ok(Vec::new());
+    };
+    if permissions.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let held = holdings::of(key).await?;
+
+    Ok(permissions
+        .iter()
+        .filter(|permission| !held.with_switched_off.contains(permission))
+        .copied()
+        .collect())
 }

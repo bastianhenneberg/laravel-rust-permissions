@@ -1,0 +1,243 @@
+//! What saving a role costs: as many queries for a role that grants five permissions as for one that grants none, and
+//! the role's row locked once. Its own file, as `db::listen` hears every query of the binary.
+
+mod common;
+
+use std::collections::BTreeSet;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use common::{DELETE_CONTACTS, MANAGE_ROLES, User, VIEW_CONTACTS};
+use laravel::db;
+use laravel::model::create;
+use laravel::testing::prelude::*;
+use laravel::validation::Sometimes;
+use laravel_rust_permissions::{
+    Catalog, HasPermissions, Permission, PermissionGroup, PermissionsServiceProvider, Role, RoleChanges, RoleInput,
+};
+
+const SALES: [Permission; 6] = [
+    Permission::new("sales.leads.view", "View leads"),
+    Permission::new("sales.leads.edit", "Edit leads"),
+    Permission::new("sales.offers.view", "View offers"),
+    Permission::new("sales.offers.edit", "Edit offers"),
+    Permission::new("sales.orders.view", "View orders"),
+    Permission::new("sales.orders.edit", "Edit orders"),
+];
+
+fn create() -> Application {
+    common::configure_with(
+        PermissionsServiceProvider::new::<User>(Catalog::new([
+            PermissionGroup::new("Sales", &SALES),
+            PermissionGroup::new("Administration", &[MANAGE_ROLES]),
+        ]))
+        .keep_for_self([MANAGE_ROLES]),
+    )
+    .create()
+}
+
+/// Every statement from now on, lowercased, with MySQL's quotes written as PostgreSQL writes them.
+fn record_statements() -> Arc<Mutex<Vec<String>>> {
+    let statements = Arc::new(Mutex::new(Vec::new()));
+    let recorded = Arc::clone(&statements);
+    db::listen(move |query| {
+        let statement = query.sql.to_lowercase().replace('`', "\"");
+        recorded.lock().unwrap_or_else(PoisonError::into_inner).push(statement);
+    });
+
+    statements
+}
+
+fn taken(statements: &Mutex<Vec<String>>) -> Vec<String> {
+    std::mem::take(&mut *statements.lock().unwrap_or_else(PoisonError::into_inner))
+}
+
+/// Ada may grant and take every permission, without being a super admin, whom nothing is checked for.
+async fn ada() -> laravel::Result<User> {
+    let ada = User::named("Ada").await?;
+    ada.give_permission(&MANAGE_ROLES).await?;
+    for permission in &SALES {
+        ada.give_permission(permission).await?;
+    }
+
+    Ok(ada)
+}
+
+async fn role_granting(count: usize) -> laravel::Result<Role> {
+    let role = create!(Role {
+        name: format!("Grants {count}")
+    })
+    .await?;
+    role.sync_permissions(&SALES[..count]).await?;
+
+    Ok(role)
+}
+
+fn names(count: usize) -> Vec<String> {
+    SALES[..count]
+        .iter()
+        .map(|permission| permission.name().to_owned())
+        .collect()
+}
+
+fn changes(role: &Role, count: usize) -> RoleChanges {
+    RoleChanges {
+        name: role.name.clone(),
+        permissions: Sometimes::Present(names(count)),
+    }
+}
+
+fn input(role: &Role, count: usize) -> RoleInput {
+    RoleInput {
+        name: role.name.clone(),
+        permissions: names(count),
+    }
+}
+
+fn written(statements: &[String], table: &str) -> usize {
+    statements
+        .iter()
+        .filter(|statement| statement.starts_with(&format!(r#"insert into "{table}""#)))
+        .count()
+}
+
+/// How many statements read what someone holds. Saving reads what the person saving holds, and reads it again only
+/// when what the role grants has changed.
+fn reads_of_holdings(statements: &[String]) -> usize {
+    statements
+        .iter()
+        .filter(|statement| statement.contains(r#"from "user_permissions""#))
+        .count()
+}
+
+fn row_locks(statements: &[String]) -> usize {
+    statements
+        .iter()
+        .filter(|statement| {
+            statement.starts_with(r#"select "name" from "roles""#) && statement.ends_with(" for update")
+        })
+        .count()
+}
+
+#[laravel::test(app = create)]
+async fn saving_a_role_unchanged_costs_as_much_however_many_permissions_it_grants(
+    app: Application,
+) -> laravel::Result<()> {
+    let ada = ada().await?;
+    let statements = record_statements();
+    let mut costs = Vec::new();
+
+    for count in [0, 5] {
+        let mut role = role_granting(count).await?;
+        taken(&statements);
+
+        role.change_as(&ada, &changes(&role, count)).await?;
+        let changed = taken(&statements);
+        role.update_as(&ada, input(&role, count)).await?;
+        let updated = taken(&statements);
+        app.put(format!("/admin/roles/{}", role.id))
+            .acting_as(&ada)
+            .json(json!({ "name": role.name, "permissions": names(count) }))
+            .await
+            .assert_ok();
+        let put = taken(&statements);
+
+        for statements in [&changed, &updated, &put] {
+            assert_eq!(written(statements, "role_permissions"), 0, "{statements:#?}");
+            assert!(reads_of_holdings(statements) <= 1, "{statements:#?}");
+        }
+        costs.push((changed.len(), updated.len(), put.len()));
+    }
+
+    assert_eq!(costs[0], costs[1], "with no permission, then with five");
+
+    Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn changing_what_a_role_grants_costs_as_much_however_many_permissions_it_grants(
+    app: Application,
+) -> laravel::Result<()> {
+    let ada = ada().await?;
+    let statements = record_statements();
+    let mut costs = Vec::new();
+
+    for count in [0, 5] {
+        let mut role = role_granting(count).await?;
+        taken(&statements);
+
+        role.change_as(&ada, &changes(&role, count + 1)).await?;
+        let added = taken(&statements);
+        role.change_as(&ada, &changes(&role, count)).await?;
+        let removed = taken(&statements);
+        app.put(format!("/admin/roles/{}", role.id))
+            .acting_as(&ada)
+            .json(json!({ "name": role.name, "permissions": names(count + 1) }))
+            .await
+            .assert_ok();
+        let put = taken(&statements);
+
+        assert_eq!(written(&added, "role_permissions"), 1, "{added:#?}");
+        assert_eq!(written(&put, "role_permissions"), 1, "{put:#?}");
+        assert_eq!(
+            BTreeSet::from_iter(role.permissions().await?),
+            SALES[..=count].iter().copied().collect::<BTreeSet<_>>()
+        );
+        costs.push((added.len(), removed.len(), put.len()));
+    }
+
+    assert_eq!(costs[0], costs[1], "from no permission, then from five");
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn a_change_locks_the_role_s_row_once(app: Application) -> laravel::Result<()> {
+    if db::default_connection()?.driver() == db::Driver::Sqlite {
+        return Ok(());
+    }
+    let ada = User::named("Ada").await?;
+    ada.sync_permissions(&[MANAGE_ROLES, VIEW_CONTACTS, DELETE_CONTACTS])
+        .await?;
+    let contacts = |names: &[Permission]| names.iter().map(|permission| permission.name().to_owned()).collect();
+    let mut role = Role::create_as(
+        &ada,
+        RoleInput {
+            name: "Sales".into(),
+            permissions: contacts(&[VIEW_CONTACTS]),
+        },
+    )
+    .await?;
+    let statements = record_statements();
+
+    let both = RoleChanges {
+        name: "Sales".into(),
+        permissions: Sometimes::Present(contacts(&[VIEW_CONTACTS, DELETE_CONTACTS])),
+    };
+    role.change_as(&ada, &both).await?;
+    assert_eq!(row_locks(&taken(&statements)), 1, "change_as");
+    let one = RoleInput {
+        name: "Sales".into(),
+        permissions: contacts(&[VIEW_CONTACTS]),
+    };
+    role.update_as(&ada, one).await?;
+    assert_eq!(row_locks(&taken(&statements)), 1, "update_as");
+    app.put(format!("/admin/roles/{}", role.id))
+        .acting_as(&ada)
+        .json(json!({ "name": "Sales", "permissions": ["crm.contacts.view", "crm.contacts.delete"] }))
+        .await
+        .assert_ok();
+    assert_eq!(row_locks(&taken(&statements)), 1, "PUT");
+    app.delete(format!("/admin/roles/{}", role.id))
+        .acting_as(&ada)
+        .json(json!({}))
+        .await
+        .assert_no_content();
+    assert_eq!(row_locks(&taken(&statements)), 1, "DELETE");
+
+    let service = create!(Role { name: "Service" }).await?;
+    taken(&statements);
+    service.delete_as(&ada).await?;
+    assert_eq!(row_locks(&taken(&statements)), 1, "delete_as");
+
+    Ok(())
+}

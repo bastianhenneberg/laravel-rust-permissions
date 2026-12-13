@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { type PageProps } from '@/wayfinder/pages';
+import { type PageProps, type Permission } from '@/wayfinder/pages';
 
 import { FormFooter, FormSection, PageHeader } from '../../../../vendor/permissions/frame';
 import { useTranslation } from '../../../../vendor/permissions/i18n';
@@ -17,6 +17,7 @@ export default function Form({
     role,
     held,
     granted,
+    not_held,
     switched_off,
     groups,
     action,
@@ -26,7 +27,20 @@ export default function Form({
     const title = role ? t('permissions.roles.edit', { name: role.name }) : t('permissions.roles.new');
     const page = usePage<{ errors: Partial<Record<string, string>> }>();
     const roles = t('permissions.roles.title');
+    // Deleting goes past the form, so its error arrives only with the page. It belongs where the permissions the person
+    // deleting doesn't hold are, and names them.
     const deleteError = page.props.errors.permissions;
+    const notHeld = groups
+        .flatMap((group) => group.permissions)
+        .filter((permission) => not_held.includes(permission.name));
+    const notHeldSwitchedOff = switched_off.filter((permission) => not_held.includes(permission.name));
+    const refusedForSwitchedOff = notHeld.length === 0 && notHeldSwitchedOff.length > 0;
+    const naming = (refusal: string | undefined, permissions: Permission[]) =>
+        refusal && permissions.length > 0
+            ? `${refusal} ${t('permissions.roles.not_held', {
+                  permissions: permissions.map((permission) => label(permission.label)).join(', '),
+              })}`
+            : refusal;
     const deletePasswordError = page.props.errors.current_password;
     const locked = role?.is_system ?? false;
 
@@ -99,11 +113,20 @@ export default function Form({
                                     </>
                                 )}
                             />
-                            {/* Deleting goes past the form, so its error arrives only with the page... */}
-                            <FieldError>{errors.permissions ?? deleteError}</FieldError>
+                            <FieldError>
+                                {errors.permissions ??
+                                    (refusedForSwitchedOff ? undefined : naming(deleteError, notHeld))}
+                            </FieldError>
                         </FormSection>
 
-                        <SwitchedOff permissions={switched_off} />
+                        <SwitchedOff
+                            permissions={switched_off}
+                            error={
+                                !errors.permissions && refusedForSwitchedOff
+                                    ? naming(deleteError, notHeldSwitchedOff)
+                                    : undefined
+                            }
+                        />
 
                         {held && !locked && (
                             <FormSection

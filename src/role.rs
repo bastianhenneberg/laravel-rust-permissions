@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use laravel::OrAbort;
 use laravel::db::{self, Driver, col};
-use laravel::model::{create, model, update};
+use laravel::model::{create, model, row, update};
 use laravel::time::Timestamp;
 use laravel::validation::{Field, RuleError, Sometimes, ValidationRule, invalid};
 use unicode_security::skeleton;
@@ -138,7 +138,7 @@ impl Role {
             lock_role_changes().await?;
             ensure_name_free(&input.name, None).await?;
             let role = create!(Role { name: input.name }).await?;
-            role.store_permissions(&permissions).await?;
+            role.store_permissions(&[], &permissions).await?;
             RoleCreated {
                 role_id: role.id,
                 role: RoleState::new(&role.name, permissions),
@@ -177,31 +177,72 @@ impl Role {
     ///
     /// As [`update_as`](Self::update_as).
     pub async fn change_as(&mut self, by: &impl HasPermissions, changes: &RoleChanges) -> laravel::Result<()> {
-        ensure_not_system(self)?;
+        self.change_as_checking(by, changes, async |_| Ok(())).await
+    }
 
-        db::transaction(async |_| {
-            self.lock_for_change().await?;
-            let before = self.permissions().await?;
-
-            Box::pin(self.update_from(Actor::of(by), changes.onto(&before), before)).await
-        })
-        .await
+    /// Change the role as [`change_as`](Self::change_as) does, once `check` lets it: `check` runs first under the
+    /// lock of the role's row, in the transaction that changes it, and its error ends the change.
+    ///
+    /// What `check` reads about the role so stays true until the change is done, such as whether anyone holds it:
+    /// giving someone the role waits for that lock. It needs no lock of its own.
+    ///
+    /// ```no_run
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/doctests/holder.rs"));
+    /// # use laravel::db::{self, col};
+    /// # use laravel::validation::invalid;
+    /// # use laravel_rust_permissions::{Role, RoleChanges};
+    /// # async fn rename(me: &User, role: &mut Role, changes: &RoleChanges) -> laravel::Result<()> {
+    /// role.change_as_checking(me, changes, async |role| {
+    ///     let held = db::table("user_roles").filter(col("role_id").eq(role.id)).exists().await?;
+    ///     if held {
+    ///         invalid!(role => "A role people hold changes only in the browser.");
+    ///     }
+    ///     Ok(())
+    /// })
+    /// .await
+    /// # }
+    /// # fn main() {}
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// The error of `check`, else as [`update_as`](Self::update_as).
+    pub async fn change_as_checking(
+        &mut self,
+        by: &impl HasPermissions,
+        changes: &RoleChanges,
+        check: impl AsyncFnOnce(&Role) -> laravel::Result<()>,
+    ) -> laravel::Result<()> {
+        self.change_for(Actor::of(by), check, |before| changes.onto(before))
+            .await
     }
 
     pub(crate) async fn update_for(&mut self, actor: Actor, input: RoleInput) -> laravel::Result<()> {
+        self.change_for(actor, async |_| Ok(()), |_| input).await
+    }
+
+    /// Locks the role's row, lets `check` look at the role, reads what it grants, and saves what `input` makes of
+    /// that, all in one transaction.
+    async fn change_for(
+        &mut self,
+        actor: Actor,
+        check: impl AsyncFnOnce(&Role) -> laravel::Result<()>,
+        input: impl FnOnce(&[Permission]) -> RoleInput,
+    ) -> laravel::Result<()> {
         ensure_not_system(self)?;
 
         db::transaction(async |_| {
             self.lock_for_change().await?;
+            check(self).await?;
             let before = self.permissions().await?;
 
-            Box::pin(self.update_from(actor, input, before)).await
+            Box::pin(self.update_from(actor, input(&before), before)).await
         })
         .await
     }
 
-    /// [`update_for`](Self::update_for) for a caller that has locked the role's row and read its permissions,
-    /// `before`, under that lock.
+    /// [`update_for`](Self::update_for) for a caller that has locked the role's row, in the transaction this runs in,
+    /// and read its permissions, `before`, under that lock.
     pub(crate) async fn update_from(
         &mut self,
         actor: Actor,
@@ -225,18 +266,17 @@ impl Role {
         let before = RoleState::new(&self.name, before);
         let kept = laravel::resolve::<KeptForSelf>().await?;
 
-        undone_whole(db::transaction(async |_| {
-            self.lock_for_change().await?;
+        undone_whole(async {
             lock_role_changes().await?;
             ensure_name_free(&input.name, Some(self.id)).await?;
             let held = kept.held_for(actor).await?;
 
             update!(self { name: input.name }).await?;
-            Box::pin(self.store_permissions(&permissions)).await?;
+            Box::pin(self.store_permissions(&before.permissions, &permissions)).await?;
 
             kept.ensure_still_held_for(actor, &held).await?;
             self.updated(before, permissions).await
-        }))
+        })
         .await
     }
 
@@ -253,15 +293,47 @@ impl Role {
     /// [`TAKING_EXCEEDS_OWN`](crate::TAKING_EXCEEDS_OWN) or [`KEPT_FOR_SELF`](crate::KEPT_FOR_SELF); otherwise when
     /// the database can't be written.
     pub async fn delete_as(self, by: &impl HasPermissions) -> laravel::Result<()> {
-        self.delete_for(Actor::of(by)).await
+        self.delete_as_checking(by, async |_| Ok(())).await
     }
 
-    pub(crate) async fn delete_for(mut self, actor: Actor) -> laravel::Result<()> {
+    /// Delete the role as [`delete_as`](Self::delete_as) does, once `check` lets it: `check` runs first under the
+    /// lock of the role's row, in the transaction that deletes it, and its error ends the deletion. What it reads
+    /// about the role so stays true until the role is gone, as with
+    /// [`change_as_checking`](Self::change_as_checking).
+    ///
+    /// # Errors
+    ///
+    /// The error of `check`, else as [`delete_as`](Self::delete_as).
+    pub async fn delete_as_checking(
+        self,
+        by: &impl HasPermissions,
+        check: impl AsyncFnOnce(&Role) -> laravel::Result<()>,
+    ) -> laravel::Result<()> {
+        self.delete_for(Actor::of(by), check).await
+    }
+
+    pub(crate) async fn delete_for(
+        mut self,
+        actor: Actor,
+        check: impl AsyncFnOnce(&Role) -> laravel::Result<()>,
+    ) -> laravel::Result<()> {
+        ensure_not_system(&self)?;
+
+        db::transaction(async |_| {
+            self.lock_for_change().await?;
+            check(&self).await?;
+
+            Box::pin(self.delete_from(actor)).await
+        })
+        .await
+    }
+
+    /// [`delete_as`](Self::delete_as) for a caller that has locked the role's row, in the transaction this runs in.
+    pub(crate) async fn delete_from(self, actor: Actor) -> laravel::Result<()> {
         ensure_not_system(&self)?;
         let kept = laravel::resolve::<KeptForSelf>().await?;
 
-        undone_whole(db::transaction(async |_| {
-            self.lock_for_change().await?;
+        undone_whole(async {
             let (permissions, switched_off) = self.granted_and_switched_off().await?;
             let taken: Vec<Permission> = permissions.iter().copied().chain(switched_off).collect();
             ensure_may_take_for(actor, &taken).await?;
@@ -277,7 +349,7 @@ impl Role {
 
             kept.ensure_still_held_for(actor, &held).await?;
             deleted.dispatch().await
-        }))
+        })
         .await
     }
 
@@ -340,37 +412,43 @@ impl Role {
     pub async fn sync_permissions(&self, permissions: &[Permission]) -> laravel::Result<()> {
         db::transaction(async |_| {
             let before = RoleState::new(&self.name, self.permissions().await?);
-            self.store_permissions(permissions).await?;
+            self.store_permissions(&before.permissions, permissions).await?;
             self.updated(before, permissions.to_vec()).await
         })
         .await
     }
 
-    /// Replaces the role's permissions with exactly these, all or nothing, keeping those of switched-off groups, and
-    /// tells nobody: the caller dispatches what the whole change was.
-    async fn store_permissions(&self, permissions: &[Permission]) -> laravel::Result<()> {
-        let names: BTreeSet<&str> = permissions.iter().map(Permission::name).collect();
-        let kept = laravel::resolve::<Catalog>().await?.kept_beside(&names);
+    /// Stores `after` in place of `before`, what the role granted, in the caller's transaction: one statement removes
+    /// what it no longer grants, with any name no module declares any more, and one adds what is new. Those of
+    /// switched-off groups stay. Tells nobody: the caller dispatches what the whole change was.
+    async fn store_permissions(&self, before: &[Permission], after: &[Permission]) -> laravel::Result<()> {
+        let before: BTreeSet<Permission> = before.iter().copied().collect();
+        let after: BTreeSet<Permission> = after.iter().copied().collect();
+        let names: BTreeSet<&str> = after.iter().map(Permission::name).collect();
+        let mut stays = laravel::resolve::<Catalog>().await?.kept_beside(&names);
+        stays.extend(names);
 
-        db::transaction(async |_| {
-            RolePermission::query()
-                .filter(RolePermission::role_id.eq(self.id) & RolePermission::permission.is_not_in(kept))
-                .delete()
-                .await?;
+        RolePermission::query()
+            .filter(RolePermission::role_id.eq(self.id) & RolePermission::permission.is_not_in(stays))
+            .delete()
+            .await?;
 
-            for permission in names {
-                create!(RolePermission {
+        let added: Vec<_> = after
+            .difference(&before)
+            .map(|permission| {
+                row!(RolePermission {
                     role_id: self.id,
-                    permission,
+                    permission: permission.name(),
                 })
-                .await?;
-            }
+            })
+            .collect();
+        if !added.is_empty() {
+            RolePermission::insert(added).await?;
+        }
 
-            Ok(())
-        })
-        .await?;
-
-        holdings::forget_everyone().await;
+        if before != after {
+            holdings::forget_everyone().await;
+        }
 
         Ok(())
     }

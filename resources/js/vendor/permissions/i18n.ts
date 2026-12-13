@@ -14,6 +14,7 @@ const en = {
     'permissions.roles.empty': 'No roles yet. A role bundles permissions that users then receive together.',
     'permissions.roles.count_one': '1 permission',
     'permissions.roles.count_other': ':count permissions',
+    'permissions.roles.count_switched_off': ':count switched off',
     'permissions.roles.name': 'Name',
     'permissions.roles.permissions': 'Permissions',
     'permissions.roles.details': 'Role',
@@ -27,6 +28,7 @@ const en = {
     'permissions.roles.confirm_hint':
         'This role is assigned. Changing its permissions or deleting it changes what its holders may do, so it needs your password.',
     'permissions.roles.current_password': 'Your password',
+    'permissions.roles.not_held': 'You don’t hold: :permissions.',
     'permissions.roles.back': 'Back',
     'permissions.roles.system': 'System',
     'permissions.roles.system_hint':
@@ -53,6 +55,7 @@ const de: Record<MessageKey, string> = {
     'permissions.roles.empty': 'Noch keine Rollen. Eine Rolle bündelt Rechte, die Benutzer dann gemeinsam bekommen.',
     'permissions.roles.count_one': '1 Recht',
     'permissions.roles.count_other': ':count Rechte',
+    'permissions.roles.count_switched_off': ':count abgeschaltet',
     'permissions.roles.name': 'Name',
     'permissions.roles.permissions': 'Rechte',
     'permissions.roles.details': 'Rolle',
@@ -66,6 +69,7 @@ const de: Record<MessageKey, string> = {
     'permissions.roles.confirm_hint':
         'Diese Rolle ist vergeben. Wer ihre Rechte ändert oder sie löscht, ändert, was ihre Inhaber dürfen – dafür braucht es dein Passwort.',
     'permissions.roles.current_password': 'Dein Passwort',
+    'permissions.roles.not_held': 'Dir fehlt: :permissions.',
     'permissions.roles.back': 'Zurück',
     'permissions.roles.system': 'System',
     'permissions.roles.system_hint':
@@ -106,8 +110,9 @@ export function useTranslation() {
     const language = locale?.split(/[-_]/)[0] || 'en';
     // `:count` and `:counter` are two placeholders, so each is replaced by its whole name.
     const t = (key: MessageKey, replace: Record<string, string | number> = {}) =>
-        (shared(translations, key) ?? (messages[language] ?? en)[key]).replace(/:(\w+)/g, (placeholder, name: string) =>
-            name in replace ? String(replace[name]) : placeholder,
+        (shared(translations, key) ?? (Object.hasOwn(messages, language) ? messages[language] : en)[key]).replace(
+            /:(\w+)/g,
+            (placeholder, name: string) => (Object.hasOwn(replace, name) ? String(replace[name]) : placeholder),
         );
 
     return {

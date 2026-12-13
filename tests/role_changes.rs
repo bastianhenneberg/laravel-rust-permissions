@@ -1,11 +1,11 @@
 mod common;
 
 use common::{DELETE_CONTACTS, MANAGE_ROLES, User, VIEW_CONTACTS};
-use laravel::db::{self, Values};
+use laravel::db::{self, Values, col};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel::validation::Sometimes;
-use laravel::validation::{InvalidInput, Validate};
+use laravel::validation::{InvalidInput, Validate, invalid};
 use laravel_rust_permissions::{
     Access, GRANT_EXCEEDS_OWN, HasPermissions, INVISIBLE_CHARACTERS, KEPT_FOR_SELF, NAME_TAKEN, Permission, Role,
     RoleChanges, RoleInput, SYSTEM_ROLE_LOCKED, TAKING_EXCEEDS_OWN,
@@ -165,6 +165,12 @@ async fn a_permission_no_module_declares_any_more_grants_nothing_and_blocks_noth
     // Ada doesn't hold it, which mustn't keep her from saving the role.
     sales.update_as(&ada, input("Sellers", &["crm.contacts.view"])).await?;
     assert_eq!(sales.name, "Sellers");
+    // Saving clears it, so a module that declares the name again later doesn't find it granted.
+    let stored: Vec<String> = db::table("role_permissions")
+        .filter(col("role_id").eq(sales.id))
+        .pluck("permission")
+        .await?;
+    assert_eq!(stored, ["crm.contacts.view"]);
 
     Ok(())
 }
@@ -304,6 +310,78 @@ async fn a_change_that_leaves_the_permissions_out_keeps_them(_app: Application) 
         refusal(administrator.change_as(&ada, &renaming).await),
         [("role".to_owned(), SYSTEM_ROLE_LOCKED.to_owned())]
     );
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn the_application_s_own_check_can_refuse_a_change(_app: Application) -> laravel::Result<()> {
+    let root = root().await?;
+    let mut sales = Role::create_as(&root, input("Sales", &["crm.contacts.view"])).await?;
+    User::named("Bob").await?.assign_role(&sales).await?;
+    let refusing = async |role: &Role| -> laravel::Result<()> {
+        if db::table("user_roles")
+            .filter(col("role_id").eq(role.id))
+            .exists()
+            .await?
+        {
+            invalid!(role => "Someone holds this role.");
+        }
+        Ok(())
+    };
+
+    let clearing = RoleChanges {
+        name: "Field sales".to_owned(),
+        permissions: Sometimes::Present(Vec::new()),
+    };
+    assert_eq!(
+        refusal(sales.change_as_checking(&root, &clearing, refusing).await),
+        [("role".to_owned(), "Someone holds this role.".to_owned())]
+    );
+    let stored = Role::find_or_fail(sales.id).await?;
+    assert_eq!(stored.name, "Sales");
+    assert_eq!(stored.permissions().await?, [VIEW_CONTACTS]);
+
+    assert_eq!(
+        refusal(stored.clone().delete_as_checking(&root, refusing).await),
+        [("role".to_owned(), "Someone holds this role.".to_owned())]
+    );
+    assert!(Role::find(sales.id).await?.is_some());
+
+    // Allowed, the change and the deletion go ahead.
+    sales.change_as_checking(&root, &clearing, async |_| Ok(())).await?;
+    assert_eq!(Role::find_or_fail(sales.id).await?.name, "Field sales");
+    stored.delete_as_checking(&root, async |_| Ok(())).await?;
+    assert!(Role::find(sales.id).await?.is_none());
+
+    Ok(())
+}
+
+/// A server spawns what a tool does, which takes a future it can send between threads.
+#[laravel::test(app = common::create)]
+async fn a_change_with_a_check_of_its_own_can_be_spawned(_app: Application) -> laravel::Result<()> {
+    fn spawnable(_: &impl Send) {}
+
+    let root = root().await?;
+    let mut sales = create!(Role { name: "Sales" }).await?;
+    let renaming = RoleChanges {
+        name: "Field sales".to_owned(),
+        permissions: Sometimes::Missing,
+    };
+    let checked = async |role: &Role| -> laravel::Result<()> {
+        db::table("user_roles")
+            .filter(col("role_id").eq(role.id))
+            .exists()
+            .await?;
+        Ok(())
+    };
+
+    let change = sales.change_as_checking(&root, &renaming, checked);
+    spawnable(&change);
+    change.await?;
+    let deletion = Role::find_or_fail(sales.id).await?.delete_as_checking(&root, checked);
+    spawnable(&deletion);
+    deletion.await?;
 
     Ok(())
 }

@@ -40,17 +40,18 @@ async fn role_named(name: &str) -> laravel::Result<Role> {
     Role::query().filter(Role::name.eq(name)).first_or_fail().await
 }
 
-/// List every role with how many permissions it grants.
+/// List every role with how many permissions it grants, and how many of switched-off groups it stores beside them.
 #[command("permissions:roles")]
 pub async fn roles(console: &mut Console, catalog: Inject<Catalog>) -> laravel::Result<()> {
     let roles = listed(&catalog, RoleSort::Name, RoleDirection::Asc).await?;
 
     console.table(
-        ["Role", "Permissions", "System role"],
+        ["Role", "Permissions", "Switched off", "System role"],
         roles.iter().map(|role| {
             [
                 role.name.clone(),
                 role.permissions.to_string(),
+                role.switched_off.to_string(),
                 if role.is_system { "yes" } else { "no" }.to_owned(),
             ]
         }),
@@ -84,7 +85,7 @@ pub async fn delete_role(
     name: String,
     console: &mut Console,
 ) -> laravel::Result<()> {
-    role_named(&name).await?.delete_for(OPERATOR).await?;
+    role_named(&name).await?.delete_for(OPERATOR, async |_| Ok(())).await?;
 
     console.success(format!("Role `{name}` deleted."));
 

@@ -16,7 +16,7 @@
 )]
 
 use std::cmp::Reverse;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use laravel::db::{self, col};
 use laravel::hash::Password;
@@ -30,11 +30,14 @@ use serde::{Deserialize, Serialize};
 #[cfg(feature = "ui")]
 use crate::PermissionGroup;
 use crate::actor::RequestActor;
+#[cfg(feature = "ui")]
+use crate::grant::not_held_by;
 use crate::password::Passwords;
 use crate::role::Listed;
 use crate::{Catalog, PERMISSIONS_AS_LIST, Permission, Role, RoleChanges, RoleInput};
 
-/// A role in the list: what it is called and how many permissions it grants.
+/// A role in the list: what it is called, how many permissions it grants, and how many of switched-off groups it
+/// stores beside them.
 #[derive(Debug, Serialize)]
 #[cfg_attr(feature = "ui", derive(ts_rs::TS), ts(rename = "PermissionsListedRole"))]
 pub(crate) struct ListedRole {
@@ -42,6 +45,8 @@ pub(crate) struct ListedRole {
     pub(crate) name: String,
     pub(crate) is_system: bool,
     pub(crate) permissions: i64,
+    /// Those of switched-off groups, which grant nothing now and again once their group is on.
+    pub(crate) switched_off: i64,
 }
 
 /// A role with the names of the permissions it grants, every one of the catalog for a system role.
@@ -60,37 +65,51 @@ impl RoleDetail {
     }
 }
 
-/// Every role with how many permissions it grants, sorted as asked.
+/// Every role with how many permissions it grants and how many of switched-off groups it stores, sorted as asked.
 pub(crate) async fn listed(
     catalog: &Catalog,
     sort: RoleSort,
     direction: RoleDirection,
 ) -> laravel::Result<Vec<ListedRole>> {
+    let switched_off: HashSet<&str> = catalog.switched_off_names().collect();
     // A permission no module declares any more grants nothing, so it isn't counted.
-    let granted: HashMap<i64, i64> = db::table("role_permissions")
-        .select(("role_id", col("id").count()))
-        .filter(col("permission").is_in(catalog.names().collect::<Vec<_>>()))
-        .group_by(["role_id"])
-        .get::<(i64, i64)>()
-        .await?
-        .into_iter()
-        .collect();
-    let everything = i64::try_from(catalog.names().count())?;
+    let stored: Vec<(i64, String)> = db::table("role_permissions")
+        .select(["role_id", "permission"])
+        .filter(col("permission").is_in(catalog.names().chain(switched_off.iter().copied()).collect::<Vec<_>>()))
+        .get()
+        .await?;
+    let mut counts: HashMap<i64, (i64, i64)> = HashMap::new();
+    for (role_id, permission) in &stored {
+        let (granted, off) = counts.entry(*role_id).or_default();
+        if switched_off.contains(permission.as_str()) {
+            *off += 1;
+        } else {
+            *granted += 1;
+        }
+    }
+    let everything = (
+        i64::try_from(catalog.names().count())?,
+        i64::try_from(switched_off.len())?,
+    );
 
     let mut roles: Vec<ListedRole> = Role::query()
         .order_by(Role::name)
         .get()
         .await?
         .into_iter()
-        .map(|role| ListedRole {
-            permissions: if role.is_system {
+        .map(|role| {
+            let (permissions, switched_off) = if role.is_system {
                 everything
             } else {
-                granted.get(&role.id).copied().unwrap_or_default()
-            },
-            id: role.id,
-            is_system: role.is_system,
-            name: role.name,
+                counts.get(&role.id).copied().unwrap_or_default()
+            };
+            ListedRole {
+                id: role.id,
+                name: role.name,
+                is_system: role.is_system,
+                permissions,
+                switched_off,
+            }
         })
         .collect();
 
@@ -249,6 +268,7 @@ pub async fn create(catalog: Inject<Catalog>) -> laravel::Result<inertia::Page> 
         role: None,
         held: false,
         granted: Vec::new(),
+        not_held: Vec::new(),
         switched_off: Vec::new(),
         groups: catalog.groups().to_vec(),
         action: route!(store)?,
@@ -273,15 +293,19 @@ pub async fn store(input: ValidRequest<RoleInput>) -> laravel::Result<Response> 
 
 /// `GET /roles/{role}/edit`: the form for an existing role, locked for a system role.
 #[cfg(feature = "ui")]
-pub async fn edit(catalog: Inject<Catalog>, role: Role) -> laravel::Result<inertia::Page> {
+pub async fn edit(catalog: Inject<Catalog>, role: Role, request: Request) -> laravel::Result<inertia::Page> {
     let action = route!(update, &role)?;
     let held = !role.is_system && role.is_held().await?;
     let (granted, switched_off) = role.granted_and_switched_off().await?;
+    let actor = laravel::resolve::<RequestActor>().await?.of(&request).await?;
+    let stored: Vec<Permission> = granted.iter().chain(&switched_off).copied().collect();
+    let not_held = not_held_by(actor, &stored).await?;
 
     let page = FormPage {
         role: Some(role),
         held,
         granted: granted.iter().map(Permission::name).collect(),
+        not_held: not_held.iter().map(Permission::name).collect(),
         switched_off,
         groups: catalog.groups().to_vec(),
         action,
@@ -390,7 +414,7 @@ pub struct RoleDeletion {
 /// sent is checked in any case.
 pub async fn destroy(mut role: Role, input: ValidRequest<RoleDeletion>) -> laravel::Result<Response> {
     let (deletion, request) = input.into_parts();
-    // A JSON client gets the role's validation error from `delete_for`.
+    // A JSON client gets the role's validation error from `delete_from`.
     #[cfg(feature = "ui")]
     if role.is_system && !request.wants_json() {
         return back_to_list(Toast::SystemLocked);
@@ -410,7 +434,7 @@ pub async fn destroy(mut role: Role, input: ValidRequest<RoleDeletion>) -> larav
             passwords.require()?;
         }
 
-        Box::pin(role.delete_for(actor)).await
+        Box::pin(role.delete_from(actor)).await
     })
     .await?;
 
@@ -468,6 +492,9 @@ struct FormPage {
     held: bool,
     /// The names of the permissions the role grants.
     granted: Vec<&'static str>,
+    /// The names of the permissions the role stores, granted or switched off, that the person looking doesn't hold:
+    /// they can't take them away, so neither delete the role.
+    not_held: Vec<&'static str>,
     /// The permissions of switched-off groups the role stores: they grant nothing now, and again once their group is
     /// on. Saving keeps them.
     switched_off: Vec<Permission>,

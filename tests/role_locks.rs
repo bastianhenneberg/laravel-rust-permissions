@@ -195,6 +195,48 @@ async fn deleting_a_role_asks_whether_anyone_holds_it_under_a_lock(app: Applicat
     Ok(())
 }
 
+/// Whether people hold the role, as an application may ask before a change it allows only for a role nobody holds.
+async fn held_by_people(role: &Role) -> laravel::Result<bool> {
+    db::table("user_roles")
+        .filter(col("role_id").eq(role.id))
+        .exists()
+        .await
+}
+
+#[laravel::test(app = common::create)]
+async fn the_application_s_own_check_runs_under_the_lock_of_the_role_s_row(_app: Application) -> laravel::Result<()> {
+    if driver()? == Driver::Sqlite {
+        return Ok(());
+    }
+    let root = root().await?;
+    let mut sales = create!(Role { name: "Sales" }).await?;
+    let support = create!(Role { name: "Support" }).await?;
+
+    let statements = record_statements();
+    let renaming = RoleChanges {
+        name: "Sales team".into(),
+        permissions: Sometimes::Missing,
+    };
+    sales
+        .change_as_checking(&root, &renaming, async |role| {
+            held_by_people(role).await?;
+            Ok(())
+        })
+        .await?;
+    assert_held_asked_under_lock(&taken(&statements), r#"update "roles""#);
+
+    let statements = record_statements();
+    support
+        .delete_as_checking(&root, async |role| {
+            held_by_people(role).await?;
+            Ok(())
+        })
+        .await?;
+    assert_held_asked_under_lock(&taken(&statements), r#"delete from "roles""#);
+
+    Ok(())
+}
+
 /// Two roles deleted at the same moment, through each of which the person deleting them holds a
 /// [kept permission](laravel_rust_permissions::PermissionsServiceProvider::keep_for_self): each would leave it through
 /// the other. On PostgreSQL the deletions take turns under the lock that saving roles takes, so the second sees what
@@ -320,7 +362,7 @@ async fn what_a_role_grants_is_read_under_the_lock_of_its_row(_app: Application)
 }
 
 /// Fails unless what the role grants is first read after its row was locked, in the transaction that then runs
-/// `writing`. The lock reads the row's key and ends in `for update` where the database knows it; SQLite locks no rows.
+/// `writing`. The lock reads the role's name and ends in `for update` where the database knows it; SQLite locks no rows.
 fn assert_granted_read_under_lock(statements: &[String], writing: &str, driver: Driver) {
     let read = statements
         .iter()

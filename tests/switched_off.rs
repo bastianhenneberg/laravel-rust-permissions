@@ -308,6 +308,7 @@ async fn the_forms_show_the_switched_off_permissions_stored(app: Application) ->
         .await
         .assert_inertia()
         .equals("granted", json!(["crm.contacts.view"]))
+        .equals("not_held", json!(["invoices.send"]))
         .equals(
             "switched_off",
             json!([{ "name": "invoices.send", "label": "Send invoices" }]),
@@ -318,6 +319,75 @@ async fn the_forms_show_the_switched_off_permissions_stored(app: Application) ->
         access["switched_off"],
         json!([{ "name": "invoices.send", "label": "Send invoices" }])
     );
+
+    Ok(())
+}
+
+/// The form names what the person looking doesn't hold of the role, as only they may delete it who hold all of it.
+#[laravel::test(app = with_invoices_switched_off)]
+async fn the_role_form_names_what_the_person_looking_doesnt_hold(app: Application) -> laravel::Result<()> {
+    let billing = create!(Role { name: "Billing" }).await?;
+    billing.grant(&VIEW_CONTACTS).await?;
+    billing.grant(&DELETE_CONTACTS).await?;
+    store("role_permissions", "role_id", billing.id, SEND_INVOICES.name()).await?;
+    let ada = User::named("Ada").await?;
+    ada.sync_permissions(&[MANAGE_ROLES, VIEW_CONTACTS]).await?;
+    let root = create!(User {
+        name: "Root",
+        password: "secret",
+        is_super_admin: true
+    })
+    .await?;
+
+    app.get(format!("/admin/roles/{}/edit", billing.id))
+        .acting_as(&ada)
+        .await
+        .assert_inertia()
+        .equals("not_held", json!(["crm.contacts.delete", "invoices.send"]));
+    app.get(format!("/admin/roles/{}/edit", billing.id))
+        .acting_as(&root)
+        .await
+        .assert_inertia()
+        .equals("not_held", json!([]));
+    app.get("/admin/roles/create")
+        .acting_as(&ada)
+        .await
+        .assert_inertia()
+        .equals("not_held", json!([]));
+
+    Ok(())
+}
+
+/// A role that grants one permission and stores two of a switched-off group says both, apart: counted together, the
+/// list would promise more than the role grants, and counted as one, it would hide what grants again.
+#[laravel::test(app = with_invoices_switched_off)]
+async fn the_role_list_counts_the_switched_off_permissions_apart(app: Application) -> laravel::Result<()> {
+    let billing = create!(Role { name: "Billing" }).await?;
+    billing.grant(&VIEW_CONTACTS).await?;
+    store("role_permissions", "role_id", billing.id, SEND_INVOICES.name()).await?;
+    store("role_permissions", "role_id", billing.id, REMOVED).await?;
+    create!(Role {
+        name: "Administrator",
+        is_system: true
+    })
+    .await?;
+    let ada = manager().await?;
+
+    app.get("/admin/roles")
+        .header(JSON.0, JSON.1)
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .assert_json(json!([
+            { "name": "Administrator", "permissions": 3, "switched_off": 1 },
+            { "name": "Billing", "permissions": 1, "switched_off": 1 },
+        ]));
+
+    app.get("/admin/roles")
+        .acting_as(&ada)
+        .await
+        .assert_inertia()
+        .equals("roles.1.switched_off", json!(1));
 
     Ok(())
 }
