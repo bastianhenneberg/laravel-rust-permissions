@@ -92,27 +92,15 @@ impl PermissionsServiceProvider {
     /// routes ask `U` who sends a request, and refuse a guest with `401`.
     ///
     /// ```no_run
-    /// # #[laravel::model::model]
-    /// # #[derive(laravel::auth::Authenticatable)]
-    /// # pub struct User {
-    /// #     pub id: i64,
-    /// #     #[auth(username)]
-    /// #     pub name: String,
-    /// #     #[serde(skip)]
-    /// #     pub password: laravel::hash::PasswordHash,
-    /// #     #[serde(skip)]
-    /// #     pub remember_token: Option<laravel::auth::RememberToken>,
-    /// #     #[default]
-    /// #     pub is_super_admin: bool,
-    /// # }
-    /// # impl laravel_rust_permissions::HasPermissions for User {
-    /// #     fn permission_holder_id(&self) -> i64 { self.id }
-    /// # }
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/doctests/holder.rs"));
     /// # impl laravel_rust_permissions::RoleManager for User {
     /// #     async fn may_manage_roles(&self) -> laravel::Result<bool> { Ok(true) }
     /// # }
     /// # use laravel_rust_permissions::PermissionsServiceProvider;
-    /// # mod permissions { pub fn catalog() -> laravel_rust_permissions::Catalog { laravel_rust_permissions::Catalog::new([]) } }
+    /// # mod permissions {
+    /// #     use laravel_rust_permissions::Catalog;
+    /// #     pub fn catalog() -> Catalog { Catalog::new([]) }
+    /// # }
     /// # fn main() {
     /// # let _ =
     /// PermissionsServiceProvider::new::<User>(permissions::catalog())
@@ -138,30 +126,21 @@ impl PermissionsServiceProvider {
     /// `permissions`. The application's own pages check the same through [`KeptForSelf`]. A super admin is exempt.
     ///
     /// ```no_run
-    /// # #[laravel::model::model]
-    /// # #[derive(laravel::auth::Authenticatable)]
-    /// # pub struct User {
-    /// #     pub id: i64,
-    /// #     #[auth(username)]
-    /// #     pub name: String,
-    /// #     #[serde(skip)]
-    /// #     pub password: laravel::hash::PasswordHash,
-    /// #     #[serde(skip)]
-    /// #     pub remember_token: Option<laravel::auth::RememberToken>,
-    /// #     #[default]
-    /// #     pub is_super_admin: bool,
-    /// # }
-    /// # impl laravel_rust_permissions::HasPermissions for User {
-    /// #     fn permission_holder_id(&self) -> i64 { self.id }
-    /// # }
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/doctests/holder.rs"));
     /// # impl laravel_rust_permissions::RoleManager for User {
     /// #     async fn may_manage_roles(&self) -> laravel::Result<bool> { Ok(true) }
     /// # }
-    /// # pub const MANAGE_ROLES: laravel_rust_permissions::Permission = laravel_rust_permissions::Permission::new("admin.roles.manage", "Manage roles");
-    /// # const MANAGE_USERS: laravel_rust_permissions::Permission = laravel_rust_permissions::Permission::new("admin.users.manage", "Manage users");
+    /// # pub const MANAGE_ROLES: laravel_rust_permissions::Permission =
+    /// #     laravel_rust_permissions::Permission::new("admin.roles.manage", "Manage roles");
+    /// # const MANAGE_USERS: laravel_rust_permissions::Permission =
+    /// #     laravel_rust_permissions::Permission::new("admin.users.manage", "Manage users");
     /// # use laravel_rust_permissions::PermissionsServiceProvider;
     /// # fn main() {
-    /// # let catalog = laravel_rust_permissions::Catalog::new([laravel_rust_permissions::PermissionGroup::new("Administration", &[MANAGE_ROLES])]);
+    /// # let catalog =
+    /// #     laravel_rust_permissions::Catalog::new([laravel_rust_permissions::PermissionGroup::new(
+    /// #         "Administration",
+    /// #         &[MANAGE_ROLES],
+    /// #     )]);
     /// # let _ =
     /// PermissionsServiceProvider::new::<User>(catalog).keep_for_self([MANAGE_USERS, MANAGE_ROLES])
     /// # ;
@@ -186,34 +165,32 @@ impl PermissionsServiceProvider {
     /// of a role one of them holds, or deleting it, then needs the password as well, as for a role a user holds.
     ///
     /// ```no_run
-    /// # #[laravel::model::model]
-    /// # #[derive(laravel::auth::Authenticatable)]
-    /// # pub struct User {
-    /// #     pub id: i64,
-    /// #     #[auth(username)]
-    /// #     pub name: String,
-    /// #     #[serde(skip)]
-    /// #     pub password: laravel::hash::PasswordHash,
-    /// #     #[serde(skip)]
-    /// #     pub remember_token: Option<laravel::auth::RememberToken>,
-    /// #     #[default]
-    /// #     pub is_super_admin: bool,
-    /// # }
-    /// # impl laravel_rust_permissions::HasPermissions for User {
-    /// #     fn permission_holder_id(&self) -> i64 { self.id }
-    /// # }
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/doctests/holder.rs"));
     /// # impl laravel_rust_permissions::RoleManager for User {
     /// #     async fn may_manage_roles(&self) -> laravel::Result<bool> { Ok(true) }
     /// # }
-    /// # pub const MANAGE_ROLES: laravel_rust_permissions::Permission = laravel_rust_permissions::Permission::new("admin.roles.manage", "Manage roles");
+    /// # pub const MANAGE_ROLES: laravel_rust_permissions::Permission =
+    /// #     laravel_rust_permissions::Permission::new("admin.roles.manage", "Manage roles");
     /// # struct CurrentPassword;
     /// # impl laravel_rust_permissions::PasswordConfirmation for CurrentPassword {
-    /// #     async fn confirm(&self, _: &laravel::http::Request, _: &laravel::hash::Password) -> laravel::Result<()> { Ok(()) }
+    /// #     async fn confirm(&self, _: &laravel::http::Request, _: &laravel::hash::Password)
+    /// #         -> laravel::Result<()> {
+    /// #         Ok(())
+    /// #     }
     /// # }
-    /// # const SERVICE_ACCOUNT_TABLES: laravel_rust_permissions::HolderTables = laravel_rust_permissions::HolderTables { roles: "service_account_roles", permissions: "service_account_permissions", key: "service_account_id" };
+    /// # const SERVICE_ACCOUNT_TABLES: laravel_rust_permissions::HolderTables =
+    /// #     laravel_rust_permissions::HolderTables {
+    /// #         roles: "service_account_roles",
+    /// #         permissions: "service_account_permissions",
+    /// #         key: "service_account_id",
+    /// #     };
     /// # use laravel_rust_permissions::PermissionsServiceProvider;
     /// # fn main() {
-    /// # let catalog = laravel_rust_permissions::Catalog::new([laravel_rust_permissions::PermissionGroup::new("Administration", &[MANAGE_ROLES])]);
+    /// # let catalog =
+    /// #     laravel_rust_permissions::Catalog::new([laravel_rust_permissions::PermissionGroup::new(
+    /// #         "Administration",
+    /// #         &[MANAGE_ROLES],
+    /// #     )]);
     /// # let _ =
     /// PermissionsServiceProvider::new::<User>(catalog)
     ///     .keep_for_self([MANAGE_ROLES])
@@ -253,22 +230,7 @@ impl ServiceProvider for PermissionsServiceProvider {
 /// the prefix you choose:
 ///
 /// ```no_run
-/// # #[laravel::model::model]
-/// # #[derive(laravel::auth::Authenticatable)]
-/// # pub struct User {
-/// #     pub id: i64,
-/// #     #[auth(username)]
-/// #     pub name: String,
-/// #     #[serde(skip)]
-/// #     pub password: laravel::hash::PasswordHash,
-/// #     #[serde(skip)]
-/// #     pub remember_token: Option<laravel::auth::RememberToken>,
-/// #     #[default]
-/// #     pub is_super_admin: bool,
-/// # }
-/// # impl laravel_rust_permissions::HasPermissions for User {
-/// #     fn permission_holder_id(&self) -> i64 { self.id }
-/// # }
+/// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/doctests/holder.rs"));
 /// # impl laravel_rust_permissions::RoleManager for User {
 /// #     async fn may_manage_roles(&self) -> laravel::Result<bool> { Ok(true) }
 /// # }
@@ -366,10 +328,6 @@ impl Ord for Permission {
 }
 
 // The README's examples need an application, so they compile without running, and with the pages' types.
-#[doc = include_str!("../README.md")]
+#[doc = include_str!("../docs/readme-examples.md")]
 #[cfg(all(doctest, feature = "ui"))]
-struct ReadmeDoctests;
-
-#[doc = include_str!("../README.de.md")]
-#[cfg(all(doctest, feature = "ui"))]
-struct ReadmeDoctestsGerman;
+struct ReadmeExamples;

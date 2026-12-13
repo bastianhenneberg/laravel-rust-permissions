@@ -8,41 +8,16 @@ This is a community package. It is not made, maintained or endorsed by Laravel. 
 
 **Early release.** This package is young, and its API may still change before 1.0. Versions follow semver: a change that breaks your code comes with a new minor version (0.x) and a note in CHANGELOG.md. It is already in use in a real application. Report vulnerabilities privately as described in [SECURITY.md](https://github.com/bastianhenneberg/laravel-rust-permissions/blob/main/SECURITY.md).
 
-```rust,no_run
-# #[laravel::model::model]
-# #[derive(laravel::auth::Authenticatable)]
-# pub struct User {
-#     pub id: i64,
-#     #[auth(username)]
-#     pub name: String,
-#     #[serde(skip)]
-#     pub password: laravel::hash::PasswordHash,
-#     #[serde(skip)]
-#     pub remember_token: Option<laravel::auth::RememberToken>,
-#     #[default]
-#     pub is_super_admin: bool,
-# }
-# impl laravel_rust_permissions::HasPermissions for User {
-#     fn permission_holder_id(&self) -> i64 { self.id }
-# }
-# mod contacts { pub async fn index() -> &'static str { "" } }
-# async fn example(user: User) -> laravel::Result<()> {
+```rust
 use laravel_rust_permissions::{HasPermissions, Permission, RequirePermission};
 
 pub const VIEW_CONTACTS: Permission = Permission::new("crm.contacts.view", "View contacts");
 
-# laravel::Application::configure().with_routing(|routing, _| {
-#     routing.web(|route| {
 route.get("/contacts", contacts::index).middleware(RequirePermission::<User>::new(VIEW_CONTACTS));
-#     });
-# });
 
 if user.has_permission(&VIEW_CONTACTS).await? {
     // ...
 }
-# Ok(())
-# }
-# fn main() {}
 ```
 
 - **Permissions in code.** A `Permission` is a `const` next to the code it guards, so a typo doesn't compile and a permission nobody declared can't be granted.
@@ -83,35 +58,7 @@ npx shadcn@latest add alert badge button checkbox field input
 
 Declare your permissions in groups and hand them to the provider:
 
-```rust,no_run
-# #[laravel::model::model]
-# #[derive(laravel::auth::Authenticatable)]
-# pub struct User {
-#     pub id: i64,
-#     #[auth(username)]
-#     pub name: String,
-#     #[serde(skip)]
-#     pub password: laravel::hash::PasswordHash,
-#     #[serde(skip)]
-#     pub remember_token: Option<laravel::auth::RememberToken>,
-#     #[default]
-#     pub is_super_admin: bool,
-# }
-# impl laravel_rust_permissions::HasPermissions for User {
-#     fn permission_holder_id(&self) -> i64 { self.id }
-# }
-# impl laravel_rust_permissions::RoleManager for User {
-#     async fn may_manage_roles(&self) -> laravel::Result<bool> { Ok(true) }
-# }
-# pub const VIEW_CONTACTS: laravel_rust_permissions::Permission = laravel_rust_permissions::Permission::new("crm.contacts.view", "View contacts");
-# pub const DELETE_CONTACTS: laravel_rust_permissions::Permission = laravel_rust_permissions::Permission::new("crm.contacts.delete", "Delete contacts");
-# pub const MANAGE_ROLES: laravel_rust_permissions::Permission = laravel_rust_permissions::Permission::new("admin.roles.manage", "Manage roles");
-# struct CurrentPassword;
-# impl laravel_rust_permissions::PasswordConfirmation for CurrentPassword {
-#     async fn confirm(&self, _: &laravel::http::Request, _: &laravel::hash::Password) -> laravel::Result<()> { Ok(()) }
-# }
-# use laravel::Application;
-# async fn example() -> laravel::Result<()> {
+```rust
 use laravel_rust_permissions::{Catalog, PermissionGroup, PermissionsServiceProvider};
 
 Application::configure()
@@ -125,10 +72,6 @@ Application::configure()
             .confirm_passwords_with(CurrentPassword),
         );
     })
-# ;
-# Ok(())
-# }
-# fn main() {}
 ```
 
 `new::<User>` names your user type: the role routes ask it who is changing a role, and refuse to grant or take more than that person holds; a guest gets 401. Without a user type the provider doesn't compile, so no request is ever taken for the console, which may grant anything. A permission declared twice in the catalog stops the application from starting.
@@ -141,20 +84,7 @@ A permission whose label is the key of its translation is shorter with `permissi
 
 `confirm_passwords_with` is required as well: changing the permissions of a role someone holds, or deleting it, changes what they may do, so the role routes ask for the password of whoever does it, in `current_password`, so that a stranger at an open screen hands out nothing. The check is your application's, with its own limit on wrong guesses:
 
-```rust,no_run
-# #[laravel::model::model]
-# #[derive(laravel::auth::Authenticatable)]
-# pub struct User {
-#     pub id: i64,
-#     #[auth(username)]
-#     pub name: String,
-#     #[serde(skip)]
-#     pub password: laravel::hash::PasswordHash,
-#     #[serde(skip)]
-#     pub remember_token: Option<laravel::auth::RememberToken>,
-#     #[default]
-#     pub is_super_admin: bool,
-# }
+```rust
 use laravel::OrAbort;
 use laravel::hash::{self, Password};
 use laravel::http::Request;
@@ -178,7 +108,6 @@ impl PasswordConfirmation for CurrentPassword {
         rate_limit::clear(&key).await
     }
 }
-# fn main() {}
 ```
 
 `attempt` counts every try, the right one too, and `clear` forgets them once the password is right; counting only wrong ones after the check would let guesses sent at once all through while the first is still being checked.
@@ -191,7 +120,7 @@ Without `confirm_passwords_with`, those changes fail with a server error. Renami
 
 The routes' switch (see [Switch it on](#6-switch-it-on)) is a feature flag, kept in the framework's `features` table, which a new application doesn't have; without it the role routes answer 500. Add a migration for it, unless your application has one already:
 
-```rust,no_run
+```rust
 // database/migrations/2026_01_01_000000_create_features_table.rs
 laravel::feature::table!();
 ```
@@ -208,20 +137,7 @@ This creates `features`, and the package's `roles`, `role_permissions`, `user_ro
 
 Implement `HasPermissions` for your user model:
 
-```rust,no_run
-# #[laravel::model::model]
-# #[derive(laravel::auth::Authenticatable)]
-# pub struct User {
-#     pub id: i64,
-#     #[auth(username)]
-#     pub name: String,
-#     #[serde(skip)]
-#     pub password: laravel::hash::PasswordHash,
-#     #[serde(skip)]
-#     pub remember_token: Option<laravel::auth::RememberToken>,
-#     #[default]
-#     pub is_super_admin: bool,
-# }
+```rust
 use laravel_rust_permissions::HasPermissions;
 
 impl HasPermissions for User {
@@ -229,34 +145,16 @@ impl HasPermissions for User {
         self.id
     }
 }
-# fn main() {}
 ```
 
 `permission_holder_id` is an `i64`, as the package's tables store it. Where your `id` is a `u64`, as in a new application, return `self.id.cast_signed()`: a database key fits.
 
 A super admin holds every permission, whatever their roles say. Without one, leave `is_super_admin` out, as above: nobody is one. With a column for it, return it:
 
-```rust,no_run
-# #[laravel::model::model]
-# #[derive(laravel::auth::Authenticatable)]
-# pub struct User {
-#     pub id: i64,
-#     #[auth(username)]
-#     pub name: String,
-#     #[serde(skip)]
-#     pub password: laravel::hash::PasswordHash,
-#     #[serde(skip)]
-#     pub remember_token: Option<laravel::auth::RememberToken>,
-#     #[default]
-#     pub is_super_admin: bool,
-# }
-# impl laravel_rust_permissions::HasPermissions for User {
-#     fn permission_holder_id(&self) -> i64 { self.id }
+```rust
     fn is_super_admin(&self) -> bool {
         self.is_super_admin
     }
-# }
-# fn main() {}
 ```
 
 Another kind of holder, such as a service account, brings two tables of its own and returns them from `holder_tables`.
@@ -265,25 +163,7 @@ Another kind of holder, such as a service account, brings two tables of its own 
 
 Your permissions, and who may manage roles: `RoleManager` asks your user type, and the routes can't be mounted without its answer. They bring their guard with them, `Authenticate` for guests and `404` for everyone `may_manage_roles` turns away, so mount them under the prefix you choose:
 
-```rust,no_run
-# #[laravel::model::model]
-# #[derive(laravel::auth::Authenticatable)]
-# pub struct User {
-#     pub id: i64,
-#     #[auth(username)]
-#     pub name: String,
-#     #[serde(skip)]
-#     pub password: laravel::hash::PasswordHash,
-#     #[serde(skip)]
-#     pub remember_token: Option<laravel::auth::RememberToken>,
-#     #[default]
-#     pub is_super_admin: bool,
-# }
-# impl laravel_rust_permissions::HasPermissions for User {
-#     fn permission_holder_id(&self) -> i64 { self.id }
-# }
-# pub const MANAGE_ROLES: laravel_rust_permissions::Permission = laravel_rust_permissions::Permission::new("admin.roles.manage", "Manage roles");
-# use laravel_rust_permissions::HasPermissions;
+```rust
 use laravel_rust_permissions::RoleManager;
 
 impl RoleManager for User {
@@ -292,25 +172,17 @@ impl RoleManager for User {
     }
 }
 
-# fn main() {
-# laravel::Application::configure().with_routing(|routing, _| {
 routing.web(|route| {
     route.prefix("/admin").group(laravel_rust_permissions::routes::<User>);
 });
-# });
-# }
 ```
 
 ## 6. Switch it on
 
 The routes answer while the feature flag `permissions` is on, which it is by default. Switch it off, and the pages answer 404 while every permission check keeps working:
 
-```rust,no_run
-# async fn example() -> laravel::Result<()> {
+```rust
 laravel::feature::deactivate(laravel_rust_permissions::administration).await?;
-# Ok(())
-# }
-# fn main() {}
 ```
 
 `laravel_rust_permissions::menu().await?` lists the package's pages for your menu, with their label key, link and flag, as `laravel_rust_support::MenuItem`, the type every Laravel for Rust package lists its pages with, and none while the package is switched off. Show them to whom `may_manage_roles` says yes.
@@ -323,7 +195,7 @@ The command replaces and removes only files that start with its line `// Generat
 
 So that no update goes unnoticed, add a test:
 
-```rust,no_run
+```rust
 #[test]
 fn the_pages_of_the_packages_are_current() {
     laravel_rust_permissions::assert_ui_current("resources/js");
@@ -348,101 +220,34 @@ After a change the package flashes a toast, `flash.toast`, whose `message` is a 
 
 ## Checking permissions
 
-```rust,no_run
-# #[laravel::model::model]
-# #[derive(laravel::auth::Authenticatable)]
-# pub struct User {
-#     pub id: i64,
-#     #[auth(username)]
-#     pub name: String,
-#     #[serde(skip)]
-#     pub password: laravel::hash::PasswordHash,
-#     #[serde(skip)]
-#     pub remember_token: Option<laravel::auth::RememberToken>,
-#     #[default]
-#     pub is_super_admin: bool,
-# }
-# impl laravel_rust_permissions::HasPermissions for User {
-#     fn permission_holder_id(&self) -> i64 { self.id }
-# }
-# pub const VIEW_CONTACTS: laravel_rust_permissions::Permission = laravel_rust_permissions::Permission::new("crm.contacts.view", "View contacts");
-# pub const DELETE_CONTACTS: laravel_rust_permissions::Permission = laravel_rust_permissions::Permission::new("crm.contacts.delete", "Delete contacts");
-# use laravel_rust_permissions::HasPermissions;
-# async fn example(user: User) -> laravel::Result<()> {
+```rust
 user.has_permission(&VIEW_CONTACTS).await?;
 user.has_any_permission(&[VIEW_CONTACTS, DELETE_CONTACTS]).await?;
 user.has_all_permissions(&[VIEW_CONTACTS, DELETE_CONTACTS]).await?;
 user.permissions().await?;  // everything they hold, sorted by name
-# Ok(())
-# }
-# fn main() {}
 ```
 
 As middleware: `RequirePermission::<User>::new(..)`, `::any([..])` and `::all([..])`. A guest is asked to sign in like on any route behind `auth`, someone without the permission gets 403. Built without any permission (`any([])`, `all([])`) it lets nobody through and answers with a server error.
 
 A permission is also an ability of the framework's, so its own checks take it as they take a policy method:
 
-```rust,no_run
-# #[laravel::model::model]
-# #[derive(laravel::auth::Authenticatable)]
-# pub struct User {
-#     pub id: i64,
-#     #[auth(username)]
-#     pub name: String,
-#     #[serde(skip)]
-#     pub password: laravel::hash::PasswordHash,
-#     #[serde(skip)]
-#     pub remember_token: Option<laravel::auth::RememberToken>,
-#     #[default]
-#     pub is_super_admin: bool,
-# }
-# impl laravel_rust_permissions::HasPermissions for User {
-#     fn permission_holder_id(&self) -> i64 { self.id }
-# }
-# pub const VIEW_CONTACTS: laravel_rust_permissions::Permission = laravel_rust_permissions::Permission::new("crm.contacts.view", "View contacts");
-# use laravel::prelude::*;
-# async fn example(request: laravel::http::Request, user: User) -> laravel::Result<()> {
+```rust
 request.authorize::<User, _, _>(VIEW_CONTACTS, ()).await?;  // 403 for a guest or without the permission
 request.can::<User, _, _>(VIEW_CONTACTS, ()).await?;
 user.can(VIEW_CONTACTS, ()).await?;
-# Ok(())
-# }
-# fn main() {}
 ```
 
 Why `RequirePermission` refused is logged at `DEBUG` under the target `laravel_rust_permissions`: the holder's key, the permissions the route asks for and whether it needs all of them. A log level of `info` or above, as in production, leaves it out.
 
 ## Giving and taking
 
-```rust,no_run
-# #[laravel::model::model]
-# #[derive(laravel::auth::Authenticatable)]
-# pub struct User {
-#     pub id: i64,
-#     #[auth(username)]
-#     pub name: String,
-#     #[serde(skip)]
-#     pub password: laravel::hash::PasswordHash,
-#     #[serde(skip)]
-#     pub remember_token: Option<laravel::auth::RememberToken>,
-#     #[default]
-#     pub is_super_admin: bool,
-# }
-# impl laravel_rust_permissions::HasPermissions for User {
-#     fn permission_holder_id(&self) -> i64 { self.id }
-# }
-# pub const VIEW_CONTACTS: laravel_rust_permissions::Permission = laravel_rust_permissions::Permission::new("crm.contacts.view", "View contacts");
-# use laravel_rust_permissions::{HasPermissions, Role};
-# async fn example(user: User, sales: Role, support: Role, role: Role) -> laravel::Result<()> {
+```rust
 user.assign_role(&sales).await?;
 user.remove_role(&sales).await?;
 user.sync_roles(&[sales, support]).await?;
 user.give_permission(&VIEW_CONTACTS).await?;
 user.revoke_permission(&VIEW_CONTACTS).await?;
 role.sync_permissions(&[VIEW_CONTACTS]).await?;
-# Ok(())
-# }
-# fn main() {}
 ```
 
 These change what they are told to. Where a person decides, check first that they may: `ensure_may_grant` refuses a permission they don't hold, `may_change` tells whether they may change an account at all, and `held_beyond` what stands in the way. The package's own routes do this already.
@@ -451,35 +256,13 @@ The permissions of a [switched-off](#2-register-the-provider) group count here t
 
 Check and give in one transaction, the check first. `ensure_may_grant` holds the roles it is given until that transaction ends, whoever gives them, so nobody changes or deletes one of them between the check and the giving; a role deleted since you loaded it fails with `UNKNOWN_ROLE` on `roles`, as `sync_roles` does; outside it, the check reads a state the role may have left by the time you give it:
 
-```rust,no_run
-# #[laravel::model::model]
-# #[derive(laravel::auth::Authenticatable)]
-# pub struct User {
-#     pub id: i64,
-#     #[auth(username)]
-#     pub name: String,
-#     #[serde(skip)]
-#     pub password: laravel::hash::PasswordHash,
-#     #[serde(skip)]
-#     pub remember_token: Option<laravel::auth::RememberToken>,
-#     #[default]
-#     pub is_super_admin: bool,
-# }
-# impl laravel_rust_permissions::HasPermissions for User {
-#     fn permission_holder_id(&self) -> i64 { self.id }
-# }
-# use laravel::db;
-# use laravel_rust_permissions::{HasPermissions, Permission, Role, ensure_may_grant_to};
-# async fn example(me: User, user: User, roles: Vec<Role>, permissions: Vec<Permission>) -> laravel::Result<()> {
+```rust
 db::transaction(async |_| {
     ensure_may_grant_to(&me, &user, &roles, &permissions).await?;
     user.sync_roles(&roles).await?;
     user.sync_permissions(&permissions).await
 })
 .await?;
-# Ok(())
-# }
-# fn main() {}
 ```
 
 ## Events
@@ -491,7 +274,7 @@ role's name and permissions before and after, `RolesChanged` and `DirectPermissi
 from the methods above alike. Listen with `#[listener(at_dispatch)]` to act in the same transaction, such as to write an
 audit log entry that stays or goes with the change:
 
-```rust,no_run
+```rust
 use laravel::event::{Event, listener};
 use laravel_rust_permissions::events::RoleUpdated;
 
@@ -500,7 +283,6 @@ pub async fn note_role_change(event: Event<RoleUpdated>) -> laravel::Result<()> 
     tracing::info!(role = event.role_id, from = %event.before.name, to = %event.after.name, "role changed");
     Ok(())
 }
-# fn main() {}
 ```
 
 An event doesn't say who made the change: the listener runs in the request, command or job that made it, and reads that
@@ -540,23 +322,7 @@ The console acts as the operator, who may grant anything, so you can set up the 
 
 Leave the `ui` feature off: the same routes answer JSON for a client of your own (see [The routes](#the-routes)), and the core's Rust functions serve pages of your own. Two handlers with plain HTML views, `resources/views/roles/index.html`:
 
-```rust,no_run
-# #[laravel::model::model]
-# #[derive(laravel::auth::Authenticatable)]
-# pub struct User {
-#     pub id: i64,
-#     #[auth(username)]
-#     pub name: String,
-#     #[serde(skip)]
-#     pub password: laravel::hash::PasswordHash,
-#     #[serde(skip)]
-#     pub remember_token: Option<laravel::auth::RememberToken>,
-#     #[default]
-#     pub is_super_admin: bool,
-# }
-# impl laravel_rust_permissions::HasPermissions for User {
-#     fn permission_holder_id(&self) -> i64 { self.id }
-# }
+```rust
 use laravel::auth::Auth;
 use laravel::prelude::*;
 use laravel::view::{View, data, view};
@@ -575,7 +341,6 @@ pub async fn store(auth: Auth<User>, Valid(input): Valid<RoleInput>) -> laravel:
 
     Ok(Redirect::to("/team/roles"))
 }
-# fn main() {}
 ```
 
 `update_as` and `delete_as` change and delete a role the same way, and `user.sync_roles(..)` gives roles after `may_change` said the person may and `ensure_may_grant_to` checked what they give, in one transaction as above. Before changing the permissions of a role someone holds, or deleting it, check the password as the package's routes do, and ask whether anyone holds the role in the transaction that changes it, after locking its row (`db::table("roles").filter(col("id").eq(role.id)).lock_for_update()`), so someone given the role meanwhile is counted. When that lock finds no row, the role was deleted meanwhile: stop there, as the routes do with `404`. The routes read it from their own bodies, `roles::RoleForm` for `PUT` and `roles::RoleDeletion` for `DELETE`; `RoleInput` stays the role alone.
@@ -584,7 +349,7 @@ pub async fn store(auth: Auth<User>, Valid(input): Valid<RoleInput>) -> laravel:
 
 With the `typescript` feature, the types a page shows implement [ts-rs](https://crates.io/crates/ts-rs)'s `TS`: `Access`, `PermissionGroup`, `Permission`, `Role`, `roles::RoleSort` and `roles::RoleDirection`. A page struct of [laravel-rust-wayfinder](https://crates.io/crates/laravel-rust-wayfinder) can then hold them, and `wayfinder:generate` writes their TypeScript next to the page's:
 
-```rust,no_run
+```rust
 use laravel_rust_permissions::Access;
 use laravel_rust_wayfinder::Page;
 
@@ -594,7 +359,6 @@ struct Form {
     access: Access,
     action: String,
 }
-# fn main() {}
 ```
 
 In TypeScript, `Access` is called `UserAccess` and the role it offers `AccessRole`, so they don't clash with types of the same name elsewhere, such as the access of an MCP token; the others keep their Rust names:
@@ -624,7 +388,7 @@ Raise the version to `0.7`. With `ui`, run `laravel permissions:ui`, then `larav
 
 1. A `match` on `roles::RoleSort` needs a `_` arm: the enum is `#[non_exhaustive]` now, so a new way to sort isn't a breaking change.
 2. `MenuItem` is `laravel_rust_support::MenuItem`, still re-exported here, with the same fields. It can't be built with a struct literal any more; use `MenuItem::new(label, href, flag)`.
-3. `GET /roles/{role}` sends a browser to the role's form; a client that asks for JSON still gets the role.
+3. `GET /roles/{role}` sends a browser to the role's form; a client that asks for JSON still gets the role. An application that calls the handler `roles::show` itself hands it the request too.
 
 ### From 0.6.0 to 0.6.1
 

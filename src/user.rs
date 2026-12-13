@@ -289,23 +289,9 @@ pub trait HasPermissions: Sync {
 /// [`routes`](crate::routes) needs it, so the application always answers who may.
 ///
 /// ```no_run
-/// # #[laravel::model::model]
-/// # #[derive(laravel::auth::Authenticatable)]
-/// # pub struct User {
-/// #     pub id: i64,
-/// #     #[auth(username)]
-/// #     pub name: String,
-/// #     #[serde(skip)]
-/// #     pub password: laravel::hash::PasswordHash,
-/// #     #[serde(skip)]
-/// #     pub remember_token: Option<laravel::auth::RememberToken>,
-/// #     #[default]
-/// #     pub is_super_admin: bool,
-/// # }
-/// # impl laravel_rust_permissions::HasPermissions for User {
-/// #     fn permission_holder_id(&self) -> i64 { self.id }
-/// # }
-/// # pub const MANAGE_ROLES: laravel_rust_permissions::Permission = laravel_rust_permissions::Permission::new("admin.roles.manage", "Manage roles");
+/// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/doctests/holder.rs"));
+/// # pub const MANAGE_ROLES: laravel_rust_permissions::Permission =
+/// #     laravel_rust_permissions::Permission::new("admin.roles.manage", "Manage roles");
 /// # use laravel_rust_permissions::{HasPermissions, RoleManager};
 /// impl RoleManager for User {
 ///     async fn may_manage_roles(&self) -> laravel::Result<bool> {

@@ -4,6 +4,27 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.7.1 – 2026-12-13
+
+A security fix for applications that change roles from their own code.
+
+### Security
+
+- `Role::update_as`, `Role::change_as` and `Role::delete_as` read what the role grants before they locked it, and
+  checked what `by` may take away against that. A permission someone else gave the role in between could so be taken
+  away again by someone who doesn't hold it, and the event's `before` missed it. They now read and check under the lock
+  of the role's row, as the routes always did. The routes weren't affected.
+
+### Changed
+
+- Each of the three says to change one role per transaction of your own: a second one in the same transaction takes
+  the locks in the other order and may end as a deadlock with a change at the same time.
+- The READMEs show their examples without the hidden lines that make them compile, which GitHub showed. Those live in
+  `docs/readme-examples.md` now, which the doctests compile and a test keeps equal to both READMEs; the shared user
+  model of the examples is one file under `docs/doctests`.
+- The README's "From 0.6 to 0.7" adds that `roles::show` takes the request too, for an application that calls it
+  itself.
+
 ## 0.7.0 – 2026-12-13
 
 The menu entry and the list of messages come from `laravel-rust-support`, as in the other packages, and a browser

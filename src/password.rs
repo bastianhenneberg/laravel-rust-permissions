@@ -20,31 +20,20 @@ const CONFIRMATION_MISSING: &str = "Changing a role someone holds needs the appl
 /// The application knows its users and how often someone may guess, so the check is its own:
 ///
 /// ```no_run
-/// # #[laravel::model::model]
-/// # #[derive(laravel::auth::Authenticatable)]
-/// # pub struct User {
-/// #     pub id: i64,
-/// #     #[auth(username)]
-/// #     pub name: String,
-/// #     #[serde(skip)]
-/// #     pub password: laravel::hash::PasswordHash,
-/// #     #[serde(skip)]
-/// #     pub remember_token: Option<laravel::auth::RememberToken>,
-/// #     #[default]
-/// #     pub is_super_admin: bool,
-/// # }
-/// # impl laravel_rust_permissions::HasPermissions for User {
-/// #     fn permission_holder_id(&self) -> i64 { self.id }
-/// # }
+/// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/doctests/holder.rs"));
 /// # impl laravel_rust_permissions::RoleManager for User {
 /// #     async fn may_manage_roles(&self) -> laravel::Result<bool> { Ok(true) }
 /// # }
-/// # pub const MANAGE_ROLES: laravel_rust_permissions::Permission = laravel_rust_permissions::Permission::new("admin.roles.manage", "Manage roles");
+/// # pub const MANAGE_ROLES: laravel_rust_permissions::Permission =
+/// #     laravel_rust_permissions::Permission::new("admin.roles.manage", "Manage roles");
 /// # use laravel::OrAbort;
 /// # use laravel::hash::Password;
 /// # use laravel::http::Request;
 /// # use laravel_rust_permissions::{PasswordConfirmation, PermissionsServiceProvider};
-/// # mod current_password { pub async fn check(_: &super::User, _: &laravel::hash::Password) -> laravel::Result<()> { Ok(()) } }
+/// # mod current_password {
+/// #     use laravel::hash::Password;
+/// #     pub async fn check(_: &super::User, _: &Password) -> laravel::Result<()> { Ok(()) }
+/// # }
 /// struct CurrentPassword;
 ///
 /// impl PasswordConfirmation for CurrentPassword {
@@ -55,7 +44,11 @@ const CONFIRMATION_MISSING: &str = "Changing a role someone holds needs the appl
 /// }
 ///
 /// # fn main() {
-/// # let catalog = laravel_rust_permissions::Catalog::new([laravel_rust_permissions::PermissionGroup::new("Administration", &[MANAGE_ROLES])]);
+/// # let catalog =
+/// #     laravel_rust_permissions::Catalog::new([laravel_rust_permissions::PermissionGroup::new(
+/// #         "Administration",
+/// #         &[MANAGE_ROLES],
+/// #     )]);
 /// # let _ =
 /// PermissionsServiceProvider::new::<User>(catalog)
 ///     .keep_for_self([MANAGE_ROLES])

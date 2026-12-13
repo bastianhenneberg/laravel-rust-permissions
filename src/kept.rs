@@ -11,22 +11,7 @@ use crate::{HasPermissions, Permission};
 /// application's own pages that change what someone holds. Resolve it from the container:
 ///
 /// ```no_run
-/// # #[laravel::model::model]
-/// # #[derive(laravel::auth::Authenticatable)]
-/// # pub struct User {
-/// #     pub id: i64,
-/// #     #[auth(username)]
-/// #     pub name: String,
-/// #     #[serde(skip)]
-/// #     pub password: laravel::hash::PasswordHash,
-/// #     #[serde(skip)]
-/// #     pub remember_token: Option<laravel::auth::RememberToken>,
-/// #     #[default]
-/// #     pub is_super_admin: bool,
-/// # }
-/// # impl laravel_rust_permissions::HasPermissions for User {
-/// #     fn permission_holder_id(&self) -> i64 { self.id }
-/// # }
+/// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/doctests/holder.rs"));
 /// # use laravel_rust_permissions::{HasPermissions, KeptForSelf, Role};
 /// # async fn example(me: User, roles: Vec<Role>) -> laravel::Result<()> {
 /// let kept = laravel::resolve::<KeptForSelf>().await?;

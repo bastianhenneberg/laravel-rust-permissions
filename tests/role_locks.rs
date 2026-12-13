@@ -17,10 +17,10 @@ use laravel::db::{self, Driver, col};
 use laravel::hash::Password;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use laravel::validation::InvalidInput;
+use laravel::validation::{InvalidInput, Sometimes};
 use laravel_rust_permissions::{
-    HasPermissions, PasswordConfirmation, Permission, PermissionsServiceProvider, Role, RoleInput, UNKNOWN_ROLE,
-    ensure_may_grant, ensure_may_grant_to,
+    HasPermissions, PasswordConfirmation, Permission, PermissionsServiceProvider, Role, RoleChanges, RoleInput,
+    UNKNOWN_ROLE, ensure_may_grant, ensure_may_grant_to,
 };
 
 /// Every statement from now on, lowercased, with MySQL's quotes and shared lock written as PostgreSQL writes them, as
@@ -270,6 +270,65 @@ async fn the_role_s_row_is_locked_before_the_lock_of_role_changes(_app: Applicat
     support.delete_as(&root).await?;
     let deleted = taken(&statements);
     assert!(row_before_lock(&deleted), "{deleted:#?}");
+
+    Ok(())
+}
+
+/// Changing or deleting a role from the application's own code reads what it grants under the lock of its row, as the
+/// routes do: read before, a permission someone gave the role meanwhile would be taken away again by someone who
+/// doesn't hold it, unchecked.
+#[laravel::test(app = common::create)]
+async fn what_a_role_grants_is_read_under_the_lock_of_its_row(_app: Application) -> laravel::Result<()> {
+    let root = root().await?;
+    let mut sales = create!(Role { name: "Sales" }).await?;
+    let mut service = create!(Role { name: "Service" }).await?;
+    let support = create!(Role { name: "Support" }).await?;
+    let read_under_lock = |statements: &[String]| {
+        // The lock of the row reads its key, and ends in `for update` where the database knows it.
+        let row = statements
+            .iter()
+            .position(|statement| statement.starts_with(r#"select "id" from "roles""#));
+        let reads: Vec<usize> = statements
+            .iter()
+            .enumerate()
+            .filter(|(_, statement)| {
+                statement.starts_with("select") && statement.contains(r#"from "role_permissions""#)
+            })
+            .map(|(position, _)| position)
+            .collect();
+        matches!(row, Some(row) if !reads.is_empty() && reads.iter().all(|read| *read > row))
+    };
+
+    let statements = record_statements();
+    sales
+        .update_as(
+            &root,
+            RoleInput {
+                name: "Sales team".into(),
+                permissions: Vec::new(),
+            },
+        )
+        .await?;
+    let updated = taken(&statements);
+    assert!(read_under_lock(&updated), "{updated:#?}");
+
+    let statements = record_statements();
+    service
+        .change_as(
+            &root,
+            &RoleChanges {
+                name: "Service team".into(),
+                permissions: Sometimes::Missing,
+            },
+        )
+        .await?;
+    let changed = taken(&statements);
+    assert!(read_under_lock(&changed), "{changed:#?}");
+
+    let statements = record_statements();
+    support.delete_as(&root).await?;
+    let deleted = taken(&statements);
+    assert!(read_under_lock(&deleted), "{deleted:#?}");
 
     Ok(())
 }

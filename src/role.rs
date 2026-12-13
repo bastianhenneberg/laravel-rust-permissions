@@ -154,6 +154,10 @@ impl Role {
     /// Rename the role and replace its permissions, as `by`. All or nothing: undone when it would take a
     /// [kept permission](crate::PermissionsServiceProvider::keep_for_self) from `by`.
     ///
+    /// Change one role in a transaction of your own, not several: a second change takes its role's row after the first
+    /// one took the lock of role changes, the other way round from everywhere else, and may wait in a circle with a
+    /// change running at the same time until the database ends one of them.
+    ///
     /// # Errors
     ///
     /// A validation error on `role` with [`SYSTEM_ROLE_LOCKED`], on `name` with [`NAME_TAKEN`], or on
@@ -172,19 +176,30 @@ impl Role {
     /// As [`update_as`](Self::update_as).
     pub async fn change_as(&mut self, by: &impl HasPermissions, changes: &RoleChanges) -> laravel::Result<()> {
         ensure_not_system(self)?;
-        let before = self.permissions().await?;
 
-        Box::pin(self.update_from(Actor::of(by), changes.onto(&before), before)).await
+        db::transaction(async |_| {
+            self.lock_for_change().await?;
+            let before = self.permissions().await?;
+
+            Box::pin(self.update_from(Actor::of(by), changes.onto(&before), before)).await
+        })
+        .await
     }
 
     pub(crate) async fn update_for(&mut self, actor: Actor, input: RoleInput) -> laravel::Result<()> {
         ensure_not_system(self)?;
-        let before = self.permissions().await?;
 
-        Box::pin(self.update_from(actor, input, before)).await
+        db::transaction(async |_| {
+            self.lock_for_change().await?;
+            let before = self.permissions().await?;
+
+            Box::pin(self.update_from(actor, input, before)).await
+        })
+        .await
     }
 
-    /// [`update_for`](Self::update_for) for a caller that has read the role's permissions, `before`, already.
+    /// [`update_for`](Self::update_for) for a caller that has locked the role's row and read its permissions,
+    /// `before`, under that lock.
     pub(crate) async fn update_from(
         &mut self,
         actor: Actor,
@@ -226,6 +241,10 @@ impl Role {
     /// Delete the role as `by`, who must hold everything it grants; its holders lose that. Undone when it would take a
     /// [kept permission](crate::PermissionsServiceProvider::keep_for_self) from `by`.
     ///
+    /// Change one role in a transaction of your own, not several: a second change takes its role's row after the first
+    /// one took the lock of role changes, the other way round from everywhere else, and may wait in a circle with a
+    /// change running at the same time until the database ends one of them.
+    ///
     /// # Errors
     ///
     /// A validation error on `role` with [`SYSTEM_ROLE_LOCKED`], or on `permissions` with
@@ -237,17 +256,17 @@ impl Role {
 
     pub(crate) async fn delete_for(self, actor: Actor) -> laravel::Result<()> {
         ensure_not_system(&self)?;
-        let (permissions, switched_off) = self.granted_and_switched_off().await?;
-        let taken: Vec<Permission> = permissions.iter().copied().chain(switched_off).collect();
-        ensure_may_take_for(actor, &taken).await?;
         let kept = laravel::resolve::<KeptForSelf>().await?;
-        let deleted = RoleDeleted {
-            role_id: self.id,
-            role: RoleState::new(&self.name, permissions),
-        };
 
         undone_whole(db::transaction(async |_| {
             self.lock_for_change().await?;
+            let (permissions, switched_off) = self.granted_and_switched_off().await?;
+            let taken: Vec<Permission> = permissions.iter().copied().chain(switched_off).collect();
+            ensure_may_take_for(actor, &taken).await?;
+            let deleted = RoleDeleted {
+                role_id: self.id,
+                role: RoleState::new(&self.name, permissions),
+            };
             lock_role_changes().await?;
             let held = kept.held_for(actor).await?;
 
@@ -493,8 +512,8 @@ impl Role {
             return Ok((granted, switched_off));
         }
 
-        let names = self.stored_names().await?;
-        let names = || names.iter().map(String::as_str);
+        let stored = self.stored_names().await?;
+        let names = || stored.iter().map(String::as_str);
 
         Ok((
             catalog.declared(names()).into_iter().collect(),
