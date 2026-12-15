@@ -129,6 +129,11 @@ pub fn configure() -> ApplicationBuilder {
 }
 
 pub fn configure_with(permissions: PermissionsServiceProvider) -> ApplicationBuilder {
+    configure_without_refresh(permissions).refresh_database()
+}
+
+/// The test application without a test's copy of the database and its transaction.
+pub fn configure_without_refresh(permissions: PermissionsServiceProvider) -> ApplicationBuilder {
     Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_migrations(migrations())
@@ -184,7 +189,6 @@ pub fn configure_with(permissions: PermissionsServiceProvider) -> ApplicationBui
             ("MAIL_MAILER", "log"),
             ("SESSION_DRIVER", "memory"),
         ])
-        .refresh_database()
 }
 
 pub fn create() -> Application {

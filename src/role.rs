@@ -358,12 +358,16 @@ impl Role {
 
     /// Give the role a permission, and so everyone who holds the role. Granting twice keeps one entry.
     ///
+    /// Runs under the lock of the role's row, as every change of a role does: a change at the same time waits for it.
+    ///
     /// # Errors
     ///
-    /// Fails when the database can't be written.
+    /// Aborts with `404` when the role was deleted; fails when the database can't be written.
     pub async fn grant(&self, permission: &Permission) -> laravel::Result<()> {
+        let mut role = self.clone();
         db::transaction(async |_| {
-            let before = self.permissions().await?;
+            role.lock_for_change().await?;
+            let before = role.permissions().await?;
             RolePermission::first_or_create(
                 RolePermission::role_id.eq(self.id) & RolePermission::permission.eq(permission.name()),
                 create!(RolePermission {
@@ -374,7 +378,7 @@ impl Role {
             .await?;
 
             let after = before.iter().copied().chain([*permission]).collect();
-            self.updated(RoleState::new(&self.name, before), after).await
+            role.updated(RoleState::new(&role.name, before), after).await
         })
         .await?;
 
@@ -385,19 +389,23 @@ impl Role {
 
     /// Take a permission from the role, and so from everyone who holds it only through this role.
     ///
+    /// Runs under the lock of the role's row, as [`grant`](Self::grant) does.
+    ///
     /// # Errors
     ///
-    /// Fails when the database can't be written.
+    /// Aborts with `404` when the role was deleted; fails when the database can't be written.
     pub async fn revoke(&self, permission: &Permission) -> laravel::Result<()> {
+        let mut role = self.clone();
         db::transaction(async |_| {
-            let before = self.permissions().await?;
+            role.lock_for_change().await?;
+            let before = role.permissions().await?;
             RolePermission::query()
                 .filter(RolePermission::role_id.eq(self.id) & RolePermission::permission.eq(permission.name()))
                 .delete()
                 .await?;
 
             let after = before.iter().copied().filter(|held| held != permission).collect();
-            self.updated(RoleState::new(&self.name, before), after).await
+            role.updated(RoleState::new(&role.name, before), after).await
         })
         .await?;
 
@@ -409,14 +417,19 @@ impl Role {
     /// Replace the role's permissions with exactly these, all or nothing. Those of a
     /// [switched-off](Catalog::switched_off) group stay stored.
     ///
+    /// Runs under the lock of the role's row, as [`grant`](Self::grant) does.
+    ///
     /// # Errors
     ///
-    /// Fails when the database can't be written; the role then keeps its previous permissions.
+    /// Aborts with `404` when the role was deleted; fails when the database can't be written. The role then keeps its
+    /// previous permissions.
     pub async fn sync_permissions(&self, permissions: &[Permission]) -> laravel::Result<()> {
+        let mut role = self.clone();
         db::transaction(async |_| {
-            let before = RoleState::new(&self.name, self.permissions().await?);
-            self.store_permissions(&before.permissions, permissions).await?;
-            self.updated(before, permissions.to_vec()).await
+            role.lock_for_change().await?;
+            let before = RoleState::new(&role.name, role.permissions().await?);
+            role.store_permissions(&before.permissions, permissions).await?;
+            role.updated(before, permissions.to_vec()).await
         })
         .await
     }
