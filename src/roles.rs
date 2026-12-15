@@ -30,6 +30,8 @@ use serde::{Deserialize, Serialize};
 #[cfg(feature = "ui")]
 use crate::PermissionGroup;
 use crate::actor::RequestActor;
+#[cfg(feature = "ui")]
+use crate::grant::not_held_by;
 use crate::password::Passwords;
 use crate::role::Listed;
 use crate::{Catalog, PERMISSIONS_AS_LIST, Permission, Role, RoleChanges, RoleInput};
@@ -266,6 +268,7 @@ pub async fn create(catalog: Inject<Catalog>) -> laravel::Result<inertia::Page> 
         role: None,
         held: false,
         granted: Vec::new(),
+        not_held: Vec::new(),
         switched_off: Vec::new(),
         groups: catalog.groups().to_vec(),
         action: route!(store)?,
@@ -290,15 +293,19 @@ pub async fn store(input: ValidRequest<RoleInput>) -> laravel::Result<Response> 
 
 /// `GET /roles/{role}/edit`: the form for an existing role, locked for a system role.
 #[cfg(feature = "ui")]
-pub async fn edit(catalog: Inject<Catalog>, role: Role) -> laravel::Result<inertia::Page> {
+pub async fn edit(catalog: Inject<Catalog>, role: Role, request: Request) -> laravel::Result<inertia::Page> {
     let action = route!(update, &role)?;
     let held = !role.is_system && role.is_held().await?;
     let (granted, switched_off) = role.granted_and_switched_off().await?;
+    let actor = laravel::resolve::<RequestActor>().await?.of(&request).await?;
+    let stored: Vec<Permission> = granted.iter().chain(&switched_off).copied().collect();
+    let not_held = not_held_by(actor, &stored).await?;
 
     let page = FormPage {
         role: Some(role),
         held,
         granted: granted.iter().map(Permission::name).collect(),
+        not_held: not_held.iter().map(Permission::name).collect(),
         switched_off,
         groups: catalog.groups().to_vec(),
         action,
@@ -485,6 +492,9 @@ struct FormPage {
     held: bool,
     /// The names of the permissions the role grants.
     granted: Vec<&'static str>,
+    /// The names of the permissions the role stores, granted or switched off, that the person looking doesn't hold:
+    /// they can't take them away, so neither delete the role.
+    not_held: Vec<&'static str>,
     /// The permissions of switched-off groups the role stores: they grant nothing now, and again once their group is
     /// on. Saving keeps them.
     switched_off: Vec<Permission>,

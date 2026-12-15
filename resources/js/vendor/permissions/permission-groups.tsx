@@ -1,6 +1,7 @@
 import { type ReactNode } from 'react';
 
 import { Checkbox } from '@/components/ui/checkbox';
+import { FieldError } from '@/components/ui/field';
 import { type Permission, type PermissionGroup } from '@/wayfinder/pages';
 
 import { FormSection } from './frame';
@@ -38,7 +39,7 @@ export function Choice({ children }: { children: ReactNode }) {
 
 // What is stored of switched-off groups, ticked and locked: the form neither gives nor takes it, saving keeps it, and
 // whoever saves sees what will grant again once the group is on.
-export function SwitchedOff({ permissions }: { permissions: Permission[] }) {
+export function SwitchedOff({ permissions, error }: { permissions: Permission[]; error?: string }) {
     const { t, label } = useTranslation();
 
     if (permissions.length === 0) {
@@ -55,6 +56,7 @@ export function SwitchedOff({ permissions }: { permissions: Permission[] }) {
                     </Choice>
                 ))}
             </div>
+            <FieldError>{error}</FieldError>
         </FormSection>
     );
 }

@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { type PageProps } from '@/wayfinder/pages';
+import { type PageProps, type Permission } from '@/wayfinder/pages';
 
 import { FormFooter, FormSection, PageHeader } from '../../../../vendor/permissions/frame';
 import { useTranslation } from '../../../../vendor/permissions/i18n';
@@ -17,6 +17,7 @@ export default function Form({
     role,
     held,
     granted,
+    not_held,
     switched_off,
     groups,
     action,
@@ -26,7 +27,17 @@ export default function Form({
     const title = role ? t('permissions.roles.edit', { name: role.name }) : t('permissions.roles.new');
     const page = usePage<{ errors: Partial<Record<string, string>> }>();
     const roles = t('permissions.roles.title');
-    const deleteError = page.props.errors.permissions;
+    // Deleting goes past the form, so its error arrives only with the page. It names the permissions the person
+    // deleting doesn't hold.
+    const deleteErrors = page.props.errors;
+    const notHeld = (permissions: Permission[]) =>
+        permissions.filter((permission) => not_held.includes(permission.name));
+    const naming = (refusal: string | undefined, permissions: Permission[]) =>
+        refusal && permissions.length > 0
+            ? `${refusal} ${t('permissions.roles.not_held', {
+                  permissions: permissions.map((permission) => label(permission.label)).join(', '),
+              })}`
+            : refusal;
     const deletePasswordError = page.props.errors.current_password;
     const locked = role?.is_system ?? false;
 
@@ -99,11 +110,19 @@ export default function Form({
                                     </>
                                 )}
                             />
-                            {/* Deleting goes past the form, so its error arrives only with the page... */}
-                            <FieldError>{errors.permissions ?? deleteError}</FieldError>
+                            <FieldError>
+                                {errors.permissions ??
+                                    naming(
+                                        deleteErrors.permissions,
+                                        notHeld(groups.flatMap((group) => group.permissions)),
+                                    )}
+                            </FieldError>
                         </FormSection>
 
-                        <SwitchedOff permissions={switched_off} />
+                        <SwitchedOff
+                            permissions={switched_off}
+                            error={naming(deleteErrors.switched_off, notHeld(switched_off))}
+                        />
 
                         {held && !locked && (
                             <FormSection

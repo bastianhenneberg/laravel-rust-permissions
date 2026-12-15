@@ -263,13 +263,43 @@ async fn nobody_deletes_a_role_with_a_switched_off_permission_they_dont_hold(app
 
     assert_eq!(
         refusal(refused),
-        [("permissions".to_owned(), TAKING_EXCEEDS_OWN.to_owned())]
+        [("switched_off".to_owned(), TAKING_EXCEEDS_OWN.to_owned())]
     );
+    app.delete(format!("/admin/roles/{}", billing.id))
+        .acting_as(&ada)
+        .await
+        .assert_invalid_messages(&[("switched_off", TAKING_EXCEEDS_OWN)]);
+    app.delete(format!("/admin/roles/{}", billing.id))
+        .header(JSON.0, JSON.1)
+        .acting_as(&ada)
+        .await
+        .assert_unprocessable()
+        .assert_json_path("errors.switched_off.0", TAKING_EXCEEDS_OWN);
     app.assert_model_exists(&billing).await;
 
     ada.give_permission(&SEND_INVOICES).await?;
     billing.clone().delete_as(&ada).await?;
     app.assert_model_missing(&billing).await;
+
+    Ok(())
+}
+
+/// A role refused for what it grants is refused on `permissions`, whatever it stores of switched-off groups besides.
+#[laravel::test(app = with_invoices_switched_off)]
+async fn a_deletion_refused_for_what_the_role_grants_is_refused_on_its_permissions(
+    app: Application,
+) -> laravel::Result<()> {
+    let billing = create!(Role { name: "Billing" }).await?;
+    billing.grant(&DELETE_CONTACTS).await?;
+    store("role_permissions", "role_id", billing.id, SEND_INVOICES.name()).await?;
+    let ada = User::named("Ada").await?;
+    ada.sync_permissions(&[MANAGE_ROLES]).await?;
+
+    assert_eq!(
+        refusal(billing.clone().delete_as(&ada).await),
+        [("permissions".to_owned(), TAKING_EXCEEDS_OWN.to_owned())]
+    );
+    app.assert_model_exists(&billing).await;
 
     Ok(())
 }
@@ -308,6 +338,7 @@ async fn the_forms_show_the_switched_off_permissions_stored(app: Application) ->
         .await
         .assert_inertia()
         .equals("granted", json!(["crm.contacts.view"]))
+        .equals("not_held", json!(["invoices.send"]))
         .equals(
             "switched_off",
             json!([{ "name": "invoices.send", "label": "Send invoices" }]),
@@ -318,6 +349,41 @@ async fn the_forms_show_the_switched_off_permissions_stored(app: Application) ->
         access["switched_off"],
         json!([{ "name": "invoices.send", "label": "Send invoices" }])
     );
+
+    Ok(())
+}
+
+/// The form names what the person looking doesn't hold of the role, as only they may delete it who hold all of it.
+#[laravel::test(app = with_invoices_switched_off)]
+async fn the_role_form_names_what_the_person_looking_doesnt_hold(app: Application) -> laravel::Result<()> {
+    let billing = create!(Role { name: "Billing" }).await?;
+    billing.grant(&VIEW_CONTACTS).await?;
+    billing.grant(&DELETE_CONTACTS).await?;
+    store("role_permissions", "role_id", billing.id, SEND_INVOICES.name()).await?;
+    let ada = User::named("Ada").await?;
+    ada.sync_permissions(&[MANAGE_ROLES, VIEW_CONTACTS]).await?;
+    let root = create!(User {
+        name: "Root",
+        password: "secret",
+        is_super_admin: true
+    })
+    .await?;
+
+    app.get(format!("/admin/roles/{}/edit", billing.id))
+        .acting_as(&ada)
+        .await
+        .assert_inertia()
+        .equals("not_held", json!(["crm.contacts.delete", "invoices.send"]));
+    app.get(format!("/admin/roles/{}/edit", billing.id))
+        .acting_as(&root)
+        .await
+        .assert_inertia()
+        .equals("not_held", json!([]));
+    app.get("/admin/roles/create")
+        .acting_as(&ada)
+        .await
+        .assert_inertia()
+        .equals("not_held", json!([]));
 
     Ok(())
 }

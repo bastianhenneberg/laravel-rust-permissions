@@ -9,7 +9,7 @@ use unicode_security::skeleton;
 
 use crate::actor::Actor;
 use crate::events::{RoleCreated, RoleDeleted, RoleState, RoleUpdated};
-use crate::grant::{ensure_may_grant_for, ensure_may_take_for};
+use crate::grant::{ensure_may_grant_for, ensure_may_take_for, ensure_may_take_switched_off_for};
 use crate::kept::KeptForSelf;
 use crate::messages::{NAME_TAKEN, PERMISSIONS_AS_LIST, SYSTEM_ROLE_LOCKED, UNKNOWN_ROLE};
 use crate::user::HolderKinds;
@@ -291,9 +291,10 @@ impl Role {
     ///
     /// # Errors
     ///
-    /// A validation error on `role` with [`SYSTEM_ROLE_LOCKED`], or on `permissions` with
-    /// [`TAKING_EXCEEDS_OWN`](crate::TAKING_EXCEEDS_OWN) or [`KEPT_FOR_SELF`](crate::KEPT_FOR_SELF); otherwise when
-    /// the database can't be written.
+    /// A validation error on `role` with [`SYSTEM_ROLE_LOCKED`]; with [`TAKING_EXCEEDS_OWN`](crate::TAKING_EXCEEDS_OWN)
+    /// on `permissions` for a permission it grants that `by` doesn't hold, otherwise on `switched_off` for one of a
+    /// [switched-off](Catalog::switched_off) group; on `permissions` with [`KEPT_FOR_SELF`](crate::KEPT_FOR_SELF);
+    /// otherwise when the database can't be written.
     pub async fn delete_as(self, by: &impl HasPermissions) -> laravel::Result<()> {
         self.delete_as_checking(by, async |_| Ok(())).await
     }
@@ -337,8 +338,8 @@ impl Role {
 
         undone_whole(async {
             let (permissions, switched_off) = self.granted_and_switched_off().await?;
-            let taken: Vec<Permission> = permissions.iter().copied().chain(switched_off).collect();
-            ensure_may_take_for(actor, &taken).await?;
+            ensure_may_take_for(actor, &permissions).await?;
+            ensure_may_take_switched_off_for(actor, &switched_off).await?;
             let deleted = RoleDeleted {
                 role_id: self.id,
                 role: RoleState::new(&self.name, permissions),
