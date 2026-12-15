@@ -153,6 +153,24 @@ describe.each(['de', 'en'])('roles/Form (%s)', (locale) => {
         expect(confirm.disabled).toBe(false);
     });
 
+    it('asks again after a refused deletion, rather than deleting on the next click', async () => {
+        vi.mocked(router).delete.mockClear();
+        renderForm({ id: 4, name: 'Support', is_system: false });
+
+        await userEvent.click(screen.getByRole('button', { name: t('delete') }));
+        await userEvent.click(screen.getByRole('button', { name: t('confirm_delete') }));
+        const [, options] = vi.mocked(router).delete.mock.calls[0];
+        act(() => {
+            options?.onStart?.({} as never);
+            options?.onError?.({ permissions: 'You can only take away what you hold yourself.' });
+            options?.onFinish?.({} as never);
+        });
+
+        await userEvent.click(screen.getByRole('button', { name: t('delete') }));
+        expect(screen.getByRole('button', { name: t('confirm_delete') })).toBeTruthy();
+        expect(vi.mocked(router).delete.mock.calls).toHaveLength(1);
+    });
+
     it('sends the permissions as a list, empty once every box is unticked', async () => {
         vi.mocked(router).put.mockClear();
         renderForm({ id: 5, name: 'Editor', is_system: false });

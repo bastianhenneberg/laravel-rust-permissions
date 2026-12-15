@@ -187,7 +187,10 @@ function DeleteRole({ action, saving }: { action: string; saving: boolean }) {
         router.delete(action, {
             data,
             onStart: () => setDeleting(true),
-            onFinish: () => setDeleting(false),
+            onFinish: () => {
+                setDeleting(false);
+                setAsking(false);
+            },
         });
     }
 
