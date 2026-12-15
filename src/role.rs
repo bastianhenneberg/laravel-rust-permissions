@@ -488,31 +488,64 @@ impl Role {
     /// The roles of each of the holders with these ids in `tables`, by the holder's key, each list sorted by name; a
     /// holder without roles has no entry. Two queries however many holders, for a list of holders with their roles.
     ///
+    /// A page that loads every role anyway, such as to filter by, takes [`ids_of_holders`](Self::ids_of_holders)
+    /// instead and reads the roles once.
+    ///
     /// # Errors
     ///
     /// Fails when the database can't be read.
     pub async fn of_holders(tables: HolderTables, ids: &[i64]) -> laravel::Result<HashMap<i64, Vec<Self>>> {
+        let role_ids = Self::ids_of_holders(tables, ids).await?;
+        let roles = Self::query()
+            .filter(Self::id.is_in(role_ids.values().flatten().copied().collect::<Vec<_>>()))
+            .order_by(Self::name)
+            .get()
+            .await?;
+
+        Ok(role_ids
+            .into_iter()
+            .map(|(holder, held)| {
+                let held = roles.iter().filter(|role| held.contains(&role.id)).cloned().collect();
+                (holder, held)
+            })
+            .collect())
+    }
+
+    /// The ids of the roles of each of the holders with these ids in `tables`, by the holder's key; a holder without
+    /// roles has no entry. One query however many holders, which reads no role: a page that loads every role anyway
+    /// finds them there.
+    ///
+    /// ```no_run
+    /// # use laravel_rust_permissions::{HolderTables, Role};
+    /// # async fn example(user_ids: &[i64]) -> laravel::Result<()> {
+    /// let roles = Role::query().order_by(Role::name).get().await?;
+    /// let held = Role::ids_of_holders(HolderTables::USERS, user_ids).await?;
+    ///
+    /// for id in user_ids {
+    ///     let ids = held.get(id).map(Vec::as_slice).unwrap_or_default();
+    ///     let names: Vec<&str> = roles
+    ///         .iter()
+    ///         .filter(|role| ids.contains(&role.id))
+    ///         .map(|role| role.name.as_str())
+    ///         .collect();
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database can't be read.
+    pub async fn ids_of_holders(tables: HolderTables, ids: &[i64]) -> laravel::Result<HashMap<i64, Vec<i64>>> {
         let held: Vec<(i64, i64)> = db::table(tables.roles)
             .select([tables.key, "role_id"])
             .filter(col(tables.key).is_in(ids.to_vec()))
             .get()
             .await?;
-        let roles = Self::query()
-            .filter(Self::id.is_in(held.iter().map(|&(_, role_id)| role_id).collect::<Vec<_>>()))
-            .order_by(Self::name)
-            .get()
-            .await?;
 
-        let mut holders_of: HashMap<i64, Vec<i64>> = HashMap::new();
+        let mut by_holder: HashMap<i64, Vec<i64>> = HashMap::new();
         for (holder, role_id) in held {
-            holders_of.entry(role_id).or_default().push(holder);
-        }
-
-        let mut by_holder: HashMap<i64, Vec<Self>> = HashMap::new();
-        for role in roles {
-            for &holder in holders_of.get(&role.id).into_iter().flatten() {
-                by_holder.entry(holder).or_default().push(role.clone());
-            }
+            by_holder.entry(holder).or_default().push(role_id);
         }
 
         Ok(by_holder)

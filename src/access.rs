@@ -41,7 +41,7 @@ impl Access {
             granted.entry(grant.role_id).or_default().push(grant.permission);
         }
 
-        let roles = Role::query()
+        let roles: Vec<RoleChoice> = Role::query()
             .order_by(Role::name)
             .get()
             .await?
@@ -65,8 +65,16 @@ impl Access {
         let (assigned, direct, switched_off) = match user {
             Some(user) => {
                 let names = user::direct_permission_names(user).await?;
+                let held = Role::ids_of_holders(user.holder_tables(), &[user.permission_holder_id()])
+                    .await?
+                    .remove(&user.permission_holder_id())
+                    .unwrap_or_default();
                 (
-                    user.roles().await?.iter().map(|role| role.id).collect(),
+                    roles
+                        .iter()
+                        .map(|role| role.id)
+                        .filter(|id| held.contains(id))
+                        .collect(),
                     catalog
                         .declared(names.iter().map(String::as_str))
                         .iter()

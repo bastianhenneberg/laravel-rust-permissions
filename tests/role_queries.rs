@@ -1,5 +1,6 @@
 //! What saving a role costs: as many queries for a role that grants five permissions as for one that grants none, and
-//! the role's row locked once. Its own file, as `db::listen` hears every query of the binary.
+//! the role's row locked once. And what reading the roles of holders costs: the table of roles read at most once. Its
+//! own file, as `db::listen` hears every query of the binary.
 
 mod common;
 
@@ -12,7 +13,8 @@ use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel::validation::Sometimes;
 use laravel_rust_permissions::{
-    Catalog, HasPermissions, Permission, PermissionGroup, PermissionsServiceProvider, Role, RoleChanges, RoleInput,
+    Access, Catalog, HasPermissions, HolderTables, Permission, PermissionGroup, PermissionsServiceProvider, Role,
+    RoleChanges, RoleInput,
 };
 
 const SALES: [Permission; 6] = [
@@ -238,6 +240,54 @@ async fn a_change_locks_the_role_s_row_once(app: Application) -> laravel::Result
     taken(&statements);
     service.delete_as(&ada).await?;
     assert_eq!(row_locks(&taken(&statements)), 1, "delete_as");
+
+    Ok(())
+}
+
+/// How many statements read the table of roles itself, not one of the tables that name roles.
+fn reads_of_roles(statements: &[String]) -> usize {
+    statements
+        .iter()
+        .map(|statement| statement.matches(r#"from "roles""#).count())
+        .sum()
+}
+
+#[laravel::test(app = create)]
+async fn the_roles_of_many_holders_cost_one_query_that_reads_no_role(_app: Application) -> laravel::Result<()> {
+    let sales = role_granting(1).await?;
+    let mut ids = Vec::new();
+    for name in ["Ada", "Bob", "Cy"] {
+        let user = User::named(name).await?;
+        user.assign_role(&sales).await?;
+        ids.push(user.id);
+    }
+    let statements = record_statements();
+
+    let held = Role::ids_of_holders(HolderTables::USERS, &ids).await?;
+
+    let read = taken(&statements);
+    assert_eq!(read.len(), 1, "{read:#?}");
+    assert_eq!(reads_of_roles(&read), 0, "{read:#?}");
+    assert_eq!(held.len(), 3);
+    assert!(held.values().all(|roles| roles == &[sales.id]));
+
+    Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn the_form_of_a_user_s_access_reads_the_roles_once(_app: Application) -> laravel::Result<()> {
+    let sales = role_granting(1).await?;
+    let ada = User::named("Ada").await?;
+    ada.assign_role(&sales).await?;
+    let catalog = laravel::resolve::<Catalog>().await?;
+    let statements = record_statements();
+
+    let access = json!(Access::of(Some(&ada), &catalog).await?);
+
+    let read = taken(&statements);
+    assert_eq!(reads_of_roles(&read), 1, "{read:#?}");
+    assert_eq!(read.len(), 4, "{read:#?}");
+    assert_eq!(access["assigned"], json!([sales.id]));
 
     Ok(())
 }
