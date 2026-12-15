@@ -4,7 +4,7 @@ mod common;
 
 use common::{DELETE_CONTACTS, User, VIEW_CONTACTS};
 use laravel::testing::prelude::*;
-use laravel_rust_permissions::HasPermissions;
+use laravel_rust_permissions::{HasPermissions, HeldPermission};
 
 #[laravel::test(app = common::create)]
 async fn authorize_lets_through_only_who_holds_the_permission(app: Application) -> laravel::Result<()> {
@@ -41,4 +41,12 @@ async fn can_asks_the_holders_permissions(_app: Application) -> laravel::Result<
     assert!(root.can(VIEW_CONTACTS, ()).await?);
 
     Ok(())
+}
+
+/// Nothing is ever of the type that tells a permission's ability apart, as with the framework's own markers: a match on
+/// it needs no arm.
+#[test]
+fn nothing_is_of_the_marker_of_a_permission_s_ability() {
+    let never: fn(HeldPermission) -> ! = |marker| match marker {};
+    let _ = never;
 }
