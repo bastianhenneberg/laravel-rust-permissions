@@ -302,7 +302,7 @@ from there.
 
 `POST` and `PUT` take a whole role: `name` and `permissions`, the names of the permissions it grants, `[]` for none. `PATCH` takes `name` and, when they change, `permissions`: a role whose `permissions` it leaves out keeps them. `permissions` left out of `POST` or `PUT`, or `null` anywhere, fails with `PERMISSIONS_AS_LIST`. The package's form sends `[]` when every box is unticked, as a browser sends no unticked checkbox.
 
-A client that asks for JSON (`Accept: application/json`) always gets JSON. Errors come as 422 with the messages by field: `GRANT_EXCEEDS_OWN`, `TAKING_EXCEEDS_OWN`, `KEPT_FOR_SELF`, `NAME_TAKEN`, `SYSTEM_ROLE_LOCKED`, `UNDECLARED`, `INVISIBLE_CHARACTERS` and `PASSWORD_REQUIRED`, besides your own on `current_password`. `MESSAGES` lists them with a name each, such as `permissions_name_taken`: hand the list to your translations and translate them under `validation.<name>`, so a changed wording in an update doesn't lose your translation.
+A client that asks for JSON (`Accept: application/json`) always gets JSON. Errors come as 422 with the messages by field: `GRANT_EXCEEDS_OWN`, `TAKING_EXCEEDS_OWN`, `KEPT_FOR_SELF`, `NAME_TAKEN`, `SYSTEM_ROLE_LOCKED`, `UNDECLARED`, `INVISIBLE_CHARACTERS` and `PASSWORD_REQUIRED`, besides your own on `current_password`. A deletion refused only for permissions of switched-off groups that the person deleting doesn't hold fails on `switched_off`, so the form shows it at those. `MESSAGES` lists them with a name each, such as `permissions_name_taken`: hand the list to your translations and translate them under `validation.<name>`, so a changed wording in an update doesn't lose your translation.
 
 ## Console
 
@@ -381,6 +381,13 @@ ts-rs is part of the public API with this feature on: a new major version of ts-
 After `cargo update`, run `laravel permissions:ui` with `ui`, so the pages in `resources/js` match the new version; `assert_ui_current` fails until you do.
 
 From 0.2.2 on, two roles whose names look alike, saved before, both stay, but neither can be saved under its name any more: saving fails with `NAME_TAKEN`, even to change only what it grants. Rename one of the two, and both save again.
+
+### From 0.7 to 0.8
+
+Raise the version to `0.8`. With `ui`, raise `laravel-rust-wayfinder` to 0.3.5 or newer, run `laravel permissions:ui`, then `laravel wayfinder:generate`. Then:
+
+1. A deletion refused only for permissions of switched-off groups that the person deleting doesn't hold fails on `switched_off`, not on `permissions`. Read the error there in a JSON client or a test.
+2. An application that calls the handler `roles::edit` itself hands it the request too.
 
 ### From 0.6 to 0.7
 

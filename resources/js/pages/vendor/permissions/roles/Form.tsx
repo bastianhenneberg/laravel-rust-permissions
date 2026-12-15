@@ -27,9 +27,7 @@ export default function Form({
     const title = role ? t('permissions.roles.edit', { name: role.name }) : t('permissions.roles.new');
     const page = usePage<{ errors: Partial<Record<string, string>> }>();
     const roles = t('permissions.roles.title');
-    // Deleting goes past the form, so its error arrives only with the page. It names the permissions the person
-    // deleting doesn't hold.
-    const deleteErrors = page.props.errors;
+    // Deleting goes past the form, so its error arrives only with the page.
     const notHeld = (permissions: Permission[]) =>
         permissions.filter((permission) => not_held.includes(permission.name));
     const naming = (refusal: string | undefined, permissions: Permission[]) =>
@@ -113,7 +111,7 @@ export default function Form({
                             <FieldError>
                                 {errors.permissions ??
                                     naming(
-                                        deleteErrors.permissions,
+                                        page.props.errors.permissions,
                                         notHeld(groups.flatMap((group) => group.permissions)),
                                     )}
                             </FieldError>
@@ -121,7 +119,7 @@ export default function Form({
 
                         <SwitchedOff
                             permissions={switched_off}
-                            error={naming(deleteErrors.switched_off, notHeld(switched_off))}
+                            error={naming(page.props.errors.switched_off, notHeld(switched_off))}
                         />
 
                         {held && !locked && (

@@ -4,6 +4,49 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.8.0 – 2026-12-15
+
+A refused deletion of a role shows where its reason is, changes of a role from code at the same time wait for each
+other instead of failing, and a page of holders with their roles reads the roles once.
+
+### Upgrading
+
+1. A deletion refused only for permissions of switched-off groups that the person deleting doesn't hold now fails on
+   `switched_off`, not on `permissions`. A JSON client or a test that reads the error there reads it on
+   `switched_off`; one refused for what the role grants stays on `permissions`.
+2. If your own routes call `roles::edit`, pass the request as its third argument: the form needs to know who looks.
+3. With `ui`, raise `laravel-rust-wayfinder` to 0.3.5 or newer, then run `laravel permissions:ui` and
+   `laravel wayfinder:generate`: the role form and its props changed, and `assert_ui_current` fails until the
+   application's copy is the new one.
+4. A page that lists holders with their roles and loads every role anyway, such as to filter by, may take
+   `Role::ids_of_holders` instead of `Role::of_holders` and find the roles in its own list: one query less.
+
+### Added
+
+- `Role::ids_of_holders` gives the ids of each holder's roles in one query that reads no role. `Role::of_holders`
+  builds on it and still costs two.
+- The role form gets `not_held`, the names of the role's permissions, granted or switched off, that the person looking
+  doesn't hold, and a refused deletion names them.
+
+### Changed
+
+- `Role::grant`, `Role::revoke` and `Role::sync_permissions` lock the role's row first and read what it grants under
+  that lock, as every other change of a role does: a change of the role at the same time waits for them, and
+  `RoleUpdated` tells rightly what the role granted before. A role deleted meanwhile aborts with `404`.
+- `Access::of` takes the user's roles from the roles it loads for the form instead of reading them a second time:
+  four queries as before, the table of roles read once instead of twice.
+- `HeldPermission` is a plain empty enum, without `#[non_exhaustive]`, as the framework's own markers are.
+- With `ui`, the package needs `laravel-rust-wayfinder` 0.3.5 or newer.
+
+### Fixed
+
+- A deletion refused for permissions of switched-off groups that the person deleting doesn't hold shows at those
+  permissions on the role's form, not at the others, and names them, as one refused for others names those.
+- After a refused deletion, the role form's delete button asks again. It stayed on "Really delete?", so the next
+  click sent the deletion once more.
+- Granting a permission while `sync_permissions` gave the role the same one, or the other way round, failed on the
+  unique index with a `500`, or told of a change that wasn't one.
+
 ## 0.7.2 – 2026-12-13
 
 Saving a role costs as many queries however many permissions it grants, the application can check something of its

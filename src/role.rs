@@ -306,7 +306,9 @@ impl Role {
     ///
     /// # Errors
     ///
-    /// The error of `check`, else as [`delete_as`](Self::delete_as).
+    /// The error of `check`, else as [`delete_as`](Self::delete_as). The role form adds to an error on `permissions` the
+    /// permissions the role grants that the person deleting doesn't hold, as it does to the package's own: fail `check`
+    /// on another field when that list doesn't fit its message.
     pub async fn delete_as_checking(
         self,
         by: &impl HasPermissions,
@@ -359,6 +361,8 @@ impl Role {
     /// Give the role a permission, and so everyone who holds the role. Granting twice keeps one entry.
     ///
     /// Runs under the lock of the role's row, as every change of a role does: a change at the same time waits for it.
+    /// Change one role in a transaction of your own, not several: two transactions that change the same roles in a
+    /// different order wait for each other in a circle until the database ends one of them.
     ///
     /// # Errors
     ///
@@ -389,7 +393,8 @@ impl Role {
 
     /// Take a permission from the role, and so from everyone who holds it only through this role.
     ///
-    /// Runs under the lock of the role's row, as [`grant`](Self::grant) does.
+    /// Runs under the lock of the role's row, as [`grant`](Self::grant) does: change one role in a transaction of your
+    /// own, not several.
     ///
     /// # Errors
     ///
@@ -417,7 +422,8 @@ impl Role {
     /// Replace the role's permissions with exactly these, all or nothing. Those of a
     /// [switched-off](Catalog::switched_off) group stay stored.
     ///
-    /// Runs under the lock of the role's row, as [`grant`](Self::grant) does.
+    /// Runs under the lock of the role's row, as [`grant`](Self::grant) does: change one role in a transaction of your
+    /// own, not several.
     ///
     /// # Errors
     ///

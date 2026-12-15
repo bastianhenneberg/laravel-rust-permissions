@@ -303,7 +303,7 @@ sie machte, und liest es von dort.
 
 `POST` und `PUT` nehmen eine ganze Rolle: `name` und `permissions`, die Namen der Rechte, die sie gewährt, `[]` für keine. `PATCH` nimmt `name` und, wenn sie sich ändern, `permissions`: Eine Rolle, deren `permissions` es weglässt, behält sie. Fehlt `permissions` bei `POST` oder `PUT`, oder ist es irgendwo `null`, scheitert die Anfrage mit `PERMISSIONS_AS_LIST`. Das Formular des Pakets schickt `[]`, wenn kein Kästchen angekreuzt ist, denn ein Browser schickt kein leeres Kästchen.
 
-Ein Client, der JSON verlangt (`Accept: application/json`), bekommt immer JSON. Fehler kommen als 422 mit den Meldungen je Feld: `GRANT_EXCEEDS_OWN`, `TAKING_EXCEEDS_OWN`, `KEPT_FOR_SELF`, `NAME_TAKEN`, `SYSTEM_ROLE_LOCKED`, `UNDECLARED`, `INVISIBLE_CHARACTERS` und `PASSWORD_REQUIRED`, dazu deine eigenen auf `current_password`. `MESSAGES` führt sie mit je einem Namen, etwa `permissions_name_taken`: Gib die Liste deinen Übersetzungen und übersetze sie unter `validation.<name>`. So geht keine Übersetzung verloren, wenn ein Update den Wortlaut ändert.
+Ein Client, der JSON verlangt (`Accept: application/json`), bekommt immer JSON. Fehler kommen als 422 mit den Meldungen je Feld: `GRANT_EXCEEDS_OWN`, `TAKING_EXCEEDS_OWN`, `KEPT_FOR_SELF`, `NAME_TAKEN`, `SYSTEM_ROLE_LOCKED`, `UNDECLARED`, `INVISIBLE_CHARACTERS` und `PASSWORD_REQUIRED`, dazu deine eigenen auf `current_password`. Ein Löschen, das nur an Rechten abgeschalteter Gruppen scheitert, die der Löschende nicht hat, scheitert auf `switched_off`, damit das Formular den Fehler dort zeigt. `MESSAGES` führt sie mit je einem Namen, etwa `permissions_name_taken`: Gib die Liste deinen Übersetzungen und übersetze sie unter `validation.<name>`. So geht keine Übersetzung verloren, wenn ein Update den Wortlaut ändert.
 
 ## Konsole
 
@@ -382,6 +382,13 @@ Mit eingeschaltetem Feature gehört ts-rs zur öffentlichen API: Eine neue Haupt
 Nach `cargo update` mit `ui` `laravel permissions:ui` ausführen, damit die Seiten in `resources/js` zur neuen Version passen; `assert_ui_current` scheitert, bis das geschehen ist.
 
 Ab 0.2.2 bleiben zwei Rollen mit verwechselbaren Namen, die vorher gespeichert wurden, beide bestehen, aber keine lässt sich mehr unter ihrem Namen speichern: Das Speichern scheitert mit `NAME_TAKEN`, auch wenn sich nur ihre Rechte ändern. Benenne eine der beiden um, dann speichern beide wieder.
+
+### Von 0.7 auf 0.8
+
+Hebe die Version auf `0.8`. Mit `ui`: `laravel-rust-wayfinder` auf 0.3.5 oder neuer heben, `laravel permissions:ui` ausführen, danach `laravel wayfinder:generate`. Dann:
+
+1. Ein Löschen, das nur an Rechten abgeschalteter Gruppen scheitert, die der Löschende nicht hat, scheitert auf `switched_off` statt auf `permissions`. Ein JSON-Client oder ein Test liest den Fehler dort.
+2. Eine Anwendung, die den Handler `roles::edit` selbst aufruft, gibt ihm auch den Request.
 
 ### Von 0.6 auf 0.7
 

@@ -19,6 +19,7 @@ use laravel_rust_permissions::{Permission, PermissionsServiceProvider, Role};
 #[derive(Clone, Copy)]
 enum Change {
     Grant,
+    Revoke,
     Sync,
 }
 
@@ -26,6 +27,7 @@ impl Change {
     async fn make(self, role: &Role) -> laravel::Result<()> {
         match self {
             Self::Grant => role.grant(&VIEW_CONTACTS).await,
+            Self::Revoke => role.revoke(&VIEW_CONTACTS).await,
             Self::Sync => role.sync_permissions(&[VIEW_CONTACTS]).await,
         }
     }
@@ -175,6 +177,36 @@ async fn granting_while_the_same_permission_is_synced_waits_for_it(_app: Applica
         raced.updates, 1,
         "granting what the role grants by then changes nothing"
     );
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn revoking_while_the_permission_is_synced_waits_for_it(_app: Application) -> laravel::Result<()> {
+    let Some(racing) = committing().await? else {
+        return Ok(());
+    };
+
+    let raced = racing.scope(async || race(Change::Sync, Change::Revoke).await).await?;
+
+    assert!(raced.met, "the second change never waited for the first");
+    raced.answer?;
+    assert_eq!(raced.granted, Vec::<Permission>::new());
+    assert_eq!(raced.updates, 2, "revoking what the sync gave takes it away again");
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn a_role_deleted_meanwhile_is_not_found_by_a_change_from_code(_app: Application) -> laravel::Result<()> {
+    let support = create!(Role { name: "Support" }).await?;
+    Role::query().filter(Role::id.eq(support.id)).delete().await?;
+
+    for change in [Change::Grant, Change::Revoke, Change::Sync] {
+        let refused = change.make(&support).await.err().map(|error| error.status().as_u16());
+        assert_eq!(refused, Some(404));
+    }
+    assert_eq!(Vec::from_iter(support.permissions().await?), Vec::<Permission>::new());
 
     Ok(())
 }

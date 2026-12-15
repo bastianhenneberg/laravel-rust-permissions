@@ -16,7 +16,8 @@ laravel_rust_support::messages! {
     GRANT_EXCEEDS_OWN = "You can only grant what you hold yourself.";
 
     /// The error on `permissions` when someone takes a permission from a role, or deletes a role, while they don't hold
-    /// what it loses.
+    /// what it loses; on `switched_off` when a deleted role would lose only permissions of switched-off groups they
+    /// don't hold.
     ///
     /// Translate it under `validation.permissions_taking_exceeds_own`, its name in [`MESSAGES`], not by
     /// this text, which may change in a patch release.
