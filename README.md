@@ -32,7 +32,7 @@ if user.has_permission(&VIEW_CONTACTS).await? {
 - Rust 1.99 or newer
 - `laravel-rust` 0.3 with a database driver
 - A `users` table with an `id`, which `user_roles` and `user_permissions` point to. PostgreSQL, MySQL 8.4, MariaDB 11.8 and SQLite are tested.
-- With `ui`: `laravel-rust-wayfinder` 0.3.2 or newer in the application, with its `WayfinderServiceProvider` registered, for the pages' types.
+- With `ui`: `laravel-rust-wayfinder` 0.3.5 or newer in the application, with its `WayfinderServiceProvider` registered, for the pages' types.
 
 | Feature | Default | What it does |
 | --- | --- | --- |
@@ -399,7 +399,7 @@ Giving and taking count the stored permissions of switched-off groups: someone w
 The pages' props are typed by the package now, as Rust structs `wayfinder:generate` writes as TypeScript, and the pages read them from `@/wayfinder/pages`. Without `ui` nothing changes but the version.
 
 1. Raise the version to `0.6`.
-2. With `ui`: add `laravel-rust-wayfinder` 0.3.2 or newer and register its `WayfinderServiceProvider`, if the application doesn't have it yet.
+2. With `ui`: add `laravel-rust-wayfinder` 0.3.5 or newer and register its `WayfinderServiceProvider`, if the application doesn't have it yet.
 3. Run `laravel permissions:ui`, then `laravel wayfinder:generate`. The command removes `resources/js/vendor/permissions/types.ts`: code of your own that imported `Permission` or `PermissionGroup` from it imports them from `@/wayfinder/pages`.
 
 ### From 0.4 to 0.5

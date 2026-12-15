@@ -58,7 +58,7 @@ ts-rs = { version = "12", optional = true }
 laravel-rust-support = "0.1.2"
 # The props of the pages as typed structs (MIT, ours, the companion of the framework's Inertia): `wayfinder:generate`
 # writes their TypeScript into the application, which the pages read. Only with the `ui` feature.
-laravel-rust-wayfinder = { version = "0.3.2", optional = true }
+laravel-rust-wayfinder = { version = "0.3.5", optional = true }
 
 [dev-dependencies]
 laravel-rust = { version = "0.3.0", default-features = false, features = [

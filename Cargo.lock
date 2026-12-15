@@ -2258,9 +2258,9 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-wayfinder"
-version = "0.3.2"
+version = "0.3.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "79ca5c5fd8b672eef567bc2fd0e365aeeecc9fb0127663477d60b8e9a55fb1b8"
+checksum = "c263428bcb621fc36f552970d2dbcef71495b2b40b0762f28e28a640359e8070"
 dependencies = [
  "icu_normalizer",
  "inventory",
@@ -2274,9 +2274,9 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-wayfinder-macros"
-version = "0.2.1"
+version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ec5f8dcfd62519b308b21dba8c8c7a74780141808f6be66dd4c89b8e2f3516f5"
+checksum = "af48724f63b7b0124bd50e56fb7ed877448726bfe5bf6411340b5ba76e839c46"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3484,7 +3484,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
