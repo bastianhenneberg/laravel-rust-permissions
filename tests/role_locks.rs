@@ -362,7 +362,8 @@ async fn what_a_role_grants_is_read_under_the_lock_of_its_row(_app: Application)
 }
 
 /// Fails unless what the role grants is first read after its row was locked, in the transaction that then runs
-/// `writing`. The lock reads the role's name and ends in `for update` where the database knows it; SQLite locks no rows.
+/// `writing`. The lock reads the role's name and ends in `for update` where the database knows it; SQLite locks no
+/// rows.
 fn assert_granted_read_under_lock(statements: &[String], writing: &str, driver: Driver) {
     let read = statements
         .iter()

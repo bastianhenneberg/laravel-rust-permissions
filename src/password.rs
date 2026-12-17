@@ -78,8 +78,8 @@ impl<C: PasswordConfirmation> AnyConfirmation for C {
     }
 }
 
-/// The application's password check, as [`confirm_passwords_with`](crate::PermissionsServiceProvider::confirm_passwords_with)
-/// set it.
+/// The application's password check, as
+/// [`confirm_passwords_with`](crate::PermissionsServiceProvider::confirm_passwords_with) set it.
 #[derive(Clone, Default)]
 pub(crate) struct Passwords(Option<Arc<dyn AnyConfirmation>>);
 

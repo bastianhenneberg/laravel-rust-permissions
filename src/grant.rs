@@ -15,8 +15,8 @@ use crate::{Catalog, HasPermissions, HolderTables, Permission, Role, holdings};
 /// Those of [switched-off](Catalog::switched_off) groups that the roles store count on both sides: they grant
 /// nothing now, but again once their group is on, so only who holds them may give them.
 ///
-/// A [system role](Role::is_system) grants the whole [`Catalog`]. Pass only what a change **adds**, so that keeping what someone already has needs nothing more. A super admin holds
-/// everything and may grant anything.
+/// A [system role](Role::is_system) grants the whole [`Catalog`]. Pass only what a change **adds**, so that keeping
+/// what someone already has needs nothing more. A super admin holds everything and may grant anything.
 ///
 /// The user pages and roles of this package check it; an application calls it wherever it assigns roles or
 /// permissions, such as when it sets up an account. Call it in the transaction that gives them, before

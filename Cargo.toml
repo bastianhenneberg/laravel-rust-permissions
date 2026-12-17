@@ -36,8 +36,8 @@ ignored-paths = ["database/migrations/*.rs", "tests/migrations/*.rs", "docs/doct
 [features]
 # The pages for managing roles, rendered with Inertia. Without it the same routes answer JSON.
 ui = ["laravel-rust/inertia", "dep:laravel-rust-wayfinder", "typescript"]
-# The TypeScript of the types an application's pages show, such as `Access`, through ts-rs: what laravel-rust-wayfinder's
-# `#[derive(Page)]` needs to type a page that passes them on.
+# The TypeScript of the types an application's pages show, such as `Access`, through ts-rs: what
+# laravel-rust-wayfinder's `#[derive(Page)]` needs to type a page that passes them on.
 typescript = ["dep:ts-rs"]
 
 [dependencies]
@@ -49,8 +49,8 @@ tracing = "0.1"
 # The skeletons of Unicode Technical Standard #39, to tell role names that look the same apart: the unicode-rs
 # crate rustc's `confusable_idents` lint uses, MIT/Apache-2.0. The framework has no confusables data.
 unicode-security = { version = "0.1.3", default-features = false }
-# Writes the TypeScript of the types pages show, only with the `typescript` feature (MIT, the most used Rust-to-TypeScript
-# crate, the one laravel-rust-wayfinder builds on).
+# Writes the TypeScript of the types pages show, only with the `typescript` feature (MIT, the most used
+# Rust-to-TypeScript crate, the one laravel-rust-wayfinder builds on).
 ts-rs = { version = "12", optional = true }
 # What the Laravel for Rust packages share (MIT, laravel-rust-support, with no dependency the framework doesn't bring):
 # the menu entry, the list of messages to translate, and with the `ui` feature `laravel permissions:ui` and

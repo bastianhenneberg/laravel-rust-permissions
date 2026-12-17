@@ -306,9 +306,9 @@ impl Role {
     ///
     /// # Errors
     ///
-    /// The error of `check`, else as [`delete_as`](Self::delete_as). The role form adds to an error on `permissions` the
-    /// permissions the role grants that the person deleting doesn't hold, as it does to the package's own: fail `check`
-    /// on another field when that list doesn't fit its message.
+    /// The error of `check`, else as [`delete_as`](Self::delete_as). The role form adds to an error on `permissions`
+    /// the permissions the role grants that the person deleting doesn't hold, as it does to the package's own: fail
+    /// `check` on another field when that list doesn't fit its message.
     pub async fn delete_as_checking(
         self,
         by: &impl HasPermissions,
