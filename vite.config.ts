@@ -2,7 +2,13 @@ import { defineConfig } from 'vite-plus';
 
 export default defineConfig({
     lint: {
-        ignorePatterns: ['target/**', 'resources/js/wayfinder/**'],
+        ignorePatterns: [
+            'target/**',
+            'resources/js/wayfinder/**',
+            // The framework's skills, copied as they come: the script that finds its docs prints the path.
+            '.agents/skills/**',
+            '.claude/skills/**',
+        ],
         // No leftovers: debug output, TODO notes and silenced checks without a reason.
         rules: {
             'no-console': 'error',
@@ -22,6 +28,8 @@ export default defineConfig({
             '**/*.md',
             'target/**',
             'skills-lock.json',
+            '.agents/skills/**',
+            '.claude/skills/**',
             'tests/fixtures/typescript.ts',
             'resources/js/wayfinder/**',
         ],

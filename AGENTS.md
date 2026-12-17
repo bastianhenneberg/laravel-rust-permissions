@@ -40,7 +40,7 @@ a headless core, the optional `ui` feature with the pages, one switch, the same 
 Load the relevant skill under `.agents/skills/` (Claude Code finds them through `.claude/skills`; `skills-lock.json`
 pins the ones installed with `npx skills add`):
 
-- `writing-laravel-rust-apps` — locating the version-matched framework docs (`scripts/docs-path.sh`), structure and
+- `writing-laravel-rust-apps` — locating the version-matched framework docs (`scripts/docs-path.mjs`), structure and
   Rust style. Never guess a Laravel for Rust API from Laravel for PHP.
 - `database-and-models`, `auth-and-authorization`, `validation-and-input`, `inertia-frontend`,
   `testing-laravel-rust-apps` — the framework parts this crate builds on.
