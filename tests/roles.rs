@@ -124,6 +124,30 @@ async fn only_users_who_may_manage_roles_get_in(app: Application) -> laravel::Re
     Ok(())
 }
 
+/// The right comes before the input: someone who may not manage roles learns nothing from what the form refuses.
+#[laravel::test(app = common::create)]
+async fn a_new_role_with_invalid_input_is_turned_away_before_its_input_is_read(
+    app: Application,
+) -> laravel::Result<()> {
+    let invalid = [("name", "Service"), ("permissions[]", "crm.contacts.export")];
+
+    app.post("/admin/roles").form(invalid).await.assert_unauthorized();
+    app.post("/admin/roles")
+        .acting_as(&User::named("Bob").await?)
+        .form(invalid)
+        .await
+        .assert_not_found();
+    app.post("/admin/roles")
+        .acting_as(&manager().await?)
+        .form(invalid)
+        .await
+        .assert_invalid_messages(&[("permissions", UNDECLARED)]);
+
+    assert_eq!(Role::query().count().await?, 0);
+
+    Ok(())
+}
+
 #[laravel::test(app = common::create)]
 async fn the_form_shows_the_declared_permissions_by_group(app: Application) -> laravel::Result<()> {
     let sales = create!(Role { name: "Sales" }).await?;
