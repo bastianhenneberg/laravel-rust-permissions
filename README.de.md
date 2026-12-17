@@ -30,9 +30,9 @@ if user.has_permission(&VIEW_CONTACTS).await? {
 ## Voraussetzungen
 
 - Rust 1.99 oder neuer
-- `laravel-rust` 0.3 mit einem Datenbanktreiber
+- `laravel-rust` 0.4 mit einem Datenbanktreiber
 - Eine Tabelle `users` mit `id`, auf die `user_roles` und `user_permissions` zeigen. Getestet sind PostgreSQL, MySQL 8.4, MariaDB 11.8 und SQLite.
-- Mit `ui`: `laravel-rust-wayfinder` 0.3.5 oder neuer in der Anwendung, mit angemeldetem `WayfinderServiceProvider`, für die Typen der Seiten.
+- Mit `ui`: `laravel-rust-wayfinder` 0.4 in der Anwendung, mit angemeldetem `WayfinderServiceProvider`, für die Typen der Seiten.
 
 | Feature | Standard | Was es tut |
 | --- | --- | --- |
@@ -382,6 +382,10 @@ Mit eingeschaltetem Feature gehört ts-rs zur öffentlichen API: Eine neue Haupt
 Nach `cargo update` mit `ui` `laravel permissions:ui` ausführen, damit die Seiten in `resources/js` zur neuen Version passen; `assert_ui_current` scheitert, bis das geschehen ist.
 
 Ab 0.2.2 bleiben zwei Rollen mit verwechselbaren Namen, die vorher gespeichert wurden, beide bestehen, aber keine lässt sich mehr unter ihrem Namen speichern: Das Speichern scheitert mit `NAME_TAKEN`, auch wenn sich nur ihre Rechte ändern. Benenne eine der beiden um, dann speichern beide wieder.
+
+### Von 0.8 auf 0.9
+
+Hebe zuerst die Anwendung auf laravel-rust 0.4, wie es dessen `docs/upgrade.md` beschreibt, und im selben Schritt diese Abhängigkeit auf `0.9`. Mit `ui` hebst du auch `laravel-rust-wayfinder` auf `0.4` und führst `laravel permissions:ui` aus, wie nach jedem Update. Sonst ändert sich nichts.
 
 ### Von 0.7 auf 0.8
 

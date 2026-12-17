@@ -30,9 +30,9 @@ if user.has_permission(&VIEW_CONTACTS).await? {
 ## Requirements
 
 - Rust 1.99 or newer
-- `laravel-rust` 0.3 with a database driver
+- `laravel-rust` 0.4 with a database driver
 - A `users` table with an `id`, which `user_roles` and `user_permissions` point to. PostgreSQL, MySQL 8.4, MariaDB 11.8 and SQLite are tested.
-- With `ui`: `laravel-rust-wayfinder` 0.3.5 or newer in the application, with its `WayfinderServiceProvider` registered, for the pages' types.
+- With `ui`: `laravel-rust-wayfinder` 0.4 in the application, with its `WayfinderServiceProvider` registered, for the pages' types.
 
 | Feature | Default | What it does |
 | --- | --- | --- |
@@ -381,6 +381,10 @@ ts-rs is part of the public API with this feature on: a new major version of ts-
 After `cargo update`, run `laravel permissions:ui` with `ui`, so the pages in `resources/js` match the new version; `assert_ui_current` fails until you do.
 
 From 0.2.2 on, two roles whose names look alike, saved before, both stay, but neither can be saved under its name any more: saving fails with `NAME_TAKEN`, even to change only what it grants. Rename one of the two, and both save again.
+
+### From 0.8 to 0.9
+
+Upgrade the application to laravel-rust 0.4 first, as its `docs/upgrade.md` describes, and raise this dependency to `0.9` in the same step. With `ui`, raise `laravel-rust-wayfinder` to `0.4` too and run `laravel permissions:ui`, as after every update. Nothing else changes.
 
 ### From 0.7 to 0.8
 

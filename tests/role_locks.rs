@@ -625,10 +625,10 @@ async fn a_role_deleted_after_it_was_loaded_is_unknown(_app: Application) -> lar
     db::table("roles").filter(col("id").eq(sales.id)).delete().await?;
 
     let giving = async |by: &User| {
-        db::transaction(async |_| {
+        Box::pin(db::transaction(async |_| {
             ensure_may_grant_to(by, &bob, &chosen, &[]).await?;
             bob.sync_roles(&chosen).await
-        })
+        }))
         .await
     };
     let unknown = [("roles".to_owned(), UNKNOWN_ROLE.to_owned())];

@@ -570,10 +570,10 @@ async fn the_application_checks_kept_permissions_of_any_change(_app: Application
     kept.ensure_still_held_by(&ada, &before).await?;
 
     // Refused inside a transaction, the change is undone, and so is what the request remembered of it.
-    let refused = laravel::db::transaction(async |_| {
+    let refused = Box::pin(laravel::db::transaction(async |_| {
         ada.sync_permissions(&[]).await?;
         kept.ensure_still_held_by(&ada, &before).await
-    })
+    }))
     .await;
     assert!(refused.is_err());
     assert!(ada.has_permission(&MANAGE_ROLES).await?);
