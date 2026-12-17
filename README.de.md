@@ -157,7 +157,7 @@ Ein Super-Admin hat jedes Recht, egal was seine Rollen sagen. Ohne Super-Admins 
     }
 ```
 
-Eine andere Art von Inhaber, etwa ein Dienstkonto, bringt zwei eigene Tabellen mit und gibt sie aus `holder_tables` zurück.
+Eine andere Art von Inhaber, etwa ein Dienstkonto, bringt zwei eigene Tabellen mit und gibt sie aus `holder_tables` zurück. Zwei gleichzeitige Änderungen an den Rollen oder Rechten eines Benutzers laufen nacheinander; auf MySQL und MariaDB gilt das für andere Inhaber-Arten nicht, weil das Paket ihre eigene Tabelle nicht kennt: Ändere einen solchen Inhaber immer nur von einer Stelle aus.
 
 ## 5. Was nur deine Anwendung weiß
 

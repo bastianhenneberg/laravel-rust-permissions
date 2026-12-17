@@ -157,7 +157,7 @@ A super admin holds every permission, whatever their roles say. Without one, lea
     }
 ```
 
-Another kind of holder, such as a service account, brings two tables of its own and returns them from `holder_tables`.
+Another kind of holder, such as a service account, brings two tables of its own and returns them from `holder_tables`. Two changes of a user's roles or permissions at the same moment run one after the other; on MySQL and MariaDB those of another kind of holder don't, as the package doesn't know its own table: change one such holder from one place at a time.
 
 ## 5. What only your application knows
 

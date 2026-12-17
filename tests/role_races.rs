@@ -1,20 +1,21 @@
-//! Two changes of one role at the same time, each in a transaction on a connection of its own, as two requests make
-//! them. A test's queries all run over one connection, in a transaction that never commits, so these run in a second
-//! application on the test's database, whose transactions commit; the test removes what they wrote. SQLite writes one
-//! transaction at a time: nothing races there.
+//! Two changes of one role, or of one holder's roles or permissions, at the same time, each in a transaction on a
+//! connection of its own, as two requests make them. A test's queries all run over one connection, in a transaction
+//! that never commits, so these run in a second application on the test's database, whose transactions commit; the
+//! test removes what they wrote. SQLite writes one transaction at a time: nothing races there.
 
 mod common;
 
+use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
-use common::{User, VIEW_CONTACTS};
+use common::{DELETE_CONTACTS, MANAGE_ROLES, User, VIEW_CONTACTS};
 use laravel::db::{self, Driver};
 use laravel::event;
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::task;
 use laravel_rust_permissions::events::RoleUpdated;
-use laravel_rust_permissions::{Permission, PermissionsServiceProvider, Role};
+use laravel_rust_permissions::{HasPermissions, Permission, PermissionsServiceProvider, Role, ensure_may_grant_to};
 
 #[derive(Clone, Copy)]
 enum Change {
@@ -209,4 +210,349 @@ async fn a_role_deleted_meanwhile_is_not_found_by_a_change_from_code(_app: Appli
     assert_eq!(Vec::from_iter(support.permissions().await?), Vec::<Permission>::new());
 
     Ok(())
+}
+
+/// A change of a holder's roles or direct permissions, of the roles named [`HOLDING`] or of permissions.
+#[derive(Clone, Copy)]
+enum HolderChange {
+    SyncRoles(&'static [&'static str]),
+    AssignRole(&'static str),
+    SyncPermissions(&'static [Permission]),
+    GivePermission(Permission),
+}
+
+impl HolderChange {
+    async fn make(self, holder: &User) -> laravel::Result<()> {
+        match self {
+            Self::SyncRoles(names) => holder.sync_roles(&holding(names).await?).await,
+            Self::AssignRole(name) => holder.assign_role(&holding(&[name]).await?[0]).await,
+            Self::SyncPermissions(permissions) => holder.sync_permissions(permissions).await,
+            Self::GivePermission(permission) => holder.give_permission(&permission).await,
+        }
+    }
+}
+
+/// The roles a holder's changes race with, their own names so that a run killed before it deleted them leaves nothing
+/// the next run doesn't clear.
+const HOLDING: [&str; 3] = ["Holding A", "Holding B", "Holding C"];
+
+async fn holding(names: &[&str]) -> laravel::Result<Vec<Role>> {
+    Role::query().filter(Role::name.is_in(names.to_vec())).get().await
+}
+
+/// What came of two changes of one holder at the same time.
+struct HolderRaced {
+    /// What the second change answered.
+    answer: laravel::Result<()>,
+    /// The names of the holder's roles once both are done.
+    roles: Vec<String>,
+    /// The holder's direct permissions once both are done.
+    permissions: Vec<Permission>,
+    /// Whether the second change came while the first held what it took, and waited for it.
+    met: bool,
+}
+
+/// Makes `first` in a transaction that stays open until `second`, made meanwhile, waits for it, then deletes the
+/// holder and the roles, whatever either of them answered.
+async fn race_for_holder(first: HolderChange, second: HolderChange) -> laravel::Result<HolderRaced> {
+    User::query().filter(User::name.eq(RACING)).delete().await?;
+    Role::query()
+        .filter(Role::name.is_in(HOLDING.to_vec()))
+        .delete()
+        .await?;
+    for name in HOLDING {
+        create!(Role { name }).await?;
+    }
+    let holder = User::named(RACING).await?;
+    let open = task::spawn({
+        let holder = holder.clone();
+        async move {
+            Box::pin(db::transaction(async |_| {
+                first.make(&holder).await?;
+                until_someone_waits().await
+            }))
+            .await
+        }
+    });
+    task::sleep(UNTIL_HELD).await;
+
+    let answer = task::spawn({
+        let holder = holder.clone();
+        async move { second.make(&holder).await }
+    })
+    .await;
+    let committed = open.await;
+    let roles = holder.roles().await?.into_iter().map(|role| role.name).collect();
+    let permissions = holder.direct_permissions().await?.into_iter().collect();
+    holder.delete().await?;
+    Role::query()
+        .filter(Role::name.is_in(HOLDING.to_vec()))
+        .delete()
+        .await?;
+
+    Ok(HolderRaced {
+        answer: answer?,
+        roles,
+        permissions,
+        met: committed??,
+    })
+}
+
+#[laravel::test(app = common::create)]
+async fn syncing_a_holders_roles_twice_at_once_gives_the_second_set(_app: Application) -> laravel::Result<()> {
+    let Some(racing) = committing().await? else {
+        return Ok(());
+    };
+
+    let raced = racing
+        .scope(async || {
+            race_for_holder(
+                HolderChange::SyncRoles(&["Holding A", "Holding B"]),
+                HolderChange::SyncRoles(&["Holding B", "Holding C"]),
+            )
+            .await
+        })
+        .await?;
+
+    assert!(raced.met, "the second change never waited for the first");
+    raced.answer?;
+    assert_eq!(raced.roles, ["Holding B", "Holding C"]);
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn syncing_a_holders_roles_while_one_is_assigned_keeps_it_once(_app: Application) -> laravel::Result<()> {
+    let Some(racing) = committing().await? else {
+        return Ok(());
+    };
+
+    let raced = racing
+        .scope(async || {
+            race_for_holder(
+                HolderChange::AssignRole("Holding A"),
+                HolderChange::SyncRoles(&["Holding A", "Holding B"]),
+            )
+            .await
+        })
+        .await?;
+
+    assert!(raced.met, "the second change never waited for the first");
+    raced.answer?;
+    assert_eq!(raced.roles, ["Holding A", "Holding B"]);
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn syncing_a_holders_permissions_twice_at_once_gives_the_second_set(_app: Application) -> laravel::Result<()> {
+    let Some(racing) = committing().await? else {
+        return Ok(());
+    };
+
+    let raced = racing
+        .scope(async || {
+            race_for_holder(
+                HolderChange::SyncPermissions(&[VIEW_CONTACTS, DELETE_CONTACTS]),
+                HolderChange::SyncPermissions(&[DELETE_CONTACTS, MANAGE_ROLES]),
+            )
+            .await
+        })
+        .await?;
+
+    assert!(raced.met, "the second change never waited for the first");
+    raced.answer?;
+    let mut expected = vec![DELETE_CONTACTS, MANAGE_ROLES];
+    expected.sort();
+    assert_eq!(raced.permissions, expected);
+
+    Ok(())
+}
+
+/// How many times new holders change their entries at once: a deadlock needs the changes to interleave, so one round
+/// could miss it.
+const ROUNDS: usize = 10;
+
+/// What each holder's transaction waits between its two changes, so that the others' come in between.
+const BETWEEN_CHANGES: Duration = Duration::from_millis(50);
+
+/// New holders without any entry yet, each giving itself a role and a permission in one transaction while the others
+/// give theirs: changes of different holders never wait for each other in a circle.
+#[laravel::test(app = common::create)]
+async fn new_holders_given_roles_and_permissions_at_once_dont_deadlock(_app: Application) -> laravel::Result<()> {
+    let Some(racing) = committing().await? else {
+        return Ok(());
+    };
+
+    racing
+        .scope(async || {
+            let names = ["Racing Ada", "Racing Bob", "Racing Cyd", "Racing Dee"];
+            User::query().filter(User::name.is_in(names.to_vec())).delete().await?;
+            Role::query()
+                .filter(Role::name.is_in(HOLDING.to_vec()))
+                .delete()
+                .await?;
+            for name in HOLDING {
+                create!(Role { name }).await?;
+            }
+
+            let mut failed = Vec::new();
+            for _ in 0..ROUNDS {
+                let mut holders = Vec::new();
+                let mut running = Vec::new();
+                for (turn, name) in names.into_iter().enumerate() {
+                    let role = HolderChange::AssignRole(HOLDING[turn % HOLDING.len()]);
+                    let permission = HolderChange::GivePermission(VIEW_CONTACTS);
+                    let (first, second) = if turn % 2 == 0 {
+                        (role, permission)
+                    } else {
+                        (permission, role)
+                    };
+                    let holder = User::named(name).await?;
+                    holders.push(holder.clone());
+                    running.push(task::spawn(async move {
+                        Box::pin(db::transaction(async |_| {
+                            first.make(&holder).await?;
+                            task::sleep(BETWEEN_CHANGES).await;
+                            second.make(&holder).await
+                        }))
+                        .await
+                    }));
+                }
+                for change in running {
+                    if let Err(error) = change.await? {
+                        failed.push(error.to_string());
+                    }
+                }
+                for holder in holders {
+                    holder.delete().await?;
+                }
+            }
+            Role::query()
+                .filter(Role::name.is_in(HOLDING.to_vec()))
+                .delete()
+                .await?;
+
+            assert!(
+                failed.is_empty(),
+                "{} of {} holders failed: {failed:?}",
+                failed.len(),
+                ROUNDS * names.len()
+            );
+
+            Ok(())
+        })
+        .await
+}
+
+/// How long the sync waits after its check, so that what another connection gives meanwhile is committed.
+const UNTIL_GIVEN: Duration = Duration::from_millis(500);
+
+/// What the holder holds once a sync that read them before is done.
+struct SyncedAfterReading {
+    answer: laravel::Result<()>,
+    roles: Vec<String>,
+    permissions: BTreeSet<Permission>,
+}
+
+/// Checks in a transaction that an admin may give a holder holding "Holding A" the role "Holding B" and the permission
+/// to view contacts, as `ensure_may_grant_to` asks, then syncs these. Between the check and the sync another
+/// connection commits `meanwhile` for the same holder.
+async fn sync_after_reading(meanwhile: [HolderChange; 2]) -> laravel::Result<SyncedAfterReading> {
+    User::query()
+        .filter(User::name.is_in(vec![RACING, "Racing admin"]))
+        .delete()
+        .await?;
+    Role::query()
+        .filter(Role::name.is_in(HOLDING.to_vec()))
+        .delete()
+        .await?;
+    for name in HOLDING {
+        create!(Role { name }).await?;
+    }
+    let holder = User::named(RACING).await?;
+    holder.sync_roles(&holding(&[HOLDING[0]]).await?).await?;
+    let admin = User {
+        is_super_admin: true,
+        ..create!(User {
+            name: "Racing admin",
+            password: "secret"
+        })
+        .await?
+    };
+    let given = holding(&[HOLDING[1]]).await?;
+
+    let syncing = task::spawn({
+        let holder = holder.clone();
+        async move {
+            Box::pin(db::transaction(async |_| {
+                ensure_may_grant_to(&admin, &holder, &given, &[VIEW_CONTACTS]).await?;
+                task::sleep(UNTIL_GIVEN).await;
+                holder.sync_roles(&given).await?;
+                holder.sync_permissions(&[VIEW_CONTACTS]).await
+            }))
+            .await
+        }
+    });
+    task::sleep(UNTIL_HELD).await;
+    for change in meanwhile {
+        change.make(&holder).await?;
+    }
+    let answer = syncing.await?;
+
+    let synced = SyncedAfterReading {
+        answer,
+        roles: holder.roles().await?.into_iter().map(|role| role.name).collect(),
+        permissions: holder.direct_permissions().await?,
+    };
+    holder.delete().await?;
+    User::query().filter(User::name.eq("Racing admin")).delete().await?;
+    Role::query()
+        .filter(Role::name.is_in(HOLDING.to_vec()))
+        .delete()
+        .await?;
+
+    Ok(synced)
+}
+
+/// A sync replaces what the holder holds when it runs, not what its transaction read before: entries given meanwhile
+/// go too. MariaDB may refuse the sync instead, as the rows changed since the transaction read them; then nothing
+/// changes, and nothing it should have taken stays behind unnoticed.
+#[laravel::test(app = common::create)]
+async fn a_sync_after_reading_the_holder_replaces_what_was_given_meanwhile(_app: Application) -> laravel::Result<()> {
+    let Some(racing) = committing().await? else {
+        return Ok(());
+    };
+
+    racing
+        .scope(async || {
+            for meanwhile in [
+                [
+                    HolderChange::AssignRole(HOLDING[2]),
+                    HolderChange::GivePermission(DELETE_CONTACTS),
+                ],
+                [
+                    HolderChange::AssignRole(HOLDING[1]),
+                    HolderChange::GivePermission(VIEW_CONTACTS),
+                ],
+            ] {
+                let synced = sync_after_reading(meanwhile).await?;
+                match synced.answer {
+                    Ok(()) => {
+                        assert_eq!(synced.roles, [HOLDING[1]]);
+                        assert_eq!(synced.permissions, BTreeSet::from([VIEW_CONTACTS]));
+                    }
+                    Err(error) => {
+                        assert!(
+                            error.to_string().contains("Record has changed since last read"),
+                            "{error}"
+                        );
+                        assert_eq!(db::default_connection()?.driver(), Driver::MariaDb);
+                    }
+                }
+            }
+
+            Ok(())
+        })
+        .await
 }

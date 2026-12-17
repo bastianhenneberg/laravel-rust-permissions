@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use laravel::auth::Authenticatable;
-use laravel::db::{self, Values, col};
+use laravel::db::{self, Driver, Values, col};
 
 use crate::events::{DirectPermissionsChanged, RolesChanged};
 use crate::{Catalog, Permission, Role, holdings};
@@ -9,7 +9,8 @@ use crate::{Catalog, Permission, Role, holdings};
 /// Where a kind of holder keeps its roles and its direct permissions: two tables keyed by the holder.
 ///
 /// Users keep theirs in `user_roles` and `user_permissions`. Another kind of holder, such as a service account,
-/// brings its own two tables with a foreign key to it, so deleting the holder deletes its entries too.
+/// brings its own two tables with a foreign key to it, so deleting the holder deletes its entries too. On MySQL and
+/// MariaDB two changes of such a holder at the same moment aren't held apart, as these tables don't name its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct HolderTables {
     /// The table pairing the holder with roles: `key` and `role_id`, a foreign key to `roles`. Changing a role
@@ -141,12 +142,22 @@ pub trait HasPermissions: Sync {
     }
 
     /// Give the holder a role. Assigning twice keeps one entry.
+    ///
+    /// Holds the role's row first, as [`sync_roles`](Self::sync_roles) does, so that changing the role meanwhile
+    /// waits. Fails on `roles` with [`UNKNOWN_ROLE`](crate::UNKNOWN_ROLE) when the role was deleted since it was
+    /// loaded.
+    ///
+    /// On MySQL and MariaDB it may fail on a deadlock when your transaction already changed or locked the user's row,
+    /// another gives the same user this role and a third changes the role, all at the same moment: the failed one
+    /// changes nothing, and [`db::transaction_with_attempts`] repeats it.
     fn assign_role(&self, role: &Role) -> impl Future<Output = laravel::Result<()>> + Send {
         async move {
             let tables = self.holder_tables();
             let id = self.permission_holder_id();
 
             db::transaction(async |_| {
+                Role::hold_for_giving([role.id]).await?;
+                lock_holder(tables, id).await?;
                 let before = role_names(self).await?;
                 db::table(tables.roles)
                     .insert_or_ignore(Values::new().set(tables.key, id).set("role_id", role.id))
@@ -164,11 +175,13 @@ pub trait HasPermissions: Sync {
     fn remove_role(&self, role: &Role) -> impl Future<Output = laravel::Result<()>> + Send {
         async move {
             let tables = self.holder_tables();
+            let id = self.permission_holder_id();
 
             db::transaction(async |_| {
+                lock_holder(tables, id).await?;
                 let before = role_names(self).await?;
                 db::table(tables.roles)
-                    .filter(col(tables.key).eq(self.permission_holder_id()) & col("role_id").eq(role.id))
+                    .filter(col(tables.key).eq(id) & col("role_id").eq(role.id))
                     .delete()
                     .await?;
                 roles_changed(self, before).await
@@ -185,6 +198,11 @@ pub trait HasPermissions: Sync {
     /// Holds the rows of these roles until the transaction ends, before it touches the holder's own: changing or
     /// deleting one of them meanwhile waits, and the role pages see the new holder when they ask whether anyone holds
     /// it.
+    ///
+    /// On MySQL and MariaDB, syncs of different holders without any entry yet may fail on a deadlock when they run at
+    /// the same moment, and so may one whose transaction already changed or locked the user's row while others give
+    /// them one of these roles and change it (see [`assign_role`](Self::assign_role)): the failed one changes nothing,
+    /// and [`db::transaction_with_attempts`] repeats it.
     fn sync_roles(&self, roles: &[Role]) -> impl Future<Output = laravel::Result<()>> + Send {
         async move {
             let tables = self.holder_tables();
@@ -193,6 +211,7 @@ pub trait HasPermissions: Sync {
 
             db::transaction(async |_| {
                 Role::hold_for_giving(role_ids.iter().copied()).await?;
+                lock_holder(tables, id).await?;
                 let before = role_names(self).await?;
                 db::table(tables.roles).filter(col(tables.key).eq(id)).delete().await?;
                 if !role_ids.is_empty() {
@@ -219,6 +238,7 @@ pub trait HasPermissions: Sync {
             let id = self.permission_holder_id();
 
             db::transaction(async |_| {
+                lock_holder(tables, id).await?;
                 let before = self.direct_permissions().await?;
                 db::table(tables.permissions)
                     .insert_or_ignore(Values::new().set(tables.key, id).set("permission", permission.name()))
@@ -236,11 +256,13 @@ pub trait HasPermissions: Sync {
     fn revoke_permission(&self, permission: &Permission) -> impl Future<Output = laravel::Result<()>> + Send {
         async move {
             let tables = self.holder_tables();
+            let id = self.permission_holder_id();
 
             db::transaction(async |_| {
+                lock_holder(tables, id).await?;
                 let before = self.direct_permissions().await?;
                 db::table(tables.permissions)
-                    .filter(col(tables.key).eq(self.permission_holder_id()) & col("permission").eq(permission.name()))
+                    .filter(col(tables.key).eq(id) & col("permission").eq(permission.name()))
                     .delete()
                     .await?;
                 direct_permissions_changed(self, before).await
@@ -254,6 +276,9 @@ pub trait HasPermissions: Sync {
 
     /// Replace the holder's direct permissions with exactly these, all or nothing. Those of a
     /// [switched-off](crate::Catalog::switched_off) group stay stored.
+    ///
+    /// On MySQL and MariaDB, syncs of different holders without any entry yet may fail on a deadlock when they run at
+    /// the same moment: the failed one changes nothing, and [`db::transaction_with_attempts`] repeats it.
     fn sync_permissions(&self, permissions: &[Permission]) -> impl Future<Output = laravel::Result<()>> + Send {
         async move {
             let tables = self.holder_tables();
@@ -262,6 +287,7 @@ pub trait HasPermissions: Sync {
             let kept = laravel::resolve::<Catalog>().await?.kept_beside(&names);
 
             db::transaction(async |_| {
+                lock_holder(tables, id).await?;
                 let before = self.direct_permissions().await?;
                 db::table(tables.permissions)
                     .filter(col(tables.key).eq(id) & col("permission").is_not_in(kept))
@@ -374,6 +400,53 @@ pub(crate) async fn direct_permission_names<H: HasPermissions + ?Sized>(holder: 
         .filter(col(tables.key).eq(holder.permission_holder_id()))
         .pluck("permission")
         .await
+}
+
+/// The first key of every holder's advisory lock on PostgreSQL: "perm" in ASCII, which no other lock of the
+/// package uses.
+const HOLDER_LOCKS: i32 = 0x7065_726d;
+
+/// Holds the holder until the transaction ends, before anything reads their entries: of two changes of one holder's
+/// roles or permissions at the same moment, the second waits, then reads and replaces what the first wrote. Without
+/// it, two syncs that give the same entry would both insert it, and the second would fail on the table's unique index,
+/// or on MariaDB on the rows that changed since it read them.
+///
+/// On PostgreSQL a transaction-level advisory lock, as locking the holder's rows wouldn't hold back an insert. It takes
+/// the form with two keys, which PostgreSQL keeps apart from the single keys that role changes and other packages
+/// lock: [`HOLDER_LOCKS`] and a hash of the holder's table of roles and their key, so two holders rarely share one, and
+/// then one merely waits.
+///
+/// On MySQL and MariaDB a user's row in `users`, locked for update by its primary key: it is there before their first
+/// entry, and its lock holds back no other row, not even the gap where another user's entries go. No change of a
+/// role locks it, and it is no row of the holder tables, so the order [`Role::lock_for_change`] keeps, role rows before
+/// holder tables, still holds. Another kind of holder names only its two tables, not its own, so changes of one of
+/// them aren't held apart there, as before: two at the very same moment may fail.
+///
+/// One case can still deadlock there: the application's own transaction has already changed or locked the user's row
+/// and then gives them a role, while another gives the same user that role and a third changes the role. The database
+/// aborts one of the three; nothing of it is written, and [`db::transaction_with_attempts`] repeats it.
+///
+/// SQLite writes one transaction at a time.
+async fn lock_holder(tables: HolderTables, id: i64) -> laravel::Result<()> {
+    match db::default_connection()?.driver() {
+        Driver::Postgres => {
+            let lock = format!("{}:{id}", tables.roles);
+            db::query!("SELECT pg_advisory_xact_lock({HOLDER_LOCKS}, hashtext({lock}::text))")
+                .statement()
+                .await?;
+        }
+        Driver::Sqlite => {}
+        _ if tables == HolderTables::USERS => {
+            db::table("users")
+                .filter(col("id").eq(id))
+                .lock_for_update()
+                .pluck::<i64>("id")
+                .await?;
+        }
+        _ => {}
+    }
+
+    Ok(())
 }
 
 /// The names of the roles `holder` holds, sorted.

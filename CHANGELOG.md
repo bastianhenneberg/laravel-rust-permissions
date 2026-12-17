@@ -4,6 +4,28 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+
+- Two changes of one holder's roles or direct permissions at the same moment run one after the other: two
+  `sync_roles` or `sync_permissions` that gave the same entry, or one of them beside an `assign_role` or
+  `give_permission`, failed with `500` on the holder table's unique index, on MariaDB on the rows that changed since
+  the second one read them. On MySQL and MariaDB this holds for users, whose row in `users` the change locks; another
+  kind of holder names only its two tables, so two changes of one of them at the same moment may still fail there,
+  as before.
+- On MySQL and MariaDB, `sync_roles` or `sync_permissions` of different holders without any entry yet may still fail
+  on a deadlock when they run at the same moment, as before: a sync deletes what the holder holds when it runs, and
+  on an empty holder that locks the gap where other holders' entries go. Such a failure changes nothing and can be
+  repeated: run the sync in `db::transaction_with_attempts`.
+- `assign_role` holds the role's row before the holder, as `sync_roles` does, so that it and a change of the role at
+  the same moment don't wait on each other in a circle. It fails on `roles` with `UNKNOWN_ROLE` when the role was
+  deleted since it was loaded, as `sync_roles` does, instead of on the holder table's foreign key.
+  On MySQL and MariaDB one case now ends in a deadlock where 0.9.0 went through on MySQL: the application's own
+  transaction has already changed or locked the user's row and then gives them a role, while another gives the same
+  user that role and a third changes the role. The database aborts one of the three, which changes nothing: run it in
+  `db::transaction_with_attempts`.
+
 ## 0.9.0 – 2026-12-17
 
 The package runs on `laravel-rust` 0.4, which closes several request and WebSocket memory amplification paths.
