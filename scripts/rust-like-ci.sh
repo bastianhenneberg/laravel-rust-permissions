@@ -5,8 +5,8 @@
 # 1.101.0` tries another version, as before raising .github/rust-version. Run it on a clean checkout: `cargo package`
 # refuses uncommitted changes.
 #
-# Downloads and builds are kept in ~/.cache/laravel-rust-permissions-ci/<version>, owned by you; delete the folder to free
-# the space. The databases and their network are removed at the end.
+# Downloads and builds are kept in ~/.cache/laravel-rust-permissions-ci/<version>, owned by you; delete the folder to
+# free the space. The databases and their network are removed at the end.
 set -euo pipefail
 
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)

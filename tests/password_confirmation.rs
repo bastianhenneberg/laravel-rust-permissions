@@ -190,7 +190,13 @@ async fn held_by_a_robot() -> laravel::Result<Role> {
 async fn a_role_only_another_kind_of_holder_holds_takes_the_password_too(app: Application) -> laravel::Result<()> {
     let ada = admin().await?;
     let machines = held_by_a_robot().await?;
-    let granting = |password: Option<&str>| json!({ "name": "Machines", "permissions": ["crm.contacts.view"], "current_password": password });
+    let granting = |password: Option<&str>| {
+        json!({
+            "name": "Machines",
+            "permissions": ["crm.contacts.view"],
+            "current_password": password,
+        })
+    };
 
     app.put(format!("/admin/roles/{}", machines.id))
         .acting_as(&ada)
