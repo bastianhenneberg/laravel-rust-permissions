@@ -449,7 +449,7 @@ async fn giving_roles_locks_them_before_the_holders_rows(_app: Application) -> l
     let position = |found: &dyn Fn(&str) -> bool| statements.iter().position(|statement| found(statement));
     let begin = position(&|statement| statement == "begin");
     let lock = position(&|statement| {
-        statement.starts_with(r#"select "id" from "roles" where "id" in ("#) && statement.ends_with(" for share")
+        statement.starts_with(r#"select "is_system" from "roles" where "id" in ("#) && statement.ends_with(" for share")
     });
     let cleared = position(&|statement| statement.starts_with(r#"delete from "user_roles""#));
     match (begin, lock, cleared) {
@@ -478,7 +478,7 @@ async fn checking_what_roles_grant_holds_them_until_they_are_given(_app: Applica
     let position = |found: &dyn Fn(&str) -> bool| statements.iter().position(|statement| found(statement));
     let begin = position(&|statement| statement == "begin");
     let lock = position(&|statement| {
-        statement.starts_with(r#"select "id" from "roles" where "id" in ("#) && statement.ends_with(" for share")
+        statement.starts_with(r#"select "is_system" from "roles" where "id" in ("#) && statement.ends_with(" for share")
     });
     let read = position(&|statement| statement.contains(r#"from "role_permissions""#));
     let commit = position(&|statement| statement == "commit");
@@ -565,7 +565,7 @@ async fn creating_or_renaming_a_role_reads_the_names_under_a_lock(app: Applicati
 fn roles_held_in_the_transaction(statements: &[String]) -> bool {
     let begin = statements.iter().position(|statement| statement == "begin");
     let lock = statements.iter().position(|statement| {
-        statement.starts_with(r#"select "id" from "roles" where "id" in ("#) && statement.ends_with(" for share")
+        statement.starts_with(r#"select "is_system" from "roles" where "id" in ("#) && statement.ends_with(" for share")
     });
     let commit = statements.iter().position(|statement| statement == "commit");
 

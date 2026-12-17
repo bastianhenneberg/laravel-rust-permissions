@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## Unreleased
 
+### Security
+
+- A role checked for giving can no longer gain a permission before it is given. `ensure_may_grant` and the
+  changes that give roles hold the roles' rows for share, but read only their `id`; with few roles, MySQL answered
+  that from the index on `name`, locked only the index, and a grant to one of the roles went through in between, so
+  the holder got a permission nobody had checked. They now read a column outside every index, which locks the row.
+  MariaDB and PostgreSQL weren't affected in our measurements, MariaDB only because its optimizer chose the primary
+  key.
+
 ### Fixed
 
 - Two changes of one holder's roles or direct permissions at the same moment run one after the other: two

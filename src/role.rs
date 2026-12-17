@@ -569,10 +569,12 @@ impl Role {
             return Ok(());
         }
 
+        // A column in no index: reading only `id`, MySQL may answer from the index on `name`, which holds `id` too, and
+        // lock only that index, leaving the row free to change. For update would make all who give a role wait in turn.
         let held = db::table("roles")
             .filter(col("id").is_in(ids.iter().copied().collect::<Vec<_>>()))
             .shared_lock()
-            .pluck::<i64>("id")
+            .pluck::<bool>("is_system")
             .await?;
         if held.len() < ids.len() {
             invalid!(roles => UNKNOWN_ROLE);

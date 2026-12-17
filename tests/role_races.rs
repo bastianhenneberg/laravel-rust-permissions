@@ -15,7 +15,9 @@ use laravel::model::create;
 use laravel::prelude::*;
 use laravel::task;
 use laravel_rust_permissions::events::RoleUpdated;
-use laravel_rust_permissions::{HasPermissions, Permission, PermissionsServiceProvider, Role, ensure_may_grant_to};
+use laravel_rust_permissions::{
+    HasPermissions, Permission, PermissionsServiceProvider, Role, ensure_may_grant, ensure_may_grant_to,
+};
 
 #[derive(Clone, Copy)]
 enum Change {
@@ -551,6 +553,62 @@ async fn a_sync_after_reading_the_holder_replaces_what_was_given_meanwhile(_app:
                     }
                 }
             }
+
+            Ok(())
+        })
+        .await
+}
+
+/// Checks in a transaction that an admin may give two roles, as `ensure_may_grant` asks, then holds the transaction
+/// until a grant to one of them waits for it. With only two roles and fresh statistics, MySQL reads them through the
+/// index on their names, which locks the index but not the rows, unless a column outside it is read.
+#[laravel::test(app = common::create)]
+async fn a_role_checked_for_giving_gains_no_permission_before_it_is_given(_app: Application) -> laravel::Result<()> {
+    let Some(racing) = committing().await? else {
+        return Ok(());
+    };
+
+    racing
+        .scope(async || {
+            User::query().filter(User::name.eq("Racing admin")).delete().await?;
+            Role::query()
+                .filter(Role::name.is_in(HOLDING.to_vec()))
+                .delete()
+                .await?;
+            let mut roles = Vec::new();
+            for name in &HOLDING[..2] {
+                roles.push(create!(Role { name: *name }).await?);
+            }
+            if db::default_connection()?.driver() != Driver::Postgres {
+                db::query!("ANALYZE TABLE roles").statement().await?;
+            }
+            let admin = User {
+                is_super_admin: true,
+                ..User::named("Racing admin").await?
+            };
+
+            let checking = task::spawn({
+                let roles = roles.clone();
+                async move {
+                    Box::pin(db::transaction(async |_| {
+                        ensure_may_grant(&admin, &roles, &[]).await?;
+                        until_someone_waits().await
+                    }))
+                    .await
+                }
+            });
+            task::sleep(UNTIL_HELD).await;
+            let granted = roles[1].grant(&DELETE_CONTACTS).await;
+            let met = checking.await??;
+
+            User::query().filter(User::name.eq("Racing admin")).delete().await?;
+            Role::query()
+                .filter(Role::name.is_in(HOLDING.to_vec()))
+                .delete()
+                .await?;
+
+            granted?;
+            assert!(met, "the role was changed while it was held for giving");
 
             Ok(())
         })
