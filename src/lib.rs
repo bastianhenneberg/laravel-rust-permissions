@@ -1,9 +1,12 @@
 //! Roles and permissions for Laravel for Rust applications.
 //!
-//! Early release: the API may still change before 1.0. Versions follow semver, so a change that breaks your code
-//! comes with a new minor version (0.x) and a note in CHANGELOG.md. It is already in use in a real application.
-//! Report vulnerabilities privately as described in [SECURITY.md].
+//! This is a community package. It is not made, maintained or endorsed by Laravel.
 //!
+//! Early and moving with Laravel for Rust (0.x). A minor version can break your code; every break is listed in the
+//! [CHANGELOG] with the steps to upgrade. Security fixes go to the latest minor version: report a vulnerability
+//! privately as described in [SECURITY.md].
+//!
+//! [CHANGELOG]: https://github.com/bastianhenneberg/laravel-rust-permissions/blob/main/CHANGELOG.md
 //! [SECURITY.md]: https://github.com/bastianhenneberg/laravel-rust-permissions/blob/main/SECURITY.md
 //!
 //! Permissions are declared in code, roles live in the database. A user holds
@@ -14,6 +17,10 @@
 //! given. Nor does anyone take away what they don't hold: roles refuse to lose a permission the person changing or
 //! deleting them doesn't hold, and [`may_change`] tells whether someone may change an account at all, which holds
 //! nothing more than they do, and [`held_beyond`] what stands in the way. A super admin holds everything.
+//!
+//! The sections below set the package up step by step and then show what it offers, in detail.
+//!
+#![doc = include_str!("../docs/guide.md")]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![warn(
     missing_docs,
@@ -89,7 +96,7 @@ pub struct PermissionsServiceProvider {
 
 impl PermissionsServiceProvider {
     /// The provider for an application whose users are of type `U` and that declares these permissions. The role
-    /// routes ask `U` who sends a request, and refuse a guest with `401`.
+    /// routes ask `U` who sends a request; a guest is sent to the login page, or gets `401` as JSON.
     ///
     /// ```no_run
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/doctests/holder.rs"));

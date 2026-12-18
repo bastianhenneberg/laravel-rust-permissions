@@ -453,7 +453,7 @@ Who changes roles, and what anyone holds, is in the types now: a request can't b
 
 ### Updating from 0.2
 
-`cargo update` stays within 0.2. Raise the version in `Cargo.toml` to `0.3`; the compiler shows most of the rest. It doesn't show that JSON of `permissions()` lists objects instead of names, nor what a request without `permissions`, or with `null`, gets now. The README has the steps in English and German.
+`cargo update` stays within 0.2. Raise the version in `Cargo.toml` to `0.3`; the compiler shows most of the rest. It doesn't show that JSON of `permissions()` lists objects instead of names, nor what a request without `permissions`, or with `null`, gets now. UPGRADING.md has the steps.
 
 ## 0.2.2 – 2026-12-05
 
@@ -502,7 +502,7 @@ Changing what anyone may do through a role takes the password of whoever changes
 
 ### Updating from 0.1
 
-`cargo update` stays within 0.1. Raise the version in `Cargo.toml` to `0.2`, register `.confirm_passwords_with(..)` (and `.other_holders([..])` for other kinds of holders), translate `permissions_password_required`, and with `ui` run `laravel permissions:ui`. The README has the steps in English and German.
+`cargo update` stays within 0.1. Raise the version in `Cargo.toml` to `0.2`, register `.confirm_passwords_with(..)` (and `.other_holders([..])` for other kinds of holders), translate `permissions_password_required`, and with `ui` run `laravel permissions:ui`. UPGRADING.md has the steps.
 
 ## 0.1.1 – 2026-12-05
 
