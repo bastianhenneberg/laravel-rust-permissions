@@ -16,6 +16,13 @@ All notable changes to this project are documented here. The format follows
   holder at the same moment now comes before the check or after the giving. Call it as the README shows, in the
   transaction that gives, before `sync_roles`; the package's own pages do.
 
+### Fixed
+
+- On MySQL and MariaDB a change of a user's roles or permissions answers `404` when the user was deleted while it
+  waited for the user's row, and writes nothing. Before, it wrote an entry for a user that was gone, or failed with
+  `500` where the holder table has a foreign key. PostgreSQL holds the user with an advisory lock, which reads no row,
+  so there the change behaves as before.
+
 ## 0.9.1 – 2026-12-17
 
 ### Security

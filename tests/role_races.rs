@@ -749,3 +749,55 @@ async fn a_role_checked_for_giving_gains_no_permission_before_it_is_given(_app: 
         })
         .await
 }
+
+/// A user deleted while a role is given to them, in a transaction that stays open until the giving waits for it: on
+/// MySQL and MariaDB, where the giving holds the user's row, it finds the row gone and answers `404`, writing nothing.
+/// Before, it took the empty lock for held and wrote an entry for a user that was gone, or failed with `500` where the
+/// holder table has a foreign key.
+#[laravel::test(app = common::create)]
+async fn giving_a_role_to_a_user_deleted_meanwhile_answers_not_found(_app: Application) -> laravel::Result<()> {
+    let Some(racing) = committing().await? else {
+        return Ok(());
+    };
+    if db::default_connection()?.driver() == Driver::Postgres {
+        writeln!(
+            std::io::stderr(),
+            "skipped giving_a_role_to_a_user_deleted_meanwhile_answers_not_found: Postgres holds no user's row"
+        )?;
+        return Ok(());
+    }
+
+    racing
+        .scope(async || {
+            User::query().filter(User::name.eq(RACING)).delete().await?;
+            Role::query().filter(Role::name.eq(HOLDING[0])).delete().await?;
+            let role = create!(Role { name: HOLDING[0] }).await?;
+            let holder = User::named(RACING).await?;
+
+            let deleting = task::spawn({
+                let holder = holder.clone();
+                async move {
+                    Box::pin(db::transaction(async |_| {
+                        User::query().filter(User::id.eq(holder.id)).delete().await?;
+                        until_someone_waits().await
+                    }))
+                    .await
+                }
+            });
+            task::sleep(UNTIL_HELD).await;
+            let given = holder.assign_role(&role).await;
+            let met = deleting.await??;
+
+            let entries = db::table("user_roles")
+                .filter(db::col("user_id").eq(holder.id))
+                .count()
+                .await?;
+            role.delete().await?;
+            assert!(met, "the giving came while the user was being deleted");
+            assert_eq!(given.map_err(|error| error.status().as_u16()), Err(404));
+            assert_eq!(entries, 0);
+
+            Ok(())
+        })
+        .await
+}

@@ -420,7 +420,8 @@ const HOLDER_LOCKS: i32 = 0x7065_726d;
 /// entry, and its lock holds back no other row, not even the gap where another user's entries go. No change of a
 /// role locks it, and it is no row of the holder tables, so the order [`Role::lock_for_change`] keeps, role rows before
 /// holder tables, still holds. Another kind of holder names only its two tables, not its own, so changes of one of
-/// them aren't held apart there, as before: two at the very same moment may fail.
+/// them aren't held apart there, as before: two at the very same moment may fail. A user whose row is gone, such as
+/// one deleted while the change waited for it, answers `404`, and the change writes nothing.
 ///
 /// One case can still deadlock there: the application's own transaction has already changed or locked the user's row
 /// and then gives them a role, while another gives the same user that role and a third changes the role. The database
@@ -437,11 +438,14 @@ pub(crate) async fn lock_holder(tables: HolderTables, id: i64) -> laravel::Resul
         }
         Driver::Sqlite => {}
         _ if tables == HolderTables::USERS => {
-            db::table("users")
+            let held = db::table("users")
                 .filter(col("id").eq(id))
                 .lock_for_update()
                 .pluck::<i64>("id")
                 .await?;
+            if held.is_empty() {
+                return Err(laravel::abort(404));
+            }
         }
         _ => {}
     }
