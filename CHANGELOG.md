@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.9.3 – 2026-12-18
+
+### Documentation
+
+- The README is short: what the package does, a quick start, when to take spatie-laravel-permission instead, its status
+  and a screenshot, with a note at the top that this is a community package, not made by Laravel. The reference moved to
+  the guide on docs.rs (`docs/guide.md`, the crate documentation), whose examples compile as doctests; the steps for an
+  update are in [UPGRADING.md](UPGRADING.md).
+- The crate metadata links the documentation and says it is a community package.
+- The quick start first names what the package needs, with Laravel for Rust 0.4 and Rust 1.99, and its steps run in
+  the order shown.
+
 ## 0.9.2 – 2026-12-18
 
 ### Security
@@ -13,8 +25,9 @@ All notable changes to this project are documented here. The format follows
   kept, so it was given back without checking that the admin holds what it grants. On MySQL the sync then read the
   roles as its transaction first saw them, found them unchanged and dispatched no `RolesChanged`, so an audit log
   missed the change; on MariaDB it failed with `500` (1020, "Record has changed since last read"). A change of the
-  holder at the same moment now comes before the check or after the giving. Call it as the README shows, in the
-  transaction that gives, before `sync_roles`; the package's own pages do.
+  holder at the same moment now comes before the check or after the giving. Call it as the guide shows under
+  [Giving and taking](https://docs.rs/laravel-rust-permissions/latest/laravel_rust_permissions/#giving-and-taking), in
+  the transaction that gives, before `sync_roles`; the package's own pages do.
 
 ### Fixed
 
@@ -309,12 +322,12 @@ The package runs on laravel-rust 0.3, whose own database drivers replace sqlx.
 ### Changed
 
 - Requires laravel-rust 0.3.
-- `laravel permissions:ui` and `assert_ui_current` come from `laravel-rust-support`, which all Laravel for Rust
-  packages share, with the same messages. Where they differ: a file the command can't write, read or remove is an
-  error line and exit code 1, as a missing component is, instead of failing the command; a file where the command
-  needs a folder is named as in the way, instead of failing with "Not a directory"; a package folder that can't be
-  read fails `assert_ui_current`, where it was passed over; a page reached through a symbolic link counts as
-  outdated, as the command won't write through it.
+- `laravel permissions:ui` and `assert_ui_current` come from `laravel-rust-support`, which all of this author's packages
+  share, with the same messages. Where they differ: a file the command can't write, read or remove is an error line and
+  exit code 1, as a missing component is, instead of failing the command; a file where the command needs a folder is
+  named as in the way, instead of failing with "Not a directory"; a package folder that can't be read fails
+  `assert_ui_current`, where it was passed over; a page reached through a symbolic link counts as outdated, as the
+  command won't write through it.
 
 ### Semver
 
