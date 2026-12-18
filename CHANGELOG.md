@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Security
+
+- `ensure_may_grant_to` holds the holder, after the roles and as the holder's changes do, before it reads what the
+  holder has. Before, it read the holder unheld: a role another admin was taking away at the same moment counted as
+  kept, so it was given back without checking that the admin holds what it grants. On MySQL the sync then read the
+  roles as its transaction first saw them, found them unchanged and dispatched no `RolesChanged`, so an audit log
+  missed the change; on MariaDB it failed with `500` (1020, "Record has changed since last read"). A change of the
+  holder at the same moment now comes before the check or after the giving. Call it as the README shows, in the
+  transaction that gives, before `sync_roles`; the package's own pages do.
+
 ## 0.9.1 – 2026-12-17
 
 ### Security

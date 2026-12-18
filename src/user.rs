@@ -427,7 +427,7 @@ const HOLDER_LOCKS: i32 = 0x7065_726d;
 /// aborts one of the three; nothing of it is written, and [`db::transaction_with_attempts`] repeats it.
 ///
 /// SQLite writes one transaction at a time.
-async fn lock_holder(tables: HolderTables, id: i64) -> laravel::Result<()> {
+pub(crate) async fn lock_holder(tables: HolderTables, id: i64) -> laravel::Result<()> {
     match db::default_connection()?.driver() {
         Driver::Postgres => {
             let lock = format!("{}:{id}", tables.roles);

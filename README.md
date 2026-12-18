@@ -254,7 +254,7 @@ These change what they are told to. Where a person decides, check first that the
 
 The permissions of a [switched-off](#2-register-the-provider) group count here too, on both sides: they grant nothing now, but again once the group is on. So only who holds one, through a role or directly, gives a role that stores it, deletes such a role or changes someone who holds it. The forms show them ticked and locked under "Switched off".
 
-Check and give in one transaction, the check first. `ensure_may_grant` holds the roles it is given until that transaction ends, whoever gives them, so nobody changes or deletes one of them between the check and the giving; a role deleted since you loaded it fails with `UNKNOWN_ROLE` on `roles`, as `sync_roles` does; outside it, the check reads a state the role may have left by the time you give it:
+Check and give in one transaction, the check first. `ensure_may_grant` holds the roles it is given until that transaction ends, whoever gives them, so nobody changes or deletes one of them between the check and the giving; a role deleted since you loaded it fails with `UNKNOWN_ROLE` on `roles`, as `sync_roles` does. `ensure_may_grant_to` holds the holder as well, as its changes do, before it reads what the holder has: a change of the holder at the same moment comes before the check or after the giving. Outside the transaction, the check reads a state the role or the holder may have left by the time you give it:
 
 ```rust
 db::transaction(async |_| {

@@ -254,7 +254,7 @@ Diese Methoden ändern, was man ihnen sagt. Wo ein Mensch entscheidet, prüfe vo
 
 Die Rechte einer [abgeschalteten](#2-provider-registrieren) Gruppe zählen hier mit, auf beiden Seiten: Sie gewähren gerade nichts, aber wieder, sobald die Gruppe an ist. Nur wer eines hat, über eine Rolle oder direkt, vergibt also eine Rolle, die es gespeichert hat, löscht eine solche Rolle oder ändert jemanden, der es hat. Die Formulare zeigen sie angehakt und gesperrt unter „Abgeschaltet“.
 
-Prüfe und vergib in einer Transaktion, die Prüfung zuerst. `ensure_may_grant` hält die Rollen, die es bekommt, bis diese Transaktion endet, wer auch immer sie vergibt. So ändert oder löscht niemand eine davon zwischen Prüfung und Vergabe; eine Rolle, die seit dem Laden gelöscht wurde, scheitert mit `UNKNOWN_ROLE` an `roles`, wie bei `sync_roles`. Außerhalb der Transaktion liest die Prüfung einen Stand, den die Rolle bis zur Vergabe schon verlassen haben kann:
+Prüfe und vergib in einer Transaktion, die Prüfung zuerst. `ensure_may_grant` hält die Rollen, die es bekommt, bis diese Transaktion endet, wer auch immer sie vergibt. So ändert oder löscht niemand eine davon zwischen Prüfung und Vergabe; eine Rolle, die seit dem Laden gelöscht wurde, scheitert mit `UNKNOWN_ROLE` an `roles`, wie bei `sync_roles`. `ensure_may_grant_to` hält auch den Halter, wie seine Änderungen es tun, bevor es liest, was er hat: Eine Änderung des Halters im selben Moment kommt vor der Prüfung oder nach der Vergabe. Außerhalb der Transaktion liest die Prüfung einen Stand, den die Rolle oder der Halter bis zur Vergabe schon verlassen haben kann:
 
 ```rust
 db::transaction(async |_| {

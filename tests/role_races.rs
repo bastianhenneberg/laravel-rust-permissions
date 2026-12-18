@@ -14,7 +14,7 @@ use laravel::event;
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::task;
-use laravel_rust_permissions::events::RoleUpdated;
+use laravel_rust_permissions::events::{RoleUpdated, RolesChanged};
 use laravel_rust_permissions::{
     HasPermissions, Permission, PermissionsServiceProvider, Role, ensure_may_grant, ensure_may_grant_to,
 };
@@ -517,46 +517,172 @@ async fn sync_after_reading(meanwhile: [HolderChange; 2]) -> laravel::Result<Syn
     Ok(synced)
 }
 
-/// A sync replaces what the holder holds when it runs, not what its transaction read before: entries given meanwhile
-/// go too. MariaDB may refuse the sync instead, as the rows changed since the transaction read them; then nothing
-/// changes, and nothing it should have taken stays behind unnoticed.
+/// A change of the holder that comes while an admin checks what they may give it and then gives it waits for both,
+/// and comes after: what the check read is still what the holder holds when the sync replaces it. The sync stands as
+/// given, and the change after it adds to it. Before, the check read the holder without holding it, the change slipped
+/// in between, and on MariaDB the sync could fail as the rows changed since it read them.
 #[laravel::test(app = common::create)]
-async fn a_sync_after_reading_the_holder_replaces_what_was_given_meanwhile(_app: Application) -> laravel::Result<()> {
+async fn a_change_of_the_holder_waits_for_a_check_and_the_sync_after_it(_app: Application) -> laravel::Result<()> {
     let Some(racing) = committing().await? else {
         return Ok(());
     };
 
     racing
         .scope(async || {
-            for meanwhile in [
-                [
-                    HolderChange::AssignRole(HOLDING[2]),
-                    HolderChange::GivePermission(DELETE_CONTACTS),
-                ],
-                [
-                    HolderChange::AssignRole(HOLDING[1]),
-                    HolderChange::GivePermission(VIEW_CONTACTS),
-                ],
+            for (meanwhile, roles, permissions) in [
+                (
+                    [
+                        HolderChange::AssignRole(HOLDING[2]),
+                        HolderChange::GivePermission(DELETE_CONTACTS),
+                    ],
+                    vec![HOLDING[1], HOLDING[2]],
+                    BTreeSet::from([DELETE_CONTACTS, VIEW_CONTACTS]),
+                ),
+                (
+                    [
+                        HolderChange::AssignRole(HOLDING[1]),
+                        HolderChange::GivePermission(VIEW_CONTACTS),
+                    ],
+                    vec![HOLDING[1]],
+                    BTreeSet::from([VIEW_CONTACTS]),
+                ),
             ] {
                 let synced = sync_after_reading(meanwhile).await?;
-                match synced.answer {
-                    Ok(()) => {
-                        assert_eq!(synced.roles, [HOLDING[1]]);
-                        assert_eq!(synced.permissions, BTreeSet::from([VIEW_CONTACTS]));
-                    }
-                    Err(error) => {
-                        assert!(
-                            error.to_string().contains("Record has changed since last read"),
-                            "{error}"
-                        );
-                        assert_eq!(db::default_connection()?.driver(), Driver::MariaDb);
-                    }
-                }
+                synced.answer?;
+                assert_eq!(synced.roles, roles);
+                assert_eq!(synced.permissions, permissions);
             }
 
             Ok(())
         })
         .await
+}
+
+/// What came of keeping a role that another admin took away meanwhile.
+struct KeptMeanwhile {
+    /// What the check and the sync answered.
+    answer: laravel::Result<()>,
+    /// The names of the holder's roles once both are done.
+    roles: Vec<String>,
+    /// How many `RolesChanged` told that the role came back.
+    given_back: usize,
+    /// Whether the check came while the role was being taken away, and waited for it.
+    met: bool,
+}
+
+/// The holder holds "Holding A", which grants viewing contacts, and "Holding B", which grants deleting them. Another
+/// admin takes "Holding B" away in a transaction that stays open until someone waits for it; meanwhile the racing
+/// admin, who holds "Holding A" or is a super admin, checks and syncs the holder to both roles, keeping "Holding B".
+async fn keep_a_role_taken_away_meanwhile(super_admin: bool) -> laravel::Result<KeptMeanwhile> {
+    User::query()
+        .filter(User::name.is_in(vec![RACING, "Racing admin"]))
+        .delete()
+        .await?;
+    Role::query()
+        .filter(Role::name.is_in(HOLDING.to_vec()))
+        .delete()
+        .await?;
+    let viewing = create!(Role { name: HOLDING[0] }).await?;
+    viewing.grant(&VIEW_CONTACTS).await?;
+    let deleting = create!(Role { name: HOLDING[1] }).await?;
+    deleting.grant(&DELETE_CONTACTS).await?;
+    let both = [viewing.clone(), deleting.clone()];
+    let holder = User::named(RACING).await?;
+    holder.sync_roles(&both).await?;
+    let admin = User {
+        is_super_admin: super_admin,
+        ..create!(User {
+            name: "Racing admin",
+            password: "secret"
+        })
+        .await?
+    };
+    admin.sync_roles(std::slice::from_ref(&viewing)).await?;
+    let events = event::fake();
+
+    let taking = task::spawn({
+        let (holder, deleting) = (holder.clone(), deleting.clone());
+        async move {
+            Box::pin(db::transaction(async |_| {
+                holder.remove_role(&deleting).await?;
+                until_someone_waits().await
+            }))
+            .await
+        }
+    });
+    task::sleep(UNTIL_HELD).await;
+    let answer = Box::pin(db::transaction(async |_| {
+        ensure_may_grant_to(&admin, &holder, &both, &[]).await?;
+        holder.sync_roles(&both).await
+    }))
+    .await;
+    let met = taking.await??;
+
+    let kept = KeptMeanwhile {
+        answer,
+        roles: holder.roles().await?.into_iter().map(|role| role.name).collect(),
+        given_back: events
+            .dispatched::<RolesChanged>()
+            .iter()
+            .filter(|changed| {
+                !changed.before.iter().any(|name| name == HOLDING[1])
+                    && changed.after.iter().any(|name| name == HOLDING[1])
+            })
+            .count(),
+        met,
+    };
+    holder.delete().await?;
+    admin.delete().await?;
+    Role::query()
+        .filter(Role::name.is_in(HOLDING.to_vec()))
+        .delete()
+        .await?;
+
+    Ok(kept)
+}
+
+/// An admin who isn't a super admin keeps a role of a holder that another admin is taking away. The check waits for
+/// that, reads the holder without the role, and counts keeping it as giving it: the admin doesn't hold what it grants,
+/// so it is refused. Before, the check read the holder before the role was gone, kept it unchecked, and the sync gave
+/// it back.
+#[laravel::test(app = common::create)]
+async fn a_role_taken_away_meanwhile_is_checked_when_it_is_kept(_app: Application) -> laravel::Result<()> {
+    let Some(racing) = committing().await? else {
+        return Ok(());
+    };
+
+    let kept = racing
+        .scope(async || keep_a_role_taken_away_meanwhile(false).await)
+        .await?;
+
+    assert!(kept.met, "the check came while the role was being taken away");
+    let refused = kept.answer.expect_err("giving the role back is refused");
+    assert!(refused.to_string().contains("only grant what you hold"), "{refused}");
+    assert_eq!(kept.roles, [HOLDING[0]]);
+    assert_eq!(kept.given_back, 0);
+
+    Ok(())
+}
+
+/// A super admin keeps a role of a holder that another admin is taking away: the role comes back, and `RolesChanged`
+/// says so, with the role missing before. Before, on MySQL the sync read the roles as its transaction first saw them,
+/// found them unchanged and told nobody, and on MariaDB it failed.
+#[laravel::test(app = common::create)]
+async fn a_role_given_back_after_it_was_taken_away_is_told(_app: Application) -> laravel::Result<()> {
+    let Some(racing) = committing().await? else {
+        return Ok(());
+    };
+
+    let kept = racing
+        .scope(async || keep_a_role_taken_away_meanwhile(true).await)
+        .await?;
+
+    assert!(kept.met, "the check came while the role was being taken away");
+    kept.answer?;
+    assert_eq!(kept.roles, [HOLDING[0], HOLDING[1]]);
+    assert_eq!(kept.given_back, 1);
+
+    Ok(())
 }
 
 /// Checks in a transaction that an admin may give two roles, as `ensure_may_grant` asks, then holds the transaction

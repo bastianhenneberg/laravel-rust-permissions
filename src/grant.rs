@@ -43,7 +43,8 @@ pub async fn ensure_may_grant(
 ///
 /// Giving yourself a role or permission you don't hold through another is so refused as well. Pass `roles` and
 /// `permissions` as the change will set them; all of `roles` are held, those kept too, as `sync_roles` gives them
-/// again.
+/// again. Then `holder` is held, as its changes hold it, before what it holds is read: a change of it at the same
+/// moment comes before the check or after the giving, never between them.
 ///
 /// # Errors
 ///
@@ -54,6 +55,8 @@ pub async fn ensure_may_grant_to(
     roles: &[Role],
     permissions: &[Permission],
 ) -> laravel::Result<()> {
+    Role::hold_for_giving(roles.iter().map(|role| role.id)).await?;
+    crate::user::lock_holder(holder.holder_tables(), holder.permission_holder_id()).await?;
     // Nothing chosen, nothing to compare.
     let held_roles = if roles.is_empty() {
         Vec::new()
@@ -75,8 +78,6 @@ pub async fn ensure_may_grant_to(
         .filter(|permission| !held_permissions.contains(*permission))
         .copied()
         .collect();
-
-    Role::hold_for_giving(roles.iter().map(|role| role.id)).await?;
 
     ensure_may_grant_for(Actor::of(by), &added_roles, &added_permissions).await
 }
