@@ -462,6 +462,40 @@ async fn giving_roles_locks_them_before_the_holders_rows(_app: Application) -> l
     Ok(())
 }
 
+// `assign_role` holds the role's row before the holder, the order every change that gives roles keeps: two of them
+// never each hold what the other waits for.
+#[laravel::test(app = common::create)]
+async fn assigning_a_role_locks_it_before_the_holder(_app: Application) -> laravel::Result<()> {
+    if driver()? == Driver::Sqlite {
+        return Ok(());
+    }
+    let sales = create!(Role { name: "Sales" }).await?;
+    let bob = User::named("Bob").await?;
+    let statements = record_statements();
+
+    bob.assign_role(&sales).await?;
+
+    let statements = taken(&statements);
+    let position = |found: &dyn Fn(&str) -> bool| statements.iter().position(|statement| found(statement));
+    let begin = position(&|statement| statement == "begin");
+    let role = position(&|statement| {
+        statement.starts_with(r#"select "is_system" from "roles" where "id" in ("#) && statement.ends_with(" for share")
+    });
+    let holder = position(&|statement| {
+        statement.contains("pg_advisory_xact_lock(")
+            || statement.starts_with(r#"select "id" from "users" where "id" = "#) && statement.ends_with(" for update")
+    });
+    let given = position(&|statement| statement.contains(r#"into "user_roles""#));
+    match (begin, role, holder, given) {
+        (Some(begin), Some(role), Some(holder), Some(given)) => {
+            assert!(begin < role && role < holder && holder < given, "{statements:#?}");
+        }
+        _ => panic!("a role given without locking it and the holder first: {statements:#?}"),
+    }
+
+    Ok(())
+}
+
 #[laravel::test(app = common::create)]
 async fn checking_what_roles_grant_holds_them_until_they_are_given(_app: Application) -> laravel::Result<()> {
     if driver()? == Driver::Sqlite {
