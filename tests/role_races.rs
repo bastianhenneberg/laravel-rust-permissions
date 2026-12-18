@@ -6,6 +6,7 @@
 mod common;
 
 use std::collections::BTreeSet;
+use std::io::Write;
 use std::time::{Duration, Instant};
 
 use common::{DELETE_CONTACTS, MANAGE_ROLES, User, VIEW_CONTACTS};
@@ -36,10 +37,18 @@ impl Change {
     }
 }
 
-/// The application on the test's own database, whose transactions commit; none on SQLite.
+/// The application on the test's own database, whose transactions commit; none on SQLite, where the test says on
+/// stderr, past the test harness's capture, that it was skipped.
 async fn committing() -> laravel::Result<Option<Application>> {
     let database = match db::default_connection()?.driver() {
-        Driver::Sqlite => return Ok(None),
+        Driver::Sqlite => {
+            let test = std::thread::current().name().unwrap_or("a test").to_owned();
+            writeln!(
+                std::io::stderr(),
+                "skipped {test}: SQLite writes one transaction at a time"
+            )?;
+            return Ok(None);
+        }
         Driver::Postgres => db::query!("SELECT current_database()").scalar::<String>().await?,
         _ => db::query!("SELECT database()").scalar::<String>().await?,
     }

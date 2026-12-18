@@ -10,6 +10,7 @@
 
 mod common;
 
+use std::io::Write;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use common::{MANAGE_ROLES, ROBOT_TABLES, User, VIEW_CONTACTS, catalog};
@@ -67,6 +68,17 @@ fn as_the_application_runs_it(statement: String) -> String {
 
 fn driver() -> laravel::Result<Driver> {
     Ok(db::default_connection()?.driver())
+}
+
+/// `runs`, saying on stderr, past the test harness's capture, that the test was skipped when it doesn't: a run on a
+/// database it doesn't apply to would otherwise pass it without anyone seeing that it checked nothing.
+fn runs_on(runs: bool, needs: &str) -> laravel::Result<bool> {
+    if !runs {
+        let test = std::thread::current().name().unwrap_or("a test").to_owned();
+        writeln!(std::io::stderr(), "skipped {test}: it runs on {needs} only")?;
+    }
+
+    Ok(runs)
 }
 
 fn taken(statements: &Mutex<Vec<String>>) -> Vec<String> {
@@ -155,7 +167,7 @@ async fn admin() -> laravel::Result<User> {
 
 #[laravel::test(app = common::create)]
 async fn changing_a_role_asks_whether_anyone_holds_it_under_a_lock(app: Application) -> laravel::Result<()> {
-    if driver()? == Driver::Sqlite {
+    if !runs_on(driver()? != Driver::Sqlite, "databases with row locks")? {
         return Ok(());
     }
     let ada = admin().await?;
@@ -176,7 +188,7 @@ async fn changing_a_role_asks_whether_anyone_holds_it_under_a_lock(app: Applicat
 
 #[laravel::test(app = common::create)]
 async fn deleting_a_role_asks_whether_anyone_holds_it_under_a_lock(app: Application) -> laravel::Result<()> {
-    if driver()? == Driver::Sqlite {
+    if !runs_on(driver()? != Driver::Sqlite, "databases with row locks")? {
         return Ok(());
     }
     let ada = admin().await?;
@@ -205,7 +217,7 @@ async fn held_by_people(role: &Role) -> laravel::Result<bool> {
 
 #[laravel::test(app = common::create)]
 async fn the_application_s_own_check_runs_under_the_lock_of_the_role_s_row(_app: Application) -> laravel::Result<()> {
-    if driver()? == Driver::Sqlite {
+    if !runs_on(driver()? != Driver::Sqlite, "databases with row locks")? {
         return Ok(());
     }
     let root = root().await?;
@@ -243,7 +255,7 @@ async fn the_application_s_own_check_runs_under_the_lock_of_the_role_s_row(_app:
 /// the first took.
 #[laravel::test(app = common::create)]
 async fn deleting_a_role_takes_the_lock_of_role_changes(app: Application) -> laravel::Result<()> {
-    if driver()? != Driver::Postgres {
+    if !runs_on(driver()? == Driver::Postgres, "Postgres")? {
         return Ok(());
     }
     let ada = admin().await?;
@@ -279,7 +291,7 @@ async fn deleting_a_role_takes_the_lock_of_role_changes(app: Application) -> lar
 /// one of them as a deadlock.
 #[laravel::test(app = common::create)]
 async fn the_role_s_row_is_locked_before_the_lock_of_role_changes(_app: Application) -> laravel::Result<()> {
-    if driver()? != Driver::Postgres {
+    if !runs_on(driver()? == Driver::Postgres, "Postgres")? {
         return Ok(());
     }
     let root = root().await?;
@@ -435,7 +447,7 @@ async fn the_form_reads_what_a_role_stores_once(app: Application) -> laravel::Re
 
 #[laravel::test(app = common::create)]
 async fn giving_roles_locks_them_before_the_holders_rows(_app: Application) -> laravel::Result<()> {
-    if driver()? == Driver::Sqlite {
+    if !runs_on(driver()? != Driver::Sqlite, "databases with row locks")? {
         return Ok(());
     }
     let sales = create!(Role { name: "Sales" }).await?;
@@ -466,7 +478,7 @@ async fn giving_roles_locks_them_before_the_holders_rows(_app: Application) -> l
 // never each hold what the other waits for.
 #[laravel::test(app = common::create)]
 async fn assigning_a_role_locks_it_before_the_holder(_app: Application) -> laravel::Result<()> {
-    if driver()? == Driver::Sqlite {
+    if !runs_on(driver()? != Driver::Sqlite, "databases with row locks")? {
         return Ok(());
     }
     let sales = create!(Role { name: "Sales" }).await?;
@@ -498,7 +510,7 @@ async fn assigning_a_role_locks_it_before_the_holder(_app: Application) -> larav
 
 #[laravel::test(app = common::create)]
 async fn checking_what_roles_grant_holds_them_until_they_are_given(_app: Application) -> laravel::Result<()> {
-    if driver()? == Driver::Sqlite {
+    if !runs_on(driver()? != Driver::Sqlite, "databases with row locks")? {
         return Ok(());
     }
     let ada = admin().await?;
@@ -608,7 +620,7 @@ fn roles_held_in_the_transaction(statements: &[String]) -> bool {
 
 #[laravel::test(app = common::create)]
 async fn the_roles_to_give_are_held_whoever_gives_them(_app: Application) -> laravel::Result<()> {
-    if driver()? == Driver::Sqlite {
+    if !runs_on(driver()? != Driver::Sqlite, "databases with row locks")? {
         return Ok(());
     }
     let root = root().await?;

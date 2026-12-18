@@ -5,6 +5,7 @@
 mod common;
 
 use std::collections::BTreeSet;
+use std::io::Write;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use common::{DELETE_CONTACTS, MANAGE_ROLES, User, VIEW_CONTACTS};
@@ -194,7 +195,10 @@ async fn changing_what_a_role_grants_costs_as_much_however_many_permissions_it_g
 
 #[laravel::test(app = common::create)]
 async fn a_change_locks_the_role_s_row_once(app: Application) -> laravel::Result<()> {
-    if db::default_connection()?.driver() == db::Driver::Sqlite {
+    if !runs_on(
+        db::default_connection()?.driver() != db::Driver::Sqlite,
+        "databases with row locks",
+    )? {
         return Ok(());
     }
     let ada = User::named("Ada").await?;
@@ -290,4 +294,15 @@ async fn the_form_of_a_user_s_access_reads_the_roles_once(_app: Application) -> 
     assert_eq!(access["assigned"], json!([sales.id]));
 
     Ok(())
+}
+
+/// `runs`, saying on stderr, past the test harness's capture, that the test was skipped when it doesn't: a run on a
+/// database it doesn't apply to would otherwise pass it without anyone seeing that it checked nothing.
+fn runs_on(runs: bool, needs: &str) -> laravel::Result<bool> {
+    if !runs {
+        let test = std::thread::current().name().unwrap_or("a test").to_owned();
+        writeln!(std::io::stderr(), "skipped {test}: it runs on {needs} only")?;
+    }
+
+    Ok(runs)
 }
