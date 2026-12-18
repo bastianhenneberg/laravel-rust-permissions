@@ -1,9 +1,9 @@
 # Laravel Rust Permissions
 
 Rollen und Rechte für Anwendungen mit [Laravel for Rust](https://github.com/laravel/rust-framework): Rechte im Code,
-Rollen in der Datenbank, und niemand vergibt mehr, als er selbst hat.
+Rollen in der Datenbank, und die Seiten und Routen des Pakets vergeben nicht mehr, als der Vergebende selbst hat.
 
-Das ist ein Community-Paket. Laravel stellt es nicht her, pflegt es nicht und empfiehlt es nicht.
+Das ist ein Community-Paket. Laravel stellt es nicht her, pflegt es nicht und befürwortet es nicht.
 
 [![crates.io](https://img.shields.io/crates/v/laravel-rust-permissions.svg)](https://crates.io/crates/laravel-rust-permissions)
 [![docs.rs](https://img.shields.io/docsrs/laravel-rust-permissions)](https://docs.rs/laravel-rust-permissions)
@@ -12,21 +12,30 @@ Das ist ein Community-Paket. Laravel stellt es nicht her, pflegt es nicht und em
 
 [English](README.md)
 
-- **Rechte im Code.** Ein `Permission` ist eine `const` neben dem Code, den es schützt, ein Tippfehler kompiliert also
-  nicht.
+![Das Formular einer Rolle: ihre Rechte in Gruppen und das Passwort, weil die Rolle vergeben ist](https://raw.githubusercontent.com/bastianhenneberg/laravel-rust-permissions/main/docs/images/role-form.png)
+
+- **Rechte im Code.** Eine `Permission` ist eine `const` neben dem Code, den es schützt, ein vertippter Name der
+  Konstante kompiliert also nicht. Den Text darin schreibst du einmal richtig.
 - **Rollen in der Datenbank**, gehalten von Benutzern und anderen Arten von Inhabern, etwa Dienstkonten. Ein
   Super-Admin hat alles.
-- **Keine Rechteausweitung.** Wer ein Recht vergibt, das er nicht hat, oder eines wegnimmt, das er nicht hat, bekommt
-  einen Fehler am Feld.
+- **Keine Rechteausweitung über seine Seiten und Routen.** Wer ein Recht vergibt, das er nicht hat, oder eines wegnimmt,
+  das er nicht hat, bekommt einen Fehler am Feld; eigener Code prüft dasselbe mit `ensure_may_grant`.
 - **Namen, die niemand verwechselt.** Eine Rolle bekommt keinen Namen, der wie ein anderer aussieht, etwa „Аdmin" mit
   kyrillischem „А".
 - **Middleware und die Fähigkeiten des Frameworks**, sodass `RequirePermission` und `request.authorize` beide ein Recht
   nehmen.
 - **Eine Abfrage** für die Rechte eines Inhabers, gemerkt für den Rest der Anfrage.
 - **Ereignisse** für ein Audit-Protokoll und Konsolenbefehle, um den ersten Verwalter einzurichten.
-- **Seiten** für Inertia und React mit dem Feature `ui`; ohne antworten dieselben Routen mit JSON.
+- **Seiten** für Inertia und React mit dem Feature `ui`; ohne das Feature antworten dieselben Routen mit JSON.
 
 ## Schnellstart
+
+Laravel for Rust 0.4 · Rust 1.99. Du brauchst einen Datenbanktreiber, die Tabelle `features` des Frameworks
+(`laravel::feature::table!()`), die eine neue Anwendung nicht hat, ein User-Model, das `HasPermissions` implementiert,
+und `CurrentPassword`, die eigene Prüfung des Passworts, bevor sich eine Rolle ändert, die jemand hat. Für die Seiten
+(`ui`) brauchst du Inertia mit React, `laravel-rust-wayfinder` 0.4 mit seinem Provider, die shadcn/ui-Komponenten, die
+`laravel permissions:ui` nennt, und eine eigene `DataTable`-Komponente, die die Seiten über
+`<PermissionsUi DataTable={…}>` bekommen.
 
 ```sh
 cargo add laravel-rust-permissions --features ui
@@ -63,14 +72,14 @@ Application::configure()
 ```
 
 ```sh
-laravel permissions:ui   # schreibt die Seiten nach resources/js
+laravel permissions:ui       # schreibt die Seiten nach resources/js
+laravel wayfinder:generate   # schreibt die Prop-Typen der Seiten
 laravel migrate
 ```
 
-`User` implementiert `HasPermissions`, und `CurrentPassword` ist die eigene Prüfung des Passworts, bevor sich eine Rolle
-ändert, die jemand hat. Die [Anleitung auf docs.rs](https://docs.rs/laravel-rust-permissions) richtet alles Schritt für
-Schritt ein (auf Englisch): den Benutzer, die Routen, die Seiten, das Vergeben von Rollen in eigenen Handlern, die
-JSON-Routen und die Konsole.
+Die [Anleitung auf docs.rs](https://docs.rs/laravel-rust-permissions) richtet alles Schritt für Schritt ein (auf
+Englisch): den Benutzer, die Routen, die Seiten, das Vergeben von Rollen in eigenen Handlern, die JSON-Routen und die
+Konsole.
 
 ## Warum dieses Paket und nicht spatie-laravel-permission
 
@@ -82,7 +91,9 @@ Dieses Paket geht einen anderen Weg:
 
 - Rechte sind Konstanten, die der Compiler prüft, keine Namen in einer Tabelle.
 - Wer Rollen oder Rechte vergibt, kann nicht mehr vergeben, als er hat: auf den Seiten, als JSON und über
-  `ensure_may_grant` im eigenen Code.
+  `ensure_may_grant` im eigenen Code. Dort prüfst du mit `ensure_may_grant_to` und vergibst mit `sync_roles` in einer
+  Transaktion, die Prüfung zuerst, wie die
+  [Anleitung zeigt](https://docs.rs/laravel-rust-permissions/latest/laravel_rust_permissions/#giving-and-taking).
 - Es bringt Seiten für Rollen, Ereignisse für ein Audit-Protokoll und lehnt verwechselbare Namen ab.
 
 ## Stand
