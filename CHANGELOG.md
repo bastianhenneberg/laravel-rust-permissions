@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Documentation
+
+- `ensure_may_grant_to` says why it holds the holder also with empty lists: every change of a holder then holds it
+  before writing its row, the one order that can't deadlock on PostgreSQL. An application saves the query by not
+  calling it for a change that leaves roles and permissions as they are. A test keeps it at one lock and nothing else.
+- The crate's description on crates.io says what the package guards: its pages let nobody grant more than they hold.
+
 ## 0.9.3 – 2026-12-18
 
 ### Documentation

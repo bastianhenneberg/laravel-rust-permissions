@@ -46,6 +46,13 @@ pub async fn ensure_may_grant(
 /// again. Then `holder` is held, as its changes hold it, before what it holds is read: a change of it at the same
 /// moment comes before the check or after the giving, never between them.
 ///
+/// `holder` is held also when `roles` and `permissions` are empty, such as for a change that takes everything away.
+/// Every change of a holder then holds it first, before it writes the holder's own row: one that held the row first
+/// and the holder only in [`sync_roles`](HasPermissions::sync_roles) could wait for another change in the opposite
+/// order, and PostgreSQL would abort one of the two as a deadlock. That costs one query when there is nothing to give.
+/// An application saves it by not calling this for a change that leaves the holder's roles and permissions as they
+/// are, rather than by calling it with empty lists.
+///
 /// # Errors
 ///
 /// As [`ensure_may_grant`].

@@ -644,6 +644,38 @@ async fn the_roles_to_give_are_held_whoever_gives_them(_app: Application) -> lar
     Ok(())
 }
 
+// Even with nothing to give, the holder is held, and only that: a change that takes everything away holds the holder
+// before its own row, as every other change does. One lock, on PostgreSQL by key, on MySQL and MariaDB the user's row;
+// SQLite writes one transaction at a time and holds nothing.
+#[laravel::test(app = common::create)]
+async fn nothing_to_give_still_holds_the_holder_once(_app: Application) -> laravel::Result<()> {
+    let ada = admin().await?;
+    let bob = User::named("Bob").await?;
+    let statements = record_statements();
+
+    db::transaction(async |_| ensure_may_grant_to(&ada, &bob, &[], &[]).await).await?;
+
+    let statements = taken(&statements);
+    let in_transaction: Vec<&str> = statements
+        .iter()
+        .map(String::as_str)
+        .filter(|statement| !matches!(*statement, "begin" | "commit"))
+        .collect();
+    let holds_bob = |statement: &str| {
+        statement.contains("pg_advisory_xact_lock(")
+            || statement.starts_with(r#"select "id" from "users" where "id" = "#) && statement.ends_with(" for update")
+    };
+    let expected = usize::from(driver()? != Driver::Sqlite);
+    assert_eq!(
+        in_transaction.iter().filter(|statement| holds_bob(statement)).count(),
+        expected,
+        "{statements:#?}"
+    );
+    assert_eq!(in_transaction.len(), expected, "nothing besides: {statements:#?}");
+
+    Ok(())
+}
+
 fn refusal(result: laravel::Result<()>) -> Vec<(String, String)> {
     let Err(error) = result else {
         return Vec::new();

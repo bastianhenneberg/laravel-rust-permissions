@@ -375,6 +375,11 @@ db::transaction(async |_| {
 # fn main() {}
 ```
 
+`ensure_may_grant_to` holds the holder also with empty lists, such as for a change that takes everything away, so that
+every change of a holder holds it before writing its row; in the opposite order two changes of the same account could
+deadlock on PostgreSQL. For a change that leaves roles and permissions as they are, such as of a name or an address,
+don't call it at all: that saves its query.
+
 # Events
 
 Each change of a role or of what someone holds dispatches an event from `laravel_rust_permissions::events`, inside the
