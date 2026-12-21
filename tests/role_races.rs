@@ -456,14 +456,13 @@ async fn new_holders_given_roles_and_permissions_at_once_dont_deadlock(_app: App
         .await
 }
 
-/// How long the sync waits after its check, so that what another connection gives meanwhile is committed.
-const UNTIL_GIVEN: Duration = Duration::from_millis(500);
-
 /// What the holder holds once a sync that read them before is done.
 struct SyncedAfterReading {
     answer: laravel::Result<()>,
     roles: Vec<String>,
     permissions: BTreeSet<Permission>,
+    /// Whether the change meanwhile came between the check and the sync, and waited for them.
+    met: bool,
 }
 
 /// Checks in a transaction that an admin may give a holder holding "Holding A" the role "Holding B" and the permission
@@ -498,9 +497,10 @@ async fn sync_after_reading(meanwhile: [HolderChange; 2]) -> laravel::Result<Syn
         async move {
             Box::pin(db::transaction(async |_| {
                 ensure_may_grant_to(&admin, &holder, &given, &[VIEW_CONTACTS]).await?;
-                task::sleep(UNTIL_GIVEN).await;
+                let met = until_someone_waits().await?;
                 holder.sync_roles(&given).await?;
-                holder.sync_permissions(&[VIEW_CONTACTS]).await
+                holder.sync_permissions(&[VIEW_CONTACTS]).await?;
+                Ok(met)
             }))
             .await
         }
@@ -509,10 +509,14 @@ async fn sync_after_reading(meanwhile: [HolderChange; 2]) -> laravel::Result<Syn
     for change in meanwhile {
         change.make(&holder).await?;
     }
-    let answer = syncing.await?;
+    let (answer, met) = match syncing.await? {
+        Ok(met) => (Ok(()), met),
+        Err(error) => (Err(error), false),
+    };
 
     let synced = SyncedAfterReading {
         answer,
+        met,
         roles: holder.roles().await?.into_iter().map(|role| role.name).collect(),
         permissions: holder.direct_permissions().await?,
     };
@@ -558,6 +562,7 @@ async fn a_change_of_the_holder_waits_for_a_check_and_the_sync_after_it(_app: Ap
             ] {
                 let synced = sync_after_reading(meanwhile).await?;
                 synced.answer?;
+                assert!(synced.met, "the change meanwhile never waited for the check");
                 assert_eq!(synced.roles, roles);
                 assert_eq!(synced.permissions, permissions);
             }
