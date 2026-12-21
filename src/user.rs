@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use laravel::auth::Authenticatable;
 use laravel::db::{self, Driver, Values, col};
 
-use crate::events::{DirectPermissionsChanged, RolesChanged};
+use crate::events::{AccessChanged, DirectPermissionsChanged, RolesChanged};
 use crate::{Catalog, Permission, Role, holdings};
 
 /// Where a kind of holder keeps its roles and its direct permissions: two tables keyed by the holder.
@@ -213,15 +213,7 @@ pub trait HasPermissions: Sync {
                 Role::hold_for_giving(role_ids.iter().copied()).await?;
                 lock_holder(tables, id).await?;
                 let before = role_names(self).await?;
-                db::table(tables.roles).filter(col(tables.key).eq(id)).delete().await?;
-                if !role_ids.is_empty() {
-                    let rows: Vec<Values> = role_ids
-                        .iter()
-                        .map(|&role_id| Values::new().set(tables.key, id).set("role_id", role_id))
-                        .collect();
-                    db::table(tables.roles).insert(rows).await?;
-                }
-
+                replace_roles(tables, id, &role_ids).await?;
                 roles_changed(self, before).await
             })
             .await?;
@@ -289,19 +281,46 @@ pub trait HasPermissions: Sync {
             db::transaction(async |_| {
                 lock_holder(tables, id).await?;
                 let before = self.direct_permissions().await?;
-                db::table(tables.permissions)
-                    .filter(col(tables.key).eq(id) & col("permission").is_not_in(kept))
-                    .delete()
-                    .await?;
-                if !names.is_empty() {
-                    let rows: Vec<Values> = names
-                        .iter()
-                        .map(|&name| Values::new().set(tables.key, id).set("permission", name))
-                        .collect();
-                    db::table(tables.permissions).insert(rows).await?;
-                }
-
+                replace_permissions(tables, id, &names, kept).await?;
                 direct_permissions_changed(self, before).await
+            })
+            .await?;
+            holdings::forget(holdings::key(self)).await;
+
+            Ok(())
+        }
+    }
+
+    /// Replace the holder's roles and direct permissions with exactly these, all or nothing, as
+    /// [`sync_roles`](Self::sync_roles) and [`sync_permissions`](Self::sync_permissions) do, in one transaction that
+    /// dispatches one [`AccessChanged`](crate::events::AccessChanged) with both changes, rather than one event each.
+    /// Take it where one decision sets both, such as a form with roles and permissions, so that what follows a change
+    /// of someone's access runs once.
+    ///
+    /// Holds the rows of these roles, then the holder, in the order [`ensure_may_grant_to`](crate::ensure_may_grant_to)
+    /// holds them, so call that first in the same transaction. Fails on `roles` with
+    /// [`UNKNOWN_ROLE`](crate::UNKNOWN_ROLE) when one of them was deleted since it was loaded; then nothing changes.
+    /// What [`sync_roles`](Self::sync_roles) says of deadlocks on MySQL and MariaDB holds here too.
+    fn sync_access(
+        &self,
+        roles: &[Role],
+        permissions: &[Permission],
+    ) -> impl Future<Output = laravel::Result<()>> + Send {
+        async move {
+            let tables = self.holder_tables();
+            let id = self.permission_holder_id();
+            let role_ids: BTreeSet<i64> = roles.iter().map(|role| role.id).collect();
+            let names: BTreeSet<&str> = permissions.iter().map(Permission::name).collect();
+            let kept = laravel::resolve::<Catalog>().await?.kept_beside(&names);
+
+            db::transaction(async |_| {
+                Role::hold_for_giving(role_ids.iter().copied()).await?;
+                lock_holder(tables, id).await?;
+                let roles_before = role_names(self).await?;
+                let permissions_before = self.direct_permissions().await?;
+                replace_roles(tables, id, &role_ids).await?;
+                replace_permissions(tables, id, &names, kept).await?;
+                access_changed(self, roles_before, permissions_before).await
             })
             .await?;
             holdings::forget(holdings::key(self)).await;
@@ -453,6 +472,40 @@ pub(crate) async fn lock_holder(tables: HolderTables, id: i64) -> laravel::Resul
     Ok(())
 }
 
+/// Gives the holder `id` exactly the roles `role_ids`.
+async fn replace_roles(tables: HolderTables, id: i64, role_ids: &BTreeSet<i64>) -> laravel::Result<()> {
+    db::table(tables.roles).filter(col(tables.key).eq(id)).delete().await?;
+    if !role_ids.is_empty() {
+        let rows: Vec<Values> = role_ids
+            .iter()
+            .map(|&role_id| Values::new().set(tables.key, id).set("role_id", role_id))
+            .collect();
+        db::table(tables.roles).insert(rows).await?;
+    }
+    Ok(())
+}
+
+/// Gives the holder `id` exactly the permissions `names` directly, keeping those of switched-off groups, `kept`.
+async fn replace_permissions(
+    tables: HolderTables,
+    id: i64,
+    names: &BTreeSet<&str>,
+    kept: Vec<&'static str>,
+) -> laravel::Result<()> {
+    db::table(tables.permissions)
+        .filter(col(tables.key).eq(id) & col("permission").is_not_in(kept))
+        .delete()
+        .await?;
+    if !names.is_empty() {
+        let rows: Vec<Values> = names
+            .iter()
+            .map(|&name| Values::new().set(tables.key, id).set("permission", name))
+            .collect();
+        db::table(tables.permissions).insert(rows).await?;
+    }
+    Ok(())
+}
+
 /// The names of the roles `holder` holds, sorted.
 async fn role_names<H: HasPermissions + ?Sized>(holder: &H) -> laravel::Result<Vec<String>> {
     Ok(holder.roles().await?.into_iter().map(|role| role.name).collect())
@@ -470,6 +523,30 @@ async fn roles_changed<H: HasPermissions + ?Sized>(holder: &H, before: Vec<Strin
         holder_id: holder.permission_holder_id(),
         before,
         after,
+    }
+    .dispatch()
+    .await
+}
+
+/// Dispatches [`AccessChanged`] when `holder`'s roles or direct permissions, as they were, differ now.
+async fn access_changed<H: HasPermissions + ?Sized>(
+    holder: &H,
+    roles_before: Vec<String>,
+    permissions_before: BTreeSet<Permission>,
+) -> laravel::Result<()> {
+    let roles_after = role_names(holder).await?;
+    let permissions_after = holder.direct_permissions().await?;
+    if roles_before == roles_after && permissions_before == permissions_after {
+        return Ok(());
+    }
+
+    AccessChanged {
+        holder: holder.holder_tables(),
+        holder_id: holder.permission_holder_id(),
+        roles_before,
+        roles_after,
+        permissions_before: permissions_before.into_iter().collect(),
+        permissions_after: permissions_after.into_iter().collect(),
     }
     .dispatch()
     .await

@@ -230,6 +230,7 @@ enum HolderChange {
     AssignRole(&'static str),
     SyncPermissions(&'static [Permission]),
     GivePermission(Permission),
+    SyncAccess(&'static [&'static str], &'static [Permission]),
 }
 
 impl HolderChange {
@@ -239,6 +240,7 @@ impl HolderChange {
             Self::AssignRole(name) => holder.assign_role(&holding(&[name]).await?[0]).await,
             Self::SyncPermissions(permissions) => holder.sync_permissions(permissions).await,
             Self::GivePermission(permission) => holder.give_permission(&permission).await,
+            Self::SyncAccess(names, permissions) => holder.sync_access(&holding(names).await?, permissions).await,
         }
     }
 }
@@ -328,6 +330,52 @@ async fn syncing_a_holders_roles_twice_at_once_gives_the_second_set(_app: Applic
     assert!(raced.met, "the second change never waited for the first");
     raced.answer?;
     assert_eq!(raced.roles, ["Holding B", "Holding C"]);
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn setting_a_holders_access_while_its_roles_are_synced_waits_and_keeps_both(
+    _app: Application,
+) -> laravel::Result<()> {
+    let Some(racing) = committing().await? else {
+        return Ok(());
+    };
+
+    let raced = racing
+        .scope(async || {
+            race_for_holder(
+                HolderChange::SyncRoles(&["Holding A"]),
+                HolderChange::SyncAccess(&["Holding B", "Holding C"], &[VIEW_CONTACTS]),
+            )
+            .await
+        })
+        .await?;
+    let reversed = racing
+        .scope(async || {
+            race_for_holder(
+                HolderChange::SyncAccess(&["Holding A", "Holding B"], &[VIEW_CONTACTS]),
+                HolderChange::SyncPermissions(&[MANAGE_ROLES]),
+            )
+            .await
+        })
+        .await?;
+
+    assert!(raced.met, "setting the access never waited for the sync");
+    raced.answer?;
+    assert_eq!(
+        (raced.roles, raced.permissions),
+        (
+            vec!["Holding B".to_owned(), "Holding C".to_owned()],
+            vec![VIEW_CONTACTS]
+        )
+    );
+    assert!(reversed.met, "the sync never waited for setting the access");
+    reversed.answer?;
+    assert_eq!(
+        (reversed.roles, reversed.permissions),
+        (vec!["Holding A".to_owned(), "Holding B".to_owned()], vec![MANAGE_ROLES])
+    );
 
     Ok(())
 }

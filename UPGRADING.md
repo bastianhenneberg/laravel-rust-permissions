@@ -6,6 +6,14 @@ After `cargo update`, run `laravel permissions:ui` with `ui`, so the pages in `r
 From 0.2.2 on, two roles whose names look alike, saved before, both stay, but neither can be saved under its name any
 more: saving fails with `NAME_TAKEN`, even to change only what it grants. Rename one of the two, and both save again.
 
+## From 0.9 to 0.10
+
+Raise the version to `0.10`. With `ui`, run `laravel permissions:ui`, as after every update. `HasPermissions` has a new
+method, `sync_access`, with a default: a holder type that has its own method of that name, from the trait or beside it,
+renames its own or calls it as `Type::sync_access`. Nothing else changes; where you set roles and permissions one after
+the other, `sync_access` does both and tells one `AccessChanged` instead of `RolesChanged` and
+`DirectPermissionsChanged`, so listeners of those two hear nothing from it.
+
 ## From 0.8 to 0.9
 
 Upgrade the application to laravel-rust 0.4 first, as its `docs/upgrade.md` describes, and raise this dependency to

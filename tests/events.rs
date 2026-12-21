@@ -5,7 +5,9 @@ use laravel::event::{self, Event};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel::validation::InvalidInput;
-use laravel_rust_permissions::events::{DirectPermissionsChanged, RoleCreated, RoleDeleted, RoleUpdated, RolesChanged};
+use laravel_rust_permissions::events::{
+    AccessChanged, DirectPermissionsChanged, RoleCreated, RoleDeleted, RoleUpdated, RolesChanged,
+};
 use laravel_rust_permissions::{HasPermissions, HolderTables, Permission, Role, RoleInput};
 
 fn input(name: &str, permissions: &[Permission]) -> RoleInput {
@@ -174,6 +176,117 @@ async fn a_holder_tells_each_real_change_of_its_direct_permissions(_app: Applica
     Ok(())
 }
 
+/// A holder's roles before and after, then its direct permissions before and after, as an event of its access tells.
+type AccessChange = (
+    HolderTables,
+    i64,
+    Vec<String>,
+    Vec<String>,
+    Vec<Permission>,
+    Vec<Permission>,
+);
+
+fn names(names: &[&str]) -> Vec<String> {
+    names.iter().map(|&name| name.to_owned()).collect()
+}
+
+#[laravel::test(app = common::create)]
+async fn setting_roles_and_permissions_together_tells_one_change_with_both(_app: Application) -> laravel::Result<()> {
+    let ada = User::named("Ada").await?;
+    let robot = create!(Robot { name: "R2" }).await?;
+    let sales = create!(Role { name: "Sales" }).await?;
+    let support = create!(Role { name: "Support" }).await?;
+    let events = event::fake();
+
+    ada.sync_access(std::slice::from_ref(&sales), &[VIEW_CONTACTS]).await?;
+    ada.sync_access(std::slice::from_ref(&sales), &[VIEW_CONTACTS]).await?;
+    ada.sync_access(&[support.clone(), sales.clone()], &[VIEW_CONTACTS])
+        .await?;
+    ada.sync_access(&[sales.clone(), support.clone()], &[MANAGE_ROLES, VIEW_CONTACTS])
+        .await?;
+    ada.sync_access(&[], &[]).await?;
+    robot.sync_access(std::slice::from_ref(&support), &[]).await?;
+
+    let changes: Vec<AccessChange> = events
+        .dispatched::<AccessChanged>()
+        .into_iter()
+        .map(|event| {
+            (
+                event.holder,
+                event.holder_id,
+                event.roles_before.clone(),
+                event.roles_after.clone(),
+                event.permissions_before.clone(),
+                event.permissions_after.clone(),
+            )
+        })
+        .collect();
+    let users = HolderTables::USERS;
+    let both = || names(&["Sales", "Support"]);
+    assert_eq!(
+        changes,
+        [
+            (
+                users,
+                ada.id,
+                names(&[]),
+                names(&["Sales"]),
+                vec![],
+                vec![VIEW_CONTACTS]
+            ),
+            (
+                users,
+                ada.id,
+                names(&["Sales"]),
+                both(),
+                vec![VIEW_CONTACTS],
+                vec![VIEW_CONTACTS]
+            ),
+            (
+                users,
+                ada.id,
+                both(),
+                both(),
+                vec![VIEW_CONTACTS],
+                vec![MANAGE_ROLES, VIEW_CONTACTS]
+            ),
+            (
+                users,
+                ada.id,
+                both(),
+                names(&[]),
+                vec![MANAGE_ROLES, VIEW_CONTACTS],
+                vec![]
+            ),
+            (ROBOT_TABLES, robot.id, names(&[]), names(&["Support"]), vec![], vec![]),
+        ]
+    );
+    events.assert_not_dispatched::<RolesChanged>();
+    events.assert_not_dispatched::<DirectPermissionsChanged>();
+
+    Ok(())
+}
+
+/// What `sync_access` saves an application from: the two syncs, in one transaction too, tell two changes.
+#[laravel::test(app = common::create)]
+async fn setting_roles_then_permissions_tells_two_changes(_app: Application) -> laravel::Result<()> {
+    let ada = User::named("Ada").await?;
+    let sales = create!(Role { name: "Sales" }).await?;
+    let events = event::fake();
+
+    Box::pin(laravel::db::transaction(async |_| {
+        ada.sync_roles(std::slice::from_ref(&sales)).await?;
+        ada.sync_permissions(&[VIEW_CONTACTS]).await
+    }))
+    .await?;
+
+    events.assert_dispatched_times::<RolesChanged>(1);
+    events.assert_dispatched_times::<DirectPermissionsChanged>(1);
+    events.assert_not_dispatched::<AccessChanged>();
+
+    Ok(())
+}
+
 #[laravel::test(app = common::create)]
 async fn a_refused_change_tells_nothing(_app: Application) -> laravel::Result<()> {
     let ada = User::named("Ada").await?;
@@ -201,6 +314,9 @@ fn refusing_roles() -> Application {
             events.listen_at_dispatch(async |_: Event<RoleCreated>| -> laravel::Result<()> {
                 Err(laravel::abort_with(500, "the listener refuses"))
             });
+            events.listen_at_dispatch(async |_: Event<AccessChanged>| -> laravel::Result<()> {
+                Err(laravel::abort_with(500, "the listener refuses"))
+            });
         })
         .create()
 }
@@ -212,6 +328,12 @@ async fn a_listener_in_the_transaction_that_fails_undoes_the_change(_app: Applic
 
     assert!(undone(ada.assign_role(&sales).await));
     assert!(ada.roles().await?.is_empty());
+
+    assert!(undone(
+        ada.sync_access(std::slice::from_ref(&sales), &[VIEW_CONTACTS]).await
+    ));
+    assert!(ada.roles().await?.is_empty());
+    assert!(ada.direct_permissions().await?.is_empty());
 
     assert!(undone(
         Role::create_as(&root().await?, input("Support", &[VIEW_CONTACTS])).await

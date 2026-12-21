@@ -91,3 +91,25 @@ pub struct DirectPermissionsChanged {
     /// The permissions it is given directly now, sorted by name.
     pub after: Vec<Permission>,
 }
+
+/// A holder's roles and direct permissions were set together, and at least one of them changed.
+///
+/// [`sync_access`](crate::HasPermissions::sync_access) dispatches it once for both, where
+/// [`sync_roles`](crate::HasPermissions::sync_roles) and [`sync_permissions`](crate::HasPermissions::sync_permissions)
+/// dispatch [`RolesChanged`] and [`DirectPermissionsChanged`]. A list that didn't change is the same before and after.
+#[derive(Debug, Clone, Event)]
+#[non_exhaustive]
+pub struct AccessChanged {
+    /// The kind of holder, by its tables, such as [`HolderTables::USERS`].
+    pub holder: HolderTables,
+    /// The holder's key.
+    pub holder_id: i64,
+    /// The names of the roles it held before, sorted.
+    pub roles_before: Vec<String>,
+    /// The names of the roles it holds now, sorted.
+    pub roles_after: Vec<String>,
+    /// The permissions it was given directly before, sorted by name.
+    pub permissions_before: Vec<Permission>,
+    /// The permissions it is given directly now, sorted by name.
+    pub permissions_after: Vec<Permission>,
+}

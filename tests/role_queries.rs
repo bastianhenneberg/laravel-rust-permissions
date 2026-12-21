@@ -311,6 +311,35 @@ async fn the_form_of_a_user_s_access_reads_the_roles_once(_app: Application) -> 
     Ok(())
 }
 
+#[laravel::test(app = create)]
+async fn setting_someone_s_access_costs_as_much_however_many_roles_and_permissions(
+    _app: Application,
+) -> laravel::Result<()> {
+    let one = [role_granting(1).await?];
+    let three = [
+        role_granting(2).await?,
+        role_granting(3).await?,
+        role_granting(6).await?,
+    ];
+    let bob = User::named("Bob").await?;
+    let cy = User::named("Cy").await?;
+    let statements = record_statements();
+
+    bob.sync_access(&one, &SALES[..1]).await?;
+    let for_one = taken(&statements);
+    cy.sync_access(&three, &SALES).await?;
+    let for_many = taken(&statements);
+    cy.sync_access(&one, &SALES[..1]).await?;
+    let back_to_one = taken(&statements);
+
+    assert_eq!(for_one.len(), for_many.len(), "{for_one:#?}\n{for_many:#?}");
+    assert_eq!(for_one.len(), back_to_one.len(), "{for_one:#?}\n{back_to_one:#?}");
+    assert_eq!(cy.roles().await?.len(), 1);
+    assert_eq!(cy.direct_permissions().await?.len(), 1);
+
+    Ok(())
+}
+
 /// Roles named `names`, each granting `permissions` and held by a user of its own.
 async fn held_roles(names: &[&str], permissions: &[Permission]) -> laravel::Result<()> {
     for name in names {

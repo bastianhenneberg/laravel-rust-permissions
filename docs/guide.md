@@ -366,14 +366,18 @@ left by the time you give it:
 # async fn example(me: User, user: User, roles: Vec<Role>, permissions: Vec<Permission>) -> laravel::Result<()> {
 db::transaction(async |_| {
     ensure_may_grant_to(&me, &user, &roles, &permissions).await?;
-    user.sync_roles(&roles).await?;
-    user.sync_permissions(&permissions).await
+    user.sync_access(&roles, &permissions).await
 })
 .await?;
 # Ok(())
 # }
 # fn main() {}
 ```
+
+`sync_access` sets roles and direct permissions together, as `sync_roles` and `sync_permissions` one after the other
+would, and holds the roles, then the holder, in the order `ensure_may_grant_to` does. Where one decision sets both, such
+as a form with roles and permissions, it tells one change instead of two (see [Events](#events)), so that what follows
+a change of someone's access runs once.
 
 `ensure_may_grant_to` holds the holder also with empty lists, such as for a change that takes everything away, so that
 every change of a holder holds it before writing its row; in the opposite order two changes of the same account could
@@ -386,7 +390,9 @@ its query.
 Each change of a role or of what someone holds dispatches an event from `laravel_rust_permissions::events`, inside the
 transaction that makes it, and only when something changed: `RoleCreated`, `RoleUpdated` and `RoleDeleted` with the
 role's name and permissions before and after, `RolesChanged` and `DirectPermissionsChanged` with the holder's kind (its
-`HolderTables`), key, and what it held before and after. They come from the package's pages and console commands and
+`HolderTables`), key, and what it held before and after. `sync_access` dispatches neither of the last two but one
+`AccessChanged` with both, the roles and the direct permissions before and after; a list it left as it was is the same
+on both sides. They come from the package's pages and console commands and
 from the methods above alike. Listen with `#[listener(at_dispatch)]` to act in the same transaction, such as to write an
 audit log entry that stays or goes with the change:
 

@@ -508,6 +508,39 @@ async fn assigning_a_role_locks_it_before_the_holder(_app: Application) -> larav
     Ok(())
 }
 
+// `sync_access` keeps the same order: the roles' rows, then the holder, then what it writes.
+#[laravel::test(app = common::create)]
+async fn setting_access_locks_the_roles_before_the_holder(_app: Application) -> laravel::Result<()> {
+    if !runs_on(driver()? != Driver::Sqlite, "databases with row locks")? {
+        return Ok(());
+    }
+    let sales = create!(Role { name: "Sales" }).await?;
+    let bob = User::named("Bob").await?;
+    let statements = record_statements();
+
+    bob.sync_access(std::slice::from_ref(&sales), &[VIEW_CONTACTS]).await?;
+
+    let statements = taken(&statements);
+    let position = |found: &dyn Fn(&str) -> bool| statements.iter().position(|statement| found(statement));
+    let begin = position(&|statement| statement == "begin");
+    let role = position(&|statement| {
+        statement.starts_with(r#"select "is_system" from "roles" where "id" in ("#) && statement.ends_with(" for share")
+    });
+    let holder = position(&|statement| {
+        statement.contains("pg_advisory_xact_lock(")
+            || statement.starts_with(r#"select "id" from "users" where "id" = "#) && statement.ends_with(" for update")
+    });
+    let cleared = position(&|statement| statement.starts_with(r#"delete from "user_roles""#));
+    match (begin, role, holder, cleared) {
+        (Some(begin), Some(role), Some(holder), Some(cleared)) => {
+            assert!(begin < role && role < holder && holder < cleared, "{statements:#?}");
+        }
+        _ => panic!("access set without locking the roles and the holder first: {statements:#?}"),
+    }
+
+    Ok(())
+}
+
 #[laravel::test(app = common::create)]
 async fn checking_what_roles_grant_holds_them_until_they_are_given(_app: Application) -> laravel::Result<()> {
     if !runs_on(driver()? != Driver::Sqlite, "databases with row locks")? {
@@ -714,9 +747,14 @@ async fn a_role_deleted_after_it_was_loaded_is_unknown(_app: Application) -> lar
     assert_eq!(refusal(giving(&root).await), unknown);
     assert_eq!(refusal(giving(&ada).await), unknown);
     assert_eq!(refusal(bob.sync_roles(&chosen).await), unknown);
+    assert_eq!(refusal(bob.sync_access(&chosen, &[VIEW_CONTACTS]).await), unknown);
 
     let held: Vec<i64> = bob.roles().await?.iter().map(|role| role.id).collect();
     assert_eq!(held, [support.id]);
+    assert!(
+        bob.direct_permissions().await?.is_empty(),
+        "nothing of a refused change stays"
+    );
 
     Ok(())
 }

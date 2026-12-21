@@ -89,7 +89,7 @@ This package goes another way:
 
 - Permissions are constants the compiler checks, not names in a table.
 - Whoever gives roles or permissions can't give more than they hold, on the pages, as JSON and through
-  `ensure_may_grant` in your own code. There, check with `ensure_may_grant_to` and give with `sync_roles` in
+  `ensure_may_grant` in your own code. There, check with `ensure_may_grant_to` and give with `sync_access` in
   one transaction, the check first, as the
   [guide shows](https://docs.rs/laravel-rust-permissions/latest/laravel_rust_permissions/#giving-and-taking).
 - It comes with pages for roles, events for an audit log, and look-alike names refused.

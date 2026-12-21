@@ -91,7 +91,7 @@ Dieses Paket geht einen anderen Weg:
 
 - Rechte sind Konstanten, die der Compiler prüft, keine Namen in einer Tabelle.
 - Wer Rollen oder Rechte vergibt, kann nicht mehr vergeben, als er hat: auf den Seiten, als JSON und über
-  `ensure_may_grant` im eigenen Code. Dort prüfst du mit `ensure_may_grant_to` und vergibst mit `sync_roles` in einer
+  `ensure_may_grant` im eigenen Code. Dort prüfst du mit `ensure_may_grant_to` und vergibst mit `sync_access` in einer
   Transaktion, die Prüfung zuerst, wie die
   [Anleitung zeigt](https://docs.rs/laravel-rust-permissions/latest/laravel_rust_permissions/#giving-and-taking).
 - Es bringt Seiten für Rollen, Ereignisse für ein Audit-Protokoll und lehnt verwechselbare Namen ab.
