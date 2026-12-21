@@ -50,6 +50,11 @@ fn record_statements() -> Arc<Mutex<Vec<String>>> {
     statements
 }
 
+/// What the list of roles reads: what the one asking holds, the roles, and how many permissions each grants.
+const BUDGET_ROLE_LIST: usize = 3;
+/// What a role as JSON reads: what the one asking holds, the role, and what it grants.
+const BUDGET_ROLE_SHOW: usize = 3;
+
 fn taken(statements: &Mutex<Vec<String>>) -> Vec<String> {
     std::mem::take(&mut *statements.lock().unwrap_or_else(PoisonError::into_inner))
 }
@@ -302,6 +307,94 @@ async fn the_form_of_a_user_s_access_reads_the_roles_once(_app: Application) -> 
     }
     assert_eq!(access["assigned"], json!([sales.id]));
     assert_eq!(grown["assigned"].as_array().map(Vec::len), Some(3));
+
+    Ok(())
+}
+
+/// Roles named `names`, each granting `permissions` and held by a user of its own.
+async fn held_roles(names: &[&str], permissions: &[Permission]) -> laravel::Result<()> {
+    for name in names {
+        let role = create!(Role { name: *name }).await?;
+        role.sync_permissions(permissions).await?;
+        User::named(&format!("Holder of {name}"))
+            .await?
+            .assign_role(&role)
+            .await?;
+    }
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn the_list_of_roles_reads_as_often_for_four_roles_as_for_one(app: Application) -> laravel::Result<()> {
+    let ada = User::named("Ada").await?;
+    ada.give_permission(&MANAGE_ROLES).await?;
+    held_roles(&["Sales"], &[VIEW_CONTACTS]).await?;
+    let as_json = || {
+        app.get("/admin/roles")
+            .acting_as(&ada)
+            .header("accept", "application/json")
+    };
+    let as_page = || app.get("/admin/roles").acting_as(&ada);
+    as_json().await.assert_ok();
+    let statements = record_statements();
+
+    as_json().await.assert_ok();
+    let json_for_one = taken(&statements);
+    as_page().await.assert_ok();
+    let page_for_one = taken(&statements);
+    held_roles(&["Support", "Billing", "Audit"], &[VIEW_CONTACTS, DELETE_CONTACTS]).await?;
+    taken(&statements);
+    let four = as_json().await;
+    let json_for_four = taken(&statements);
+    as_page().await.assert_ok();
+    let page_for_four = taken(&statements);
+
+    assert_eq!(four.json().as_array().map(Vec::len), Some(4));
+    assert_eq!(
+        json_for_one.len(),
+        json_for_four.len(),
+        "{json_for_one:#?}\n{json_for_four:#?}"
+    );
+    assert_eq!(
+        page_for_one.len(),
+        page_for_four.len(),
+        "{page_for_one:#?}\n{page_for_four:#?}"
+    );
+    assert_eq!(json_for_one.len(), BUDGET_ROLE_LIST, "{json_for_one:#?}");
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn a_role_as_json_reads_as_often_for_two_permissions_and_holders_as_for_one(
+    app: Application,
+) -> laravel::Result<()> {
+    let ada = User::named("Ada").await?;
+    ada.give_permission(&MANAGE_ROLES).await?;
+    held_roles(&["Sales"], &[VIEW_CONTACTS]).await?;
+    let sales = Role::query().filter(Role::name.eq("Sales")).first_or_fail().await?;
+    let path = format!("/admin/roles/{}", sales.id);
+    let shown = || app.get(&path).acting_as(&ada).header("accept", "application/json");
+    shown().await.assert_ok();
+    let statements = record_statements();
+
+    shown().await.assert_ok();
+    let for_one = taken(&statements);
+    sales.sync_permissions(&[VIEW_CONTACTS, DELETE_CONTACTS]).await?;
+    User::named("Second holder").await?.assign_role(&sales).await?;
+    taken(&statements);
+    let two = shown().await;
+    let for_two = taken(&statements);
+
+    assert_eq!(
+        two.json()["permissions"].as_array().map(Vec::len),
+        Some(2),
+        "{}",
+        two.json()
+    );
+    assert_eq!(for_one.len(), for_two.len(), "{for_one:#?}\n{for_two:#?}");
+    assert_eq!(for_one.len(), BUDGET_ROLE_SHOW, "{for_one:#?}");
 
     Ok(())
 }
