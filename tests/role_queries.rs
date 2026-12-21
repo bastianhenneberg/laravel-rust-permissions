@@ -287,11 +287,21 @@ async fn the_form_of_a_user_s_access_reads_the_roles_once(_app: Application) -> 
     let statements = record_statements();
 
     let access = json!(Access::of(Some(&ada), &catalog).await?);
+    let read_for_one = taken(&statements);
+    let more = [role_granting(3).await?, role_granting(6).await?];
+    ada.sync_roles(&[sales.clone(), more[0].clone(), more[1].clone()])
+        .await?;
+    ada.sync_permissions(&SALES[..4]).await?;
+    taken(&statements);
+    let grown = json!(Access::of(Some(&ada), &catalog).await?);
+    let read_for_three = taken(&statements);
 
-    let read = taken(&statements);
-    assert_eq!(reads_of_roles(&read), 1, "{read:#?}");
-    assert_eq!(read.len(), 4, "{read:#?}");
+    for read in [&read_for_one, &read_for_three] {
+        assert_eq!(reads_of_roles(read), 1, "{read:#?}");
+        assert_eq!(read.len(), 4, "{read:#?}");
+    }
     assert_eq!(access["assigned"], json!([sales.id]));
+    assert_eq!(grown["assigned"].as_array().map(Vec::len), Some(3));
 
     Ok(())
 }
