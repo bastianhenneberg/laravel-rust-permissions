@@ -4,6 +4,31 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.10.0 – 2026-12-21
+
+### Added
+
+- `HasPermissions::sync_access(roles, permissions)` sets a holder's roles and direct permissions in one transaction and
+  dispatches one `events::AccessChanged` with the roles and the direct permissions before and after, instead of
+  `RolesChanged` and `DirectPermissionsChanged`. Where one decision sets both, what follows a change of someone's
+  access runs once. It holds the roles' rows, then the holder, in the order `ensure_may_grant_to` holds them, so a
+  check and the giving in one transaction can't deadlock; the event is dispatched in the transaction, so a listener
+  that fails undoes the change. `sync_roles`, `sync_permissions` and their events stay as they were.
+
+### Upgrading
+
+- A new trait method can clash with a method of the same name on a holder type: see [UPGRADING.md](UPGRADING.md).
+
+### Tests
+
+- The list of roles and a role as JSON have query budgets, and the form of someone's access is counted for several
+  roles too, so a query per row would show.
+- The test of a change that comes between a check and the sync asserts that it waited for them, not only the end state.
+
+### Dependencies
+
+- `@inertiajs/react` 3.12 and TypeScript 7.1 for the pages' checks.
+
 ## 0.9.4 – 2026-12-20
 
 ### Documentation
