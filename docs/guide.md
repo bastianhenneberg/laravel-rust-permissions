@@ -392,9 +392,9 @@ transaction that makes it, and only when something changed: `RoleCreated`, `Role
 role's name and permissions before and after, `RolesChanged` and `DirectPermissionsChanged` with the holder's kind (its
 `HolderTables`), key, and what it held before and after. `sync_access` dispatches neither of the last two but one
 `AccessChanged` with both, the roles and the direct permissions before and after; a list it left as it was is the same
-on both sides. They come from the package's pages and console commands and
-from the methods above alike. Listen with `#[listener(at_dispatch)]` to act in the same transaction, such as to write an
-audit log entry that stays or goes with the change:
+on both sides. They come from the package's pages and console commands and from the methods above alike. Listen with
+`#[listener(at_dispatch)]` to act in the same transaction, such as to write an audit log entry that stays or goes with
+the change:
 
 ```rust,no_run
 use laravel::event::{Event, listener};

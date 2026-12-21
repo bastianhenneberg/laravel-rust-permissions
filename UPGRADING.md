@@ -9,10 +9,14 @@ more: saving fails with `NAME_TAKEN`, even to change only what it grants. Rename
 ## From 0.9 to 0.10
 
 Raise the version to `0.10`. With `ui`, run `laravel permissions:ui`, as after every update. `HasPermissions` has a new
-method, `sync_access`, with a default: a holder type that has its own method of that name, from the trait or beside it,
-renames its own or calls it as `Type::sync_access`. Nothing else changes; where you set roles and permissions one after
-the other, `sync_access` does both and tells one `AccessChanged` instead of `RolesChanged` and
-`DirectPermissionsChanged`, so listeners of those two hear nothing from it.
+method, `sync_access`, with a default. A holder type with an inherent method of that name (in its own `impl` block)
+keeps compiling, and `holder.sync_access(..)` and `Type::sync_access(..)` still call its own: call the package's as
+`HasPermissions::sync_access(&holder, ..)`. A holder type with a method of that name from another trait of yours no
+longer compiles where it is called (E0034, multiple applicable items), also as `Type::sync_access(..)`: name the trait,
+`<Type as YourTrait>::sync_access(..)` or `YourTrait::sync_access(&holder, ..)`, or rename the method. Nothing else
+changes; where you set roles and permissions one after the other, `sync_access` does both and tells one
+`AccessChanged` instead of `RolesChanged` and `DirectPermissionsChanged`, so listeners of those two hear nothing from
+it.
 
 ## From 0.8 to 0.9
 
