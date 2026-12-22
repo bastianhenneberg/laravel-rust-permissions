@@ -172,7 +172,8 @@ export default function Form({
 }
 
 // A second click confirms, so no browser dialog interrupts the page. The password, where the role asks for one,
-// comes from the form's field, and typing it in between keeps the question standing.
+// comes from the form's field: typing it in between keeps the question standing, and leaving the field for anything
+// but this button takes it back, as leaving the button does.
 function DeleteRole({ action, saving }: { action: string; saving: boolean }) {
     const { t } = useTranslation();
     const [asking, setAsking] = useState(false);
@@ -205,11 +206,22 @@ function DeleteRole({ action, saving }: { action: string; saving: boolean }) {
             disabled={deleting || saving}
             onClick={(event) => (asking ? remove(event.currentTarget.form) : setAsking(true))}
             onBlur={(event) => {
-                const password = passwordOf(event.currentTarget.form);
+                const button = event.currentTarget;
+                const password = passwordOf(button.form);
 
                 if (password === null || event.relatedTarget !== password) {
                     setAsking(false);
+                    return;
                 }
+                password.addEventListener(
+                    'blur',
+                    (left) => {
+                        if (left.relatedTarget !== button) {
+                            setAsking(false);
+                        }
+                    },
+                    { once: true },
+                );
             }}
             className="mr-auto"
         >

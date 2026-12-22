@@ -151,6 +151,42 @@ describe.each(['de', 'en'])('roles/Form (%s)', (locale) => {
         ]);
     });
 
+    it('takes the question back when the focus leaves the typed password for anything but the button', async () => {
+        renderForm({ id: 3, name: 'Sales', is_system: false }, true);
+
+        await userEvent.click(screen.getByRole('button', { name: t('delete') }));
+        await userEvent.type(screen.getByLabelText(t('current_password')), 'secret');
+        await userEvent.click(screen.getByLabelText(t('name')));
+
+        expect(screen.getByRole('button', { name: t('delete') })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: t('confirm_delete') })).toBeNull();
+    });
+
+    it('takes the question back when the keyboard leaves the password the other way', async () => {
+        renderForm({ id: 3, name: 'Sales', is_system: false }, true);
+
+        await userEvent.click(screen.getByRole('button', { name: t('delete') }));
+        await userEvent.click(screen.getByLabelText(t('current_password')));
+        await userEvent.tab({ shift: true });
+
+        expect(screen.queryByRole('button', { name: t('confirm_delete') })).toBeNull();
+    });
+
+    it('deletes by keyboard alone: the question stands from the button to the password and back', async () => {
+        vi.mocked(router).delete.mockClear();
+        renderForm({ id: 3, name: 'Sales', is_system: false }, true);
+
+        screen.getByRole('button', { name: t('delete') }).focus();
+        await userEvent.keyboard('{Enter}');
+        await userEvent.click(screen.getByLabelText(t('current_password')));
+        await userEvent.keyboard('secret');
+        screen.getByRole('button', { name: t('confirm_delete') }).focus();
+        await userEvent.keyboard('{Enter}');
+
+        expect(vi.mocked(router).delete.mock.calls).toHaveLength(1);
+        expect(vi.mocked(router).delete.mock.calls[0][1]?.data).toEqual({ current_password: 'secret' });
+    });
+
     it('takes the question back once the focus goes anywhere but the password', async () => {
         renderForm({ id: 3, name: 'Sales', is_system: false }, true);
 
