@@ -172,15 +172,21 @@ export default function Form({
 }
 
 // A second click confirms, so no browser dialog interrupts the page. The password, where the role asks for one,
-// comes from the form's field.
+// comes from the form's field, and typing it in between keeps the question standing.
 function DeleteRole({ action, saving }: { action: string; saving: boolean }) {
     const { t } = useTranslation();
     const [asking, setAsking] = useState(false);
     const [deleting, setDeleting] = useState(false);
 
-    function remove(form: HTMLFormElement | null) {
+    function passwordOf(form: HTMLFormElement | null) {
         const password = form?.elements.namedItem('current_password');
-        const data = password instanceof HTMLInputElement ? { current_password: password.value } : {};
+
+        return password instanceof HTMLInputElement ? password : null;
+    }
+
+    function remove(form: HTMLFormElement | null) {
+        const password = passwordOf(form);
+        const data = password ? { current_password: password.value } : {};
 
         router.delete(action, {
             data,
@@ -198,7 +204,13 @@ function DeleteRole({ action, saving }: { action: string; saving: boolean }) {
             variant="destructive"
             disabled={deleting || saving}
             onClick={(event) => (asking ? remove(event.currentTarget.form) : setAsking(true))}
-            onBlur={() => setAsking(false)}
+            onBlur={(event) => {
+                const password = passwordOf(event.currentTarget.form);
+
+                if (password === null || event.relatedTarget !== password) {
+                    setAsking(false);
+                }
+            }}
             className="mr-auto"
         >
             {asking ? t('permissions.roles.confirm_delete') : t('permissions.roles.delete')}

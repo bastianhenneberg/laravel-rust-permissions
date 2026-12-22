@@ -135,6 +135,32 @@ describe.each(['de', 'en'])('roles/Form (%s)', (locale) => {
         ]);
     });
 
+    it('keeps asking while the password is typed after the first click, and deletes with it', async () => {
+        vi.mocked(router).delete.mockClear();
+        renderForm({ id: 3, name: 'Sales', is_system: false }, true);
+
+        await userEvent.click(screen.getByRole('button', { name: t('delete') }));
+        await userEvent.type(screen.getByLabelText(t('current_password')), 'secret');
+        await userEvent.click(screen.getByRole('button', { name: t('confirm_delete') }));
+
+        expect(vi.mocked(router).delete.mock.calls).toEqual([
+            [
+                '/permissions/roles/1',
+                { data: { current_password: 'secret' }, onStart: expect.any(Function), onFinish: expect.any(Function) },
+            ],
+        ]);
+    });
+
+    it('takes the question back once the focus goes anywhere but the password', async () => {
+        renderForm({ id: 3, name: 'Sales', is_system: false }, true);
+
+        await userEvent.click(screen.getByRole('button', { name: t('delete') }));
+        await userEvent.click(screen.getByLabelText(t('name')));
+
+        expect(screen.getByRole('button', { name: t('delete') })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: t('confirm_delete') })).toBeNull();
+    });
+
     it('locks the delete button while the deletion is on its way', async () => {
         vi.mocked(router).delete.mockClear();
         renderForm({ id: 4, name: 'Support', is_system: false });
