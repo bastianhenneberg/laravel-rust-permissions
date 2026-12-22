@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.10.1 – 2026-12-22
+
+### Fixed
+
+- Deleting a role people hold works in either order: whoever clicks "Delete role" first and then types the password
+  can confirm with "Really delete?". Until now the question was taken back as soon as the password field took the
+  focus. Leaving the field for anything but the button still takes the question back. An application that published
+  the pages runs `laravel permissions:ui` again.
+
 ## 0.10.0 – 2026-12-21
 
 ### Added
