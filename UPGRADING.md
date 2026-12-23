@@ -6,6 +6,12 @@ After `cargo update`, run `laravel permissions:ui` with `ui`, so the pages in `r
 From 0.2.2 on, two roles whose names look alike, saved before, both stay, but neither can be saved under its name any
 more: saving fails with `NAME_TAKEN`, even to change only what it grants. Rename one of the two, and both save again.
 
+## From 0.10 to 0.11
+
+Upgrade the application to laravel-rust 0.5 first, as its `docs/upgrade.md` describes, and raise this dependency to
+`0.11` in the same step. With `ui`, raise `laravel-rust-wayfinder` to `0.5` too and run `laravel permissions:ui`, as
+after every update. Nothing else changes.
+
 ## From 0.9 to 0.10
 
 Raise the version to `0.10`. With `ui`, run `laravel permissions:ui`, as after every update. `HasPermissions` has a new
