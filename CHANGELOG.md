@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.11.0 – 2026-12-23
+
+The package runs on `laravel-rust` 0.5, with `laravel-rust-wayfinder` 0.5 for its pages. Nothing else changes: roles,
+permissions, the gate and the pages stay the same.
+
+### Upgrading
+
+This release requires laravel-rust 0.5. Upgrade the application to laravel-rust 0.5 first, as its `docs/upgrade.md`
+describes, and raise this dependency to `0.11` in the same step: an application on laravel-rust 0.5 can't use a
+package built for 0.4. With `ui`, raise `laravel-rust-wayfinder` to 0.5 as well and run `laravel permissions:ui`.
+Nothing else changes in the application.
+
 ## 0.10.1 – 2026-12-22
 
 ### Fixed

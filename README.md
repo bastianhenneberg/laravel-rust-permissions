@@ -29,10 +29,10 @@ This is a community package. It is not made, maintained or endorsed by Laravel.
 
 ## Quick start
 
-Laravel for Rust 0.4 · Rust 1.99. You need a database driver, the framework's `features` table
+Laravel for Rust 0.5 · Rust 1.99. You need a database driver, the framework's `features` table
 (`laravel::feature::table!()`), which a new application doesn't have, a user model that implements `HasPermissions`,
 and `CurrentPassword`, your own check of the password before a role someone holds changes. For the pages (`ui`) you
-need Inertia with React, `laravel-rust-wayfinder` 0.4 with its provider, the shadcn/ui components
+need Inertia with React, `laravel-rust-wayfinder` 0.5 with its provider, the shadcn/ui components
 `laravel permissions:ui` names, and a `DataTable` component of your own, handed to the pages with
 `<PermissionsUi DataTable={…}>`.
 

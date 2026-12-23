@@ -1,10 +1,10 @@
 # Requirements
 
 - Rust 1.99 or newer
-- `laravel-rust` 0.4 with a database driver
+- `laravel-rust` 0.5 with a database driver
 - A `users` table with an `id`, which `user_roles` and `user_permissions` point to. PostgreSQL, MySQL 8.4, MariaDB 11.8
   and SQLite are tested.
-- With `ui`: `laravel-rust-wayfinder` 0.4 in the application, with its `WayfinderServiceProvider` registered, for the
+- With `ui`: `laravel-rust-wayfinder` 0.5 in the application, with its `WayfinderServiceProvider` registered, for the
   pages' types.
 
 | Feature | Default | What it does |

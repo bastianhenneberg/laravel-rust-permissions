@@ -30,10 +30,10 @@ Das ist ein Community-Paket. Laravel stellt es nicht her, pflegt es nicht und be
 
 ## Schnellstart
 
-Laravel for Rust 0.4 · Rust 1.99. Du brauchst einen Datenbanktreiber, die Tabelle `features` des Frameworks
+Laravel for Rust 0.5 · Rust 1.99. Du brauchst einen Datenbanktreiber, die Tabelle `features` des Frameworks
 (`laravel::feature::table!()`), die eine neue Anwendung nicht hat, ein User-Model, das `HasPermissions` implementiert,
 und `CurrentPassword`, die eigene Prüfung des Passworts, bevor sich eine Rolle ändert, die jemand hat. Für die Seiten
-(`ui`) brauchst du Inertia mit React, `laravel-rust-wayfinder` 0.4 mit seinem Provider, die shadcn/ui-Komponenten, die
+(`ui`) brauchst du Inertia mit React, `laravel-rust-wayfinder` 0.5 mit seinem Provider, die shadcn/ui-Komponenten, die
 `laravel permissions:ui` nennt, und eine eigene `DataTable`-Komponente, die die Seiten über
 `<PermissionsUi DataTable={…}>` bekommen.
 
