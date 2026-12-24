@@ -55,6 +55,19 @@ describe('useTranslation', () => {
         // Polish says "few" for 3, which the package's English, the fallback, doesn't have.
         expect(translation({ locale: 'pl' }).count('permissions.roles.count', 3)).toBe('3 permissions');
     });
+
+    it.each([
+        ['by its whole key', { 'permissions.roles.title': 'Our wording', 'app.manage': 'Manage users' }],
+        ['by groups', { permissions: { roles: { title: 'Our wording' } }, app: { manage: 'Manage users' } }],
+    ])('prefers the texts of the application, shared %s', (_, translations) => {
+        const { t, label } = translation({ locale: 'en', translations });
+
+        expect(t('permissions.roles.title')).toBe('Our wording');
+        expect(label('app.manage')).toBe('Manage users');
+        // What the application has no text for stays the package's, and a label that is no key stays itself.
+        expect(t('permissions.roles.new')).toBe(messages.en['permissions.roles.new']);
+        expect(label('app.missing')).toBe('app.missing');
+    });
 });
 
 // The package writes American English: a British spelling among its texts is a slip.
