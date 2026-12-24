@@ -4,6 +4,32 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.12.0 – 2026-12-24
+
+The package's messages come with their German translation.
+
+### Upgrading
+
+See [UPGRADING.md](UPGRADING.md): `MESSAGES` is gone.
+
+### Added
+
+- The German translation of every message, `lang/de.json`, looked up by the framework.
+
+### Changed
+
+- `MenuItem` is from `laravel-rust-support` 0.2, as in this author's other packages from now on.
+
+### Fixed
+
+- The pages find an application's own wording, and the labels of its permissions that are keys of a translation, with
+  `laravel-rust-localization` 0.9 too, which shares every text by its whole key instead of by groups. Earlier versions
+  work as before.
+
+### Removed
+
+- `MESSAGES`, the names to translate the messages under.
+
 ## 0.11.0 – 2026-12-23
 
 The package runs on `laravel-rust` 0.5, with `laravel-rust-wayfinder` 0.5 for its pages. Nothing else changes: roles,

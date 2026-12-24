@@ -6,6 +6,17 @@ After `cargo update`, run `laravel permissions:ui` with `ui`, so the pages in `r
 From 0.2.2 on, two roles whose names look alike, saved before, both stay, but neither can be saved under its name any
 more: saving fails with `NAME_TAKEN`, even to change only what it grants. Rename one of the two, and both save again.
 
+## From 0.11 to 0.12
+
+Raise the version to `0.12`. With `ui`, run `laravel permissions:ui`, then `laravel wayfinder:generate`, as after every
+update. `MESSAGES` is gone, and with it the names your translations used: delete those under `validation.permissions_…`,
+as German comes with the package. For another language or your own wording, add the English text to your
+`lang/<locale>.json`, which wins over the package's. The language is the framework's, `APP_LOCALE` or
+`lang::set_locale`, which laravel-rust-localization sets from 0.8.1 on. Nothing else changes.
+
+An application that collects the menu entries of several of this author's packages in one list raises them in the same
+step: `MenuItem` is one type only where they use the same `laravel-rust-support`, here 0.2.
+
 ## From 0.10 to 0.11
 
 Upgrade the application to laravel-rust 0.5 first, as its `docs/upgrade.md` describes, and raise this dependency to
