@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use laravel::lang;
 use laravel::validation::invalid;
 
 use crate::actor::Actor;
@@ -110,10 +111,10 @@ pub(crate) async fn ensure_may_grant_for(
     let held = &holdings::of(key).await?.with_switched_off;
 
     if !granted_by(roles).await?.is_subset(held) {
-        invalid!(roles => GRANT_EXCEEDS_OWN);
+        invalid!(roles => lang::get!(GRANT_EXCEEDS_OWN));
     }
     if !permissions.iter().all(|permission| held.contains(permission)) {
-        invalid!(permissions => GRANT_EXCEEDS_OWN);
+        invalid!(permissions => lang::get!(GRANT_EXCEEDS_OWN));
     }
 
     Ok(())
@@ -198,7 +199,7 @@ pub async fn held_beyond(by: &impl HasPermissions, account: &impl HasPermissions
 /// switched-off group is on.
 pub(crate) async fn ensure_may_take_for(actor: Actor, taken: &[Permission]) -> laravel::Result<()> {
     if !not_held_by(actor, taken).await?.is_empty() {
-        invalid!(permissions => TAKING_EXCEEDS_OWN);
+        invalid!(permissions => lang::get!(TAKING_EXCEEDS_OWN));
     }
 
     Ok(())
@@ -208,7 +209,7 @@ pub(crate) async fn ensure_may_take_for(actor: Actor, taken: &[Permission]) -> l
 /// switched-off groups, once their group is on.
 pub(crate) async fn ensure_may_take_switched_off_for(actor: Actor, taken: &[Permission]) -> laravel::Result<()> {
     if !not_held_by(actor, taken).await?.is_empty() {
-        invalid!(switched_off => TAKING_EXCEEDS_OWN);
+        invalid!(switched_off => lang::get!(TAKING_EXCEEDS_OWN));
     }
 
     Ok(())

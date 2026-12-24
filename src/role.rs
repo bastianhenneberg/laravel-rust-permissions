@@ -2,6 +2,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use laravel::OrAbort;
 use laravel::db::{self, Driver, col};
+use laravel::lang;
 use laravel::model::{create, model, row, update};
 use laravel::time::Timestamp;
 use laravel::validation::{Field, RuleError, Sometimes, ValidationRule, invalid};
@@ -577,7 +578,7 @@ impl Role {
             .pluck::<bool>("is_system")
             .await?;
         if held.len() < ids.len() {
-            invalid!(roles => UNKNOWN_ROLE);
+            invalid!(roles => lang::get!(UNKNOWN_ROLE));
         }
 
         Ok(())
@@ -707,7 +708,7 @@ async fn undone_whole(change: impl Future<Output = laravel::Result<()>>) -> lara
 
 fn ensure_not_system(role: &Role) -> laravel::Result<()> {
     if role.is_system {
-        invalid!(role => SYSTEM_ROLE_LOCKED);
+        invalid!(role => lang::get!(SYSTEM_ROLE_LOCKED));
     }
 
     Ok(())
@@ -751,7 +752,7 @@ async fn ensure_name_free(name: &str, except: Option<i64>) -> laravel::Result<()
     let looks = looks_like(name);
     let names: Vec<String> = others.pluck(Role::name).await?;
     if names.iter().any(|other| looks_like(other) == looks) {
-        invalid!(name => NAME_TAKEN);
+        invalid!(name => lang::get!(NAME_TAKEN));
     }
 
     Ok(())

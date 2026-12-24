@@ -23,6 +23,7 @@ use laravel::hash::Password;
 use laravel::http::{Created, NoContent};
 #[cfg(feature = "ui")]
 use laravel::inertia;
+use laravel::lang;
 use laravel::prelude::*;
 use laravel::validation::{Sometimes, ValidRequest, invalid};
 use serde::{Deserialize, Serialize};
@@ -325,7 +326,7 @@ pub async fn update(mut role: Role, input: ValidRequest<RoleForm>) -> laravel::R
     let (form, request) = input.into_parts();
     let (changes, current_password) = form.into_parts();
     if request.method() == laravel::http::Method::PUT && changes.permissions.is_missing() {
-        invalid!(permissions => PERMISSIONS_AS_LIST);
+        invalid!(permissions => lang::get!(PERMISSIONS_AS_LIST));
     }
     // A JSON client gets the role's validation error from `update_for`.
     #[cfg(feature = "ui")]

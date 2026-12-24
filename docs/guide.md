@@ -432,8 +432,22 @@ A client that asks for JSON (`Accept: application/json`) always gets JSON. Error
 field: `GRANT_EXCEEDS_OWN`, `TAKING_EXCEEDS_OWN`, `KEPT_FOR_SELF`, `NAME_TAKEN`, `SYSTEM_ROLE_LOCKED`, `UNDECLARED`,
 `INVISIBLE_CHARACTERS` and `PASSWORD_REQUIRED`, besides your own on `current_password`. A deletion refused only for
 permissions of switched-off groups that the person deleting doesn't hold fails on `switched_off`, so the form shows it
-at those. `MESSAGES` lists them with a name each, such as `permissions_name_taken`: hand the list to your translations
-and translate them under `validation.<name>`, so a changed wording in an update doesn't lose your translation.
+at those.
+
+# Translations
+
+The package's messages are English sentences and come with a German translation, which the framework uses while the
+current language is German: `APP_LOCALE=de`, or `lang::set_locale("de")` for a request. For another language, or your
+own wording, add the English text to your application's `lang/<locale>.json`; your file wins over the package's:
+
+```json
+{
+    "Another role already has this name.": "Diese Rolle gibt es schon."
+}
+```
+
+[`lang/de.json`](https://github.com/bastianhenneberg/laravel-rust-permissions/blob/main/lang/de.json) lists every text
+there is to translate.
 
 # Console
 

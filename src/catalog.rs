@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use laravel::lang;
 use laravel::validation::invalid;
 use serde::Serialize;
 
@@ -138,7 +139,7 @@ impl Catalog {
 
         for name in names {
             let Some(permission) = self.find(name) else {
-                invalid!(permissions => UNDECLARED);
+                invalid!(permissions => lang::get!(UNDECLARED));
             };
 
             permissions.push(permission);

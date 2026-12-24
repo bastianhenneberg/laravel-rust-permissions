@@ -1,0 +1,12 @@
+{
+    "A system role can't be changed or deleted.": "Eine Systemrolle lässt sich nicht ändern oder löschen.",
+    "Another role already has this name.": "Eine andere Rolle hat diesen Namen schon.",
+    "Confirm changes to access with your password.": "Bestätige Änderungen an Zugriffsrechten mit deinem Passwort.",
+    "Send the permissions as a list of names, [] for none.": "Schicke die Rechte als Liste von Namen, [] für keine.",
+    "The :attribute field can't contain control or invisible characters.": "Das Feld :attribute darf keine Steuerzeichen oder unsichtbaren Zeichen enthalten.",
+    "The selected permission does not exist.": "Das gewählte Recht gibt es nicht.",
+    "The selected role does not exist.": "Die gewählte Rolle gibt es nicht.",
+    "You can only grant what you hold yourself.": "Du kannst nur vergeben, was du selbst hast.",
+    "You can only take away what you hold yourself.": "Du kannst nur entziehen, was du selbst hast.",
+    "You cannot take this permission from yourself.": "Dieses Recht kannst du dir nicht selbst entziehen."
+}

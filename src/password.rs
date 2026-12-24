@@ -6,6 +6,7 @@ use std::sync::Arc;
 use crate::messages::PASSWORD_REQUIRED;
 use laravel::hash::Password;
 use laravel::http::Request;
+use laravel::lang;
 use laravel::validation::invalid;
 
 /// Why the role routes refuse to change a role someone holds when the application never said how to check a password.
@@ -110,6 +111,6 @@ impl Passwords {
             return Err(laravel::Error::msg(CONFIRMATION_MISSING));
         }
 
-        invalid!(current_password => PASSWORD_REQUIRED);
+        invalid!(current_password => lang::get!(PASSWORD_REQUIRED));
     }
 }

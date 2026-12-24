@@ -71,8 +71,8 @@ pub use kept::KeptForSelf;
 pub use laravel_rust_support::MenuItem;
 pub use menu::menu;
 pub use messages::{
-    GRANT_EXCEEDS_OWN, INVISIBLE_CHARACTERS, KEPT_FOR_SELF, MESSAGES, NAME_TAKEN, PASSWORD_REQUIRED,
-    PERMISSIONS_AS_LIST, SYSTEM_ROLE_LOCKED, TAKING_EXCEEDS_OWN, UNDECLARED, UNKNOWN_ROLE,
+    GRANT_EXCEEDS_OWN, INVISIBLE_CHARACTERS, KEPT_FOR_SELF, NAME_TAKEN, PASSWORD_REQUIRED, PERMISSIONS_AS_LIST,
+    SYSTEM_ROLE_LOCKED, TAKING_EXCEEDS_OWN, UNDECLARED, UNKNOWN_ROLE,
 };
 pub use middleware::RequirePermission;
 pub use password::PasswordConfirmation;
@@ -216,6 +216,7 @@ impl PermissionsServiceProvider {
 impl ServiceProvider for PermissionsServiceProvider {
     fn register(&self, app: &mut Registrar) {
         app.migrations().add(migrations());
+        app.translations(laravel::embed!("lang"));
         app.discover(env!("CARGO_CRATE_NAME"));
         app.instance(self.catalog.clone());
         app.instance(self.actor);

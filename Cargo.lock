@@ -2187,6 +2187,7 @@ dependencies = [
  "laravel-rust-support",
  "laravel-rust-wayfinder",
  "serde",
+ "serde_json",
  "tracing",
  "tracing-subscriber",
  "ts-rs",

@@ -1,5 +1,6 @@
 //! Permissions that nobody can take from themselves.
 
+use laravel::lang;
 use laravel::validation::invalid;
 
 use crate::actor::Actor;
@@ -84,7 +85,7 @@ impl KeptForSelf {
 
 fn ensure_kept(before: &[Permission], now: &[Permission]) -> laravel::Result<()> {
     if before.iter().any(|permission| !now.contains(permission)) {
-        invalid!(permissions => KEPT_FOR_SELF);
+        invalid!(permissions => lang::get!(KEPT_FOR_SELF));
     }
 
     Ok(())
