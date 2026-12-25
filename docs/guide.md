@@ -39,25 +39,28 @@ Declare your permissions in groups and hand them to the provider:
 #     async fn may_manage_roles(&self) -> laravel::Result<bool> { Ok(true) }
 # }
 # pub const VIEW_CONTACTS: laravel_rust_permissions::Permission =
-#     laravel_rust_permissions::Permission::new("crm.contacts.view", "View contacts");
+#     laravel_rust_permissions::Permission::new("crm.contacts.view", laravel_rust_permissions::text!("View contacts"));
 # pub const DELETE_CONTACTS: laravel_rust_permissions::Permission =
-#     laravel_rust_permissions::Permission::new("crm.contacts.delete", "Delete contacts");
+#     laravel_rust_permissions::Permission::new(
+#         "crm.contacts.delete",
+#         laravel_rust_permissions::text!("Delete contacts"),
+#     );
 # pub const MANAGE_ROLES: laravel_rust_permissions::Permission =
-#     laravel_rust_permissions::Permission::new("admin.roles.manage", "Manage roles");
+#     laravel_rust_permissions::Permission::new("admin.roles.manage", laravel_rust_permissions::text!("Manage roles"));
 # struct CurrentPassword;
 # impl laravel_rust_permissions::PasswordConfirmation for CurrentPassword {
 #     async fn confirm(&self, _: &laravel::http::Request, _: &laravel::hash::Password) -> laravel::Result<()> { Ok(()) }
 # }
 # use laravel::Application;
 # async fn example() -> laravel::Result<()> {
-use laravel_rust_permissions::{Catalog, PermissionGroup, PermissionsServiceProvider};
+use laravel_rust_permissions::{Catalog, PermissionGroup, PermissionsServiceProvider, text};
 
 Application::configure()
     .with_providers(|providers| {
         providers.add(
             PermissionsServiceProvider::new::<User>(Catalog::new([
-                PermissionGroup::new("CRM", &[VIEW_CONTACTS, DELETE_CONTACTS]),
-                PermissionGroup::new("Administration", &[MANAGE_ROLES]),
+                PermissionGroup::new(text!("CRM"), &[VIEW_CONTACTS, DELETE_CONTACTS]),
+                PermissionGroup::new(text!("Administration"), &[MANAGE_ROLES]),
             ]))
             .keep_for_self([MANAGE_ROLES])
             .confirm_passwords_with(CurrentPassword),
@@ -85,8 +88,9 @@ later never grants through an old entry. To switch at runtime, bind the catalog 
 |_app| Ok(Catalog::new(on).switched_off(off)))`. Give the provider itself every group, on and off: its check for a name
 declared twice sees only that catalog, not one you bind.
 
-A permission whose label is the key of its translation is shorter with `permission!`: `permission!("crm.contacts.view")`
-is `Permission::new("crm.contacts.view", "permissions.crm.contacts.view")`.
+A label is spelled in English with `text!`, which the crate re-exports: it is the key of its translation, which your
+application keeps in its `lang/<locale>.json`, and the roles page shows it in the user's language. A key by name, such as
+`permissions.crm.contacts.view`, doesn't compile, nor does a plain string.
 
 `confirm_passwords_with` is required as well: changing the permissions of a role someone holds, or deleting it, changes
 what they may do, so the role routes ask for the password of whoever does it, in `current_password`, so that a stranger
@@ -203,7 +207,7 @@ away, so mount them under the prefix you choose:
 ```rust,no_run
 # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/doctests/holder.rs"));
 # pub const MANAGE_ROLES: laravel_rust_permissions::Permission =
-#     laravel_rust_permissions::Permission::new("admin.roles.manage", "Manage roles");
+#     laravel_rust_permissions::Permission::new("admin.roles.manage", laravel_rust_permissions::text!("Manage roles"));
 # use laravel_rust_permissions::HasPermissions;
 use laravel_rust_permissions::RoleManager;
 
@@ -287,9 +291,12 @@ comes with the pages. Look a toast's key up there when your translations have no
 ```rust,no_run
 # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/doctests/holder.rs"));
 # pub const VIEW_CONTACTS: laravel_rust_permissions::Permission =
-#     laravel_rust_permissions::Permission::new("crm.contacts.view", "View contacts");
+#     laravel_rust_permissions::Permission::new("crm.contacts.view", laravel_rust_permissions::text!("View contacts"));
 # pub const DELETE_CONTACTS: laravel_rust_permissions::Permission =
-#     laravel_rust_permissions::Permission::new("crm.contacts.delete", "Delete contacts");
+#     laravel_rust_permissions::Permission::new(
+#         "crm.contacts.delete",
+#         laravel_rust_permissions::text!("Delete contacts"),
+#     );
 # use laravel_rust_permissions::HasPermissions;
 # async fn example(user: User) -> laravel::Result<()> {
 user.has_permission(&VIEW_CONTACTS).await?;
@@ -310,7 +317,7 @@ A permission is also an ability of the framework's, so its own checks take it as
 ```rust,no_run
 # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/doctests/holder.rs"));
 # pub const VIEW_CONTACTS: laravel_rust_permissions::Permission =
-#     laravel_rust_permissions::Permission::new("crm.contacts.view", "View contacts");
+#     laravel_rust_permissions::Permission::new("crm.contacts.view", laravel_rust_permissions::text!("View contacts"));
 # use laravel::prelude::*;
 # async fn example(request: laravel::http::Request, user: User) -> laravel::Result<()> {
 request.authorize::<User, _, _>(VIEW_CONTACTS, ()).await?;  // 403 for a guest or without the permission
@@ -330,7 +337,7 @@ leaves it out.
 ```rust,no_run
 # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/doctests/holder.rs"));
 # pub const VIEW_CONTACTS: laravel_rust_permissions::Permission =
-#     laravel_rust_permissions::Permission::new("crm.contacts.view", "View contacts");
+#     laravel_rust_permissions::Permission::new("crm.contacts.view", laravel_rust_permissions::text!("View contacts"));
 # use laravel_rust_permissions::{HasPermissions, Role};
 # async fn example(user: User, sales: Role, support: Role, role: Role) -> laravel::Result<()> {
 user.assign_role(&sales).await?;

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use laravel_rust_permissions::{
-    HasPermissions, HolderTables, Permission, Role, held_beyond, may_change, read_permissions_of,
+    HasPermissions, HolderTables, Permission, Role, held_beyond, may_change, read_permissions_of, text,
 };
 use std::collections::{BTreeSet, HashSet};
 
@@ -348,12 +348,12 @@ async fn another_kind_of_holder_keeps_its_own_roles_and_permissions(_app: Applic
 
 #[test]
 fn two_permissions_with_one_name_are_one_whatever_their_labels() {
-    let labeled = Permission::new("crm.contacts.view", "View contacts");
-    let keyed = Permission::new("crm.contacts.view", "permissions.crm.contacts.view");
+    let labeled = Permission::new("crm.contacts.view", text!("View contacts"));
+    let relabeled = Permission::new("crm.contacts.view", text!("See contacts"));
 
-    assert_eq!(labeled, keyed);
-    assert_eq!(labeled.cmp(&keyed), std::cmp::Ordering::Equal);
-    assert_eq!(BTreeSet::from([labeled, keyed]).len(), 1);
-    assert_eq!(HashSet::from([labeled, keyed]).len(), 1);
-    assert_ne!(labeled, Permission::new("crm.contacts.delete", "View contacts"));
+    assert_eq!(labeled, relabeled);
+    assert_eq!(labeled.cmp(&relabeled), std::cmp::Ordering::Equal);
+    assert_eq!(BTreeSet::from([labeled, relabeled]).len(), 1);
+    assert_eq!(HashSet::from([labeled, relabeled]).len(), 1);
+    assert_ne!(labeled, Permission::new("crm.contacts.delete", text!("View contacts")));
 }

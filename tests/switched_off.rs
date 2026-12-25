@@ -11,11 +11,11 @@ use laravel::validation::InvalidInput;
 use laravel::validation::Sometimes;
 use laravel_rust_permissions::{
     Access, Catalog, GRANT_EXCEEDS_OWN, HasPermissions, Permission, PermissionGroup, PermissionsServiceProvider, Role,
-    RoleChanges, TAKING_EXCEEDS_OWN, ensure_may_grant_to, held_beyond, may_change,
+    RoleChanges, TAKING_EXCEEDS_OWN, ensure_may_grant_to, held_beyond, may_change, text,
 };
 
-const SEND_INVOICES: Permission = Permission::new("invoices.send", "Send invoices");
-const INVOICES: PermissionGroup = PermissionGroup::new("Invoices", &[SEND_INVOICES]);
+const SEND_INVOICES: Permission = Permission::new("invoices.send", text!("Send invoices"));
+const INVOICES: PermissionGroup = PermissionGroup::new(text!("Invoices"), &[SEND_INVOICES]);
 /// What an earlier version of the application declared, and none declares any more.
 const REMOVED: &str = "crm.contacts.export";
 
@@ -395,7 +395,7 @@ async fn the_role_form_names_what_the_person_looking_doesnt_hold(app: Applicatio
 async fn syncing_writes_each_permission_once_whatever_the_role_stores_already(
     _app: Application,
 ) -> laravel::Result<()> {
-    const EXPORT: Permission = Permission::new(REMOVED, "Export");
+    const EXPORT: Permission = Permission::new(REMOVED, text!("Export"));
     // What the role stores, what it is given, and whether that is stored afterwards.
     let cases = [
         (Some(SEND_INVOICES), Some(SEND_INVOICES), true),
@@ -470,10 +470,10 @@ async fn the_role_list_counts_the_switched_off_permissions_apart(app: Applicatio
 }
 
 fn with_a_switched_off_permission_declared_again() -> Application {
-    const SEND: Permission = Permission::new("invoices.send", "Send");
+    const SEND: Permission = Permission::new("invoices.send", text!("Send"));
 
     common::configure_with(PermissionsServiceProvider::new::<User>(
-        Catalog::new([PermissionGroup::new("Billing", &[SEND])]).switched_off([INVOICES]),
+        Catalog::new([PermissionGroup::new(text!("Billing"), &[SEND])]).switched_off([INVOICES]),
     ))
     .create()
 }

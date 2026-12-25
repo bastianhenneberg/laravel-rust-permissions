@@ -4,8 +4,8 @@ use laravel::lang;
 use laravel::validation::invalid;
 use serde::Serialize;
 
-use crate::Permission;
 use crate::messages::UNDECLARED;
+use crate::{Permission, Text};
 
 /// Every permission the application declares, grouped the way the interface shows them.
 #[derive(Debug, Clone, Default)]
@@ -19,7 +19,8 @@ pub struct Catalog {
 #[derive(Debug, Clone, Copy, Serialize)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct PermissionGroup {
-    label: &'static str,
+    #[cfg_attr(feature = "typescript", ts(type = "string"))]
+    label: Text,
     permissions: &'static [Permission],
 }
 
@@ -27,19 +28,19 @@ impl PermissionGroup {
     /// A group under this heading, with its permissions in the order the interface lists them.
     ///
     /// ```
-    /// use laravel_rust_permissions::{Permission, PermissionGroup, permission};
+    /// use laravel_rust_permissions::{Permission, PermissionGroup, text};
     ///
-    /// const VIEW_CONTACTS: Permission = permission!("crm.contacts.view");
-    /// const CRM: PermissionGroup = PermissionGroup::new("permissions.groups.crm", &[VIEW_CONTACTS]);
+    /// const VIEW_CONTACTS: Permission = Permission::new("crm.contacts.view", text!("View contacts"));
+    /// const CRM: PermissionGroup = PermissionGroup::new(text!("CRM"), &[VIEW_CONTACTS]);
     /// ```
     #[must_use]
-    pub const fn new(label: &'static str, permissions: &'static [Permission]) -> Self {
+    pub const fn new(label: Text, permissions: &'static [Permission]) -> Self {
         Self { label, permissions }
     }
 
-    /// The heading people see, such as "CRM", or the key of its translation.
+    /// The heading people see, such as "CRM", in English: the key of its translation.
     #[must_use]
-    pub const fn label(&self) -> &'static str {
+    pub const fn label(&self) -> Text {
         self.label
     }
 
@@ -74,10 +75,12 @@ impl Catalog {
     /// permission no group declares, on or off, goes with the next save.
     ///
     /// ```
-    /// use laravel_rust_permissions::{Catalog, PermissionGroup, permission};
+    /// use laravel_rust_permissions::{Catalog, Permission, PermissionGroup, text};
     ///
-    /// const CRM: PermissionGroup = PermissionGroup::new("CRM", &[permission!("crm.contacts.view")]);
-    /// const INVOICES: PermissionGroup = PermissionGroup::new("Invoices", &[permission!("invoices.send")]);
+    /// const VIEW_CONTACTS: Permission = Permission::new("crm.contacts.view", text!("View contacts"));
+    /// const SEND_INVOICES: Permission = Permission::new("invoices.send", text!("Send invoices"));
+    /// const CRM: PermissionGroup = PermissionGroup::new(text!("CRM"), &[VIEW_CONTACTS]);
+    /// const INVOICES: PermissionGroup = PermissionGroup::new(text!("Invoices"), &[SEND_INVOICES]);
     ///
     /// let catalog = Catalog::new([CRM]).switched_off([INVOICES]);
     /// ```

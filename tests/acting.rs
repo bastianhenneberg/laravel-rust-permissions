@@ -6,7 +6,7 @@ mod common;
 use common::{MANAGE_ROLES, User, VIEW_CONTACTS};
 use laravel::testing::prelude::*;
 use laravel_rust_permissions::{
-    Catalog, GRANT_EXCEEDS_OWN, HasPermissions, Permission, PermissionGroup, PermissionsServiceProvider, Role,
+    Catalog, GRANT_EXCEEDS_OWN, HasPermissions, Permission, PermissionGroup, PermissionsServiceProvider, Role, text,
 };
 
 fn with_unguarded_routes() -> Application {
@@ -134,11 +134,11 @@ async fn with_the_user_type_a_role_manager_changes_what_they_hold(app: Applicati
 }
 
 fn with_a_permission_declared_twice() -> Application {
-    const SEE_CONTACTS: Permission = Permission::new("crm.contacts.view", "See contacts");
+    const SEE_CONTACTS: Permission = Permission::new("crm.contacts.view", text!("See contacts"));
 
     common::configure_with(PermissionsServiceProvider::new::<User>(Catalog::new([
-        PermissionGroup::new("CRM", &[VIEW_CONTACTS]),
-        PermissionGroup::new("Contacts", &[SEE_CONTACTS]),
+        PermissionGroup::new(text!("CRM"), &[VIEW_CONTACTS]),
+        PermissionGroup::new(text!("Contacts"), &[SEE_CONTACTS]),
     ])))
     .create()
 }

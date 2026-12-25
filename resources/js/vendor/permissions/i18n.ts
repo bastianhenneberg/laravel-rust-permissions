@@ -130,8 +130,7 @@ export function useTranslation() {
 
             return t(isMessageKey(form) ? form : (`${key}_other` as const), { count });
         },
-        // An application declares its permissions with a label that is either the text itself or the key of
-        // its translation.
+        // An application declares its permissions with a label in English, which is also the key of its translation.
         label: (label: string) => shared(translations, label) ?? label,
     };
 }

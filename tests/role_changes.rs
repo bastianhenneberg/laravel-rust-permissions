@@ -8,7 +8,7 @@ use laravel::validation::Sometimes;
 use laravel::validation::{InvalidInput, Validate, invalid};
 use laravel_rust_permissions::{
     Access, GRANT_EXCEEDS_OWN, HasPermissions, INVISIBLE_CHARACTERS, KEPT_FOR_SELF, NAME_TAKEN, Permission, Role,
-    RoleChanges, RoleInput, SYSTEM_ROLE_LOCKED, TAKING_EXCEEDS_OWN,
+    RoleChanges, RoleInput, SYSTEM_ROLE_LOCKED, TAKING_EXCEEDS_OWN, text,
 };
 
 fn input(name: &str, permissions: &[&str]) -> RoleInput {
@@ -155,7 +155,10 @@ async fn a_permission_no_module_declares_any_more_grants_nothing_and_blocks_noth
     assert_eq!(sales.permissions().await?, [VIEW_CONTACTS]);
     assert_eq!(Vec::from_iter(bob.permissions().await?), [VIEW_CONTACTS]);
     assert!(bob.direct_permissions().await?.is_empty());
-    assert!(!bob.has_permission(&Permission::new("crm.removed", "Removed")).await?);
+    assert!(
+        !bob.has_permission(&Permission::new("crm.removed", text!("Removed")))
+            .await?
+    );
 
     // The form for Bob's roles offers neither, under the role nor as his own.
     let access = json!(Access::of(Some(&bob), &common::catalog()).await?);

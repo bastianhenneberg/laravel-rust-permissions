@@ -4,6 +4,26 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.13.0 – 2026-12-25
+
+The label of a permission and of a group is a `Text`, which only `text!("…")` makes: a key by name such as
+`permissions.crm.contacts.view` doesn't compile, nor does a plain string.
+
+### Upgrading
+
+See [UPGRADING.md](UPGRADING.md): wrap each label in `text!`, and replace `permission!`.
+
+### Changed
+
+- `Permission::new(name, label)` and `PermissionGroup::new(label, permissions)` take the label as a `Text`, and
+  `label()` returns it: `Permission::new("crm.contacts.view", text!("View contacts"))`. Both stay `const`. The crate
+  re-exports `Text` and `text!` from `laravel-rust-support` 0.2.1. The pages get the label as the same string as
+  before.
+
+### Removed
+
+- `permission!`, whose label was a key by name, `permissions.` and the permission's name.
+
 ## 0.12.0 – 2026-12-24
 
 The package's messages come with their German translation.

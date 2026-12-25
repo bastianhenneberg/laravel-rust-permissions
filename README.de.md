@@ -42,9 +42,9 @@ cargo add laravel-rust-permissions --features ui
 ```
 
 ```rust
-use laravel_rust_permissions::{HasPermissions, Permission, RequirePermission};
+use laravel_rust_permissions::{HasPermissions, Permission, RequirePermission, text};
 
-pub const VIEW_CONTACTS: Permission = Permission::new("crm.contacts.view", "View contacts");
+pub const VIEW_CONTACTS: Permission = Permission::new("crm.contacts.view", text!("View contacts"));
 
 route.get("/contacts", contacts::index).middleware(RequirePermission::<User>::new(VIEW_CONTACTS));
 
@@ -56,14 +56,14 @@ if user.has_permission(&VIEW_CONTACTS).await? {
 Die Rechte gehen in Gruppen an den Provider:
 
 ```rust
-use laravel_rust_permissions::{Catalog, PermissionGroup, PermissionsServiceProvider};
+use laravel_rust_permissions::{Catalog, PermissionGroup, PermissionsServiceProvider, text};
 
 Application::configure()
     .with_providers(|providers| {
         providers.add(
             PermissionsServiceProvider::new::<User>(Catalog::new([
-                PermissionGroup::new("CRM", &[VIEW_CONTACTS, DELETE_CONTACTS]),
-                PermissionGroup::new("Administration", &[MANAGE_ROLES]),
+                PermissionGroup::new(text!("CRM"), &[VIEW_CONTACTS, DELETE_CONTACTS]),
+                PermissionGroup::new(text!("Administration"), &[MANAGE_ROLES]),
             ]))
             .keep_for_self([MANAGE_ROLES])
             .confirm_passwords_with(CurrentPassword),

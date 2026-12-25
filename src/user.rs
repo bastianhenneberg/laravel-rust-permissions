@@ -336,7 +336,10 @@ pub trait HasPermissions: Sync {
 /// ```no_run
 /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/doctests/holder.rs"));
 /// # pub const MANAGE_ROLES: laravel_rust_permissions::Permission =
-/// #     laravel_rust_permissions::Permission::new("admin.roles.manage", "Manage roles");
+/// #     laravel_rust_permissions::Permission::new(
+/// #         "admin.roles.manage",
+/// #         laravel_rust_permissions::text!("Manage roles"),
+/// #     );
 /// # use laravel_rust_permissions::{HasPermissions, RoleManager};
 /// impl RoleManager for User {
 ///     async fn may_manage_roles(&self) -> laravel::Result<bool> {

@@ -26,7 +26,10 @@ const CONFIRMATION_MISSING: &str = "Changing a role someone holds needs the appl
 /// #     async fn may_manage_roles(&self) -> laravel::Result<bool> { Ok(true) }
 /// # }
 /// # pub const MANAGE_ROLES: laravel_rust_permissions::Permission =
-/// #     laravel_rust_permissions::Permission::new("admin.roles.manage", "Manage roles");
+/// #     laravel_rust_permissions::Permission::new(
+/// #         "admin.roles.manage",
+/// #         laravel_rust_permissions::text!("Manage roles"),
+/// #     );
 /// # use laravel::OrAbort;
 /// # use laravel::hash::Password;
 /// # use laravel::http::Request;
@@ -47,7 +50,7 @@ const CONFIRMATION_MISSING: &str = "Changing a role someone holds needs the appl
 /// # fn main() {
 /// # let catalog =
 /// #     laravel_rust_permissions::Catalog::new([laravel_rust_permissions::PermissionGroup::new(
-/// #         "Administration",
+/// #         laravel_rust_permissions::text!("Administration"),
 /// #         &[MANAGE_ROLES],
 /// #     )]);
 /// # let _ =

@@ -15,23 +15,23 @@ use laravel::testing::prelude::*;
 use laravel::validation::Sometimes;
 use laravel_rust_permissions::{
     Access, Catalog, HasPermissions, HolderTables, Permission, PermissionGroup, PermissionsServiceProvider, Role,
-    RoleChanges, RoleInput,
+    RoleChanges, RoleInput, text,
 };
 
 const SALES: [Permission; 6] = [
-    Permission::new("sales.leads.view", "View leads"),
-    Permission::new("sales.leads.edit", "Edit leads"),
-    Permission::new("sales.offers.view", "View offers"),
-    Permission::new("sales.offers.edit", "Edit offers"),
-    Permission::new("sales.orders.view", "View orders"),
-    Permission::new("sales.orders.edit", "Edit orders"),
+    Permission::new("sales.leads.view", text!("View leads")),
+    Permission::new("sales.leads.edit", text!("Edit leads")),
+    Permission::new("sales.offers.view", text!("View offers")),
+    Permission::new("sales.offers.edit", text!("Edit offers")),
+    Permission::new("sales.orders.view", text!("View orders")),
+    Permission::new("sales.orders.edit", text!("Edit orders")),
 ];
 
 fn create() -> Application {
     common::configure_with(
         PermissionsServiceProvider::new::<User>(Catalog::new([
-            PermissionGroup::new("Sales", &SALES),
-            PermissionGroup::new("Administration", &[MANAGE_ROLES]),
+            PermissionGroup::new(text!("Sales"), &SALES),
+            PermissionGroup::new(text!("Administration"), &[MANAGE_ROLES]),
         ]))
         .keep_for_self([MANAGE_ROLES]),
     )

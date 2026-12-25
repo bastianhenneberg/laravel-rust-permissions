@@ -6,6 +6,31 @@ After `cargo update`, run `laravel permissions:ui` with `ui`, so the pages in `r
 From 0.2.2 on, two roles whose names look alike, saved before, both stay, but neither can be saved under its name any
 more: saving fails with `NAME_TAKEN`, even to change only what it grants. Rename one of the two, and both save again.
 
+## From 0.12 to 0.13
+
+Raise the version to `0.13`. With `ui`, run `laravel permissions:ui`, then `laravel wayfinder:generate`, as after every
+update. A label is spelled in English with `text!`, which the crate re-exports:
+
+```rust,ignore
+// Before
+use laravel_rust_permissions::{Permission, PermissionGroup};
+
+pub const VIEW_CONTACTS: Permission = Permission::new("crm.contacts.view", "View contacts");
+pub const CRM: PermissionGroup = PermissionGroup::new("CRM", &[VIEW_CONTACTS]);
+
+// After
+use laravel_rust_permissions::{Permission, PermissionGroup, text};
+
+pub const VIEW_CONTACTS: Permission = Permission::new("crm.contacts.view", text!("View contacts"));
+pub const CRM: PermissionGroup = PermissionGroup::new(text!("CRM"), &[VIEW_CONTACTS]);
+```
+
+`permission!("crm.contacts.view")` is gone: its label was the key `permissions.crm.contacts.view`. Write
+`Permission::new("crm.contacts.view", text!("View contacts"))` instead, and in your `lang/<locale>.json` move the
+translation from that key to the English text. A label that was a key elsewhere doesn't compile until it is the English
+text. Where you read a label, `label()` is a `Text` now: `lang::get!(permission.label().english())` says it in the
+request's language. Nothing else changes; the names stored with the roles stay the same.
+
 ## From 0.11 to 0.12
 
 Raise the version to `0.12`. With `ui`, run `laravel permissions:ui`, then `laravel wayfinder:generate`, as after every

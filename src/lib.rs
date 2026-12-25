@@ -68,7 +68,7 @@ pub use access::Access;
 pub use catalog::{Catalog, PermissionGroup};
 pub use grant::{ensure_may_grant, ensure_may_grant_to, held_beyond, is_same_holder, may_change, read_permissions_of};
 pub use kept::KeptForSelf;
-pub use laravel_rust_support::MenuItem;
+pub use laravel_rust_support::{MenuItem, Text, text};
 pub use menu::menu;
 pub use messages::{
     GRANT_EXCEEDS_OWN, INVISIBLE_CHARACTERS, KEPT_FOR_SELF, NAME_TAKEN, PASSWORD_REQUIRED, PERMISSIONS_AS_LIST,
@@ -138,14 +138,20 @@ impl PermissionsServiceProvider {
     /// #     async fn may_manage_roles(&self) -> laravel::Result<bool> { Ok(true) }
     /// # }
     /// # pub const MANAGE_ROLES: laravel_rust_permissions::Permission =
-    /// #     laravel_rust_permissions::Permission::new("admin.roles.manage", "Manage roles");
+    /// #     laravel_rust_permissions::Permission::new(
+    /// #         "admin.roles.manage",
+    /// #         laravel_rust_permissions::text!("Manage roles"),
+    /// #     );
     /// # const MANAGE_USERS: laravel_rust_permissions::Permission =
-    /// #     laravel_rust_permissions::Permission::new("admin.users.manage", "Manage users");
+    /// #     laravel_rust_permissions::Permission::new(
+    /// #         "admin.users.manage",
+    /// #         laravel_rust_permissions::text!("Manage users"),
+    /// #     );
     /// # use laravel_rust_permissions::PermissionsServiceProvider;
     /// # fn main() {
     /// # let catalog =
     /// #     laravel_rust_permissions::Catalog::new([laravel_rust_permissions::PermissionGroup::new(
-    /// #         "Administration",
+    /// #         laravel_rust_permissions::text!("Administration"),
     /// #         &[MANAGE_ROLES],
     /// #     )]);
     /// # let _ =
@@ -177,7 +183,10 @@ impl PermissionsServiceProvider {
     /// #     async fn may_manage_roles(&self) -> laravel::Result<bool> { Ok(true) }
     /// # }
     /// # pub const MANAGE_ROLES: laravel_rust_permissions::Permission =
-    /// #     laravel_rust_permissions::Permission::new("admin.roles.manage", "Manage roles");
+    /// #     laravel_rust_permissions::Permission::new(
+    /// #         "admin.roles.manage",
+    /// #         laravel_rust_permissions::text!("Manage roles"),
+    /// #     );
     /// # struct CurrentPassword;
     /// # impl laravel_rust_permissions::PasswordConfirmation for CurrentPassword {
     /// #     async fn confirm(&self, _: &laravel::http::Request, _: &laravel::hash::Password)
@@ -195,7 +204,7 @@ impl PermissionsServiceProvider {
     /// # fn main() {
     /// # let catalog =
     /// #     laravel_rust_permissions::Catalog::new([laravel_rust_permissions::PermissionGroup::new(
-    /// #         "Administration",
+    /// #         laravel_rust_permissions::text!("Administration"),
     /// #         &[MANAGE_ROLES],
     /// #     )]);
     /// # let _ =
@@ -263,35 +272,41 @@ pub fn routes<U: RoleManager>(route: &mut Router) {
         });
 }
 
-/// Declares a [`Permission`] whose label is the key of its translation: `permissions.` and its name.
-///
-/// ```
-/// use laravel_rust_permissions::{Permission, permission};
-///
-/// const VIEW_CONTACTS: Permission = permission!("crm.contacts.view");
-///
-/// assert_eq!(VIEW_CONTACTS.label(), "permissions.crm.contacts.view");
-/// ```
-#[macro_export]
-macro_rules! permission {
-    ($name:literal) => {
-        $crate::Permission::new($name, concat!("permissions.", $name))
-    };
-}
-
 /// A permission as declared in code, such as `crm.contacts.view`. Two permissions with the same name are the same
 /// permission, whatever their labels; they sort by name.
 #[derive(Debug, Clone, Copy, Serialize)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Permission {
     name: &'static str,
-    label: &'static str,
+    #[cfg_attr(feature = "typescript", ts(type = "string"))]
+    label: Text,
 }
 
 impl Permission {
-    /// Declare a permission, usually as a `const` in the module it belongs to, or with [`permission!`].
+    /// Declare a permission, usually as a `const` in the module it belongs to: `name` is the stable key stored in the
+    /// database, `label` what people read in the interface, spelled in English with [`text!`].
+    ///
+    /// ```
+    /// use laravel_rust_permissions::{Permission, text};
+    ///
+    /// const VIEW_CONTACTS: Permission = Permission::new("crm.contacts.view", text!("View contacts"));
+    /// ```
+    ///
+    /// The label is a [`Text`]: neither a plain string nor a key by name compiles.
+    ///
+    /// ```compile_fail,E0308
+    /// use laravel_rust_permissions::Permission;
+    ///
+    /// const VIEW_CONTACTS: Permission = Permission::new("crm.contacts.view", "View contacts");
+    /// ```
+    ///
+    /// ```compile_fail,E0080
+    /// use laravel_rust_permissions::{Permission, text};
+    ///
+    /// const VIEW_CONTACTS: Permission = Permission::new("crm.contacts.view", text!("permissions.crm.contacts.view"));
+    /// ```
     #[must_use]
-    pub const fn new(name: &'static str, label: &'static str) -> Self {
+    pub const fn new(name: &'static str, label: Text) -> Self {
         Self { name, label }
     }
 
@@ -301,10 +316,9 @@ impl Permission {
         self.name
     }
 
-    /// What people read in the interface, such as "View contacts", or the key of its translation, such as
-    /// `permissions.crm.contacts.view`.
+    /// What people read in the interface, such as "View contacts", in English: the key of its translation.
     #[must_use]
-    pub const fn label(&self) -> &'static str {
+    pub const fn label(&self) -> Text {
         self.label
     }
 }

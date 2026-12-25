@@ -10,14 +10,14 @@ use laravel::validation::invalid;
 use laravel::view::Html;
 use laravel_rust_permissions::{
     Catalog, HasPermissions, HolderTables, PasswordConfirmation, Permission, PermissionGroup,
-    PermissionsServiceProvider, RequirePermission, RoleManager,
+    PermissionsServiceProvider, RequirePermission, RoleManager, text,
 };
 
 laravel::db::migrations!(fn migrations = "tests/migrations");
 
-pub const VIEW_CONTACTS: Permission = Permission::new("crm.contacts.view", "View contacts");
-pub const DELETE_CONTACTS: Permission = Permission::new("crm.contacts.delete", "Delete contacts");
-pub const MANAGE_ROLES: Permission = Permission::new("admin.roles.manage", "Manage roles");
+pub const VIEW_CONTACTS: Permission = Permission::new("crm.contacts.view", text!("View contacts"));
+pub const DELETE_CONTACTS: Permission = Permission::new("crm.contacts.delete", text!("Delete contacts"));
+pub const MANAGE_ROLES: Permission = Permission::new("admin.roles.manage", text!("Manage roles"));
 
 #[model]
 #[derive(Authenticatable)]
@@ -98,8 +98,8 @@ impl inertia::Middleware for Pages {
 
 pub fn catalog() -> Catalog {
     Catalog::new([
-        PermissionGroup::new("CRM", &[VIEW_CONTACTS, DELETE_CONTACTS]),
-        PermissionGroup::new("Administration", &[MANAGE_ROLES]),
+        PermissionGroup::new(text!("CRM"), &[VIEW_CONTACTS, DELETE_CONTACTS]),
+        PermissionGroup::new(text!("Administration"), &[MANAGE_ROLES]),
     ])
 }
 
