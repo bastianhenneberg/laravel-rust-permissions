@@ -1,6 +1,6 @@
 [package]
 name = "laravel-rust-permissions"
-version = "0.13.0"
+version = "0.13.1"
 edition = "2024"
 rust-version = "1.99"
 description = "Roles and permissions for Laravel for Rust applications: permissions in code, roles in the database, and pages that let nobody grant more than they hold. Community package, not by Laravel."

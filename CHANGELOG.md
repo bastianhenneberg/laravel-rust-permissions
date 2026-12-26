@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.13.1 – 2026-12-26
+
+### Fixed
+
+- A permission given directly stays when one of the holder's roles grants it too. `UserAccess`, the form for a user's
+  roles and permissions, locked the box of such a permission and left it out of what it sends, so saving took the direct
+  one, and once the role was taken away or deleted, the permission was gone altogether. The box now says only what the
+  account has itself and always stays usable; the roles that grant the permission stand beside it by name. The Rust
+  side, which always kept the two apart, is unchanged. Run `laravel permissions:ui` to update the form.
+
+  A direct permission lost this way before isn't restored, as nothing in the package's tables says that it was there:
+  give it again where an account is meant to keep it without the role.
+
+### Changed
+
+- The text `permissions.users.through_role` gets the names of the roles as `:roles`. A wording of your own without it
+  still works and names none.
+
 ## 0.13.0 – 2026-12-25
 
 The label of a permission and of a group is a `Text`, which only `text!("…")` makes: a key by name such as
