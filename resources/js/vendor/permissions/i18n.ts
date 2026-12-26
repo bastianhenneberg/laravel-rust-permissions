@@ -37,8 +37,8 @@ const en = {
     'permissions.users.roles_hint': 'Each role brings its permissions along.',
     'permissions.users.no_roles': 'There are no roles yet.',
     'permissions.users.direct': 'Additional permissions',
-    'permissions.users.direct_hint': 'Given to this account only, on top of its roles.',
-    'permissions.users.through_role': 'through a role',
+    'permissions.users.direct_hint': 'Given to this account only, on top of its roles. It keeps them when a role goes.',
+    'permissions.users.through_role': 'through role: :roles',
     'permissions.switched_off.title': 'Switched off',
     'permissions.switched_off.hint':
         'Permissions of modules that are switched off. They grant nothing now and grant again once their module is back on. Saving keeps them.',
@@ -78,8 +78,9 @@ const de: Record<MessageKey, string> = {
     'permissions.users.roles_hint': 'Jede Rolle bringt ihre Rechte mit.',
     'permissions.users.no_roles': 'Es gibt noch keine Rollen.',
     'permissions.users.direct': 'Zusätzliche Rechte',
-    'permissions.users.direct_hint': 'Nur für dieses Konto, zusätzlich zu seinen Rollen.',
-    'permissions.users.through_role': 'über Rolle',
+    'permissions.users.direct_hint':
+        'Nur für dieses Konto, zusätzlich zu seinen Rollen. Sie bleiben, auch wenn eine Rolle wegfällt.',
+    'permissions.users.through_role': 'über Rolle: :roles',
     'permissions.switched_off.title': 'Abgeschaltet',
     'permissions.switched_off.hint':
         'Rechte von Modulen, die abgeschaltet sind. Sie gelten gerade nicht und gelten wieder, sobald ihr Modul eingeschaltet ist. Beim Speichern bleiben sie erhalten.',

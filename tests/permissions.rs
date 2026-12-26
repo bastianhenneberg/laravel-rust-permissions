@@ -83,6 +83,40 @@ async fn a_permission_can_be_given_directly(_app: Application) -> laravel::Resul
 }
 
 #[laravel::test(app = common::create)]
+async fn a_direct_permission_outlives_a_role_that_grants_it_too(_app: Application) -> laravel::Result<()> {
+    let admin = create!(User {
+        name: "Root",
+        password: "secret",
+        is_super_admin: true
+    })
+    .await?;
+    let ada = User::named("Ada").await?;
+    let robot = create!(Robot { name: "R2" }).await?;
+    let sales = create!(Role { name: "Sales" }).await?;
+    sales.grant(&VIEW_CONTACTS).await?;
+    ada.give_permission(&VIEW_CONTACTS).await?;
+
+    ada.sync_access(std::slice::from_ref(&sales), &[VIEW_CONTACTS]).await?;
+    ada.sync_access(&[], &[VIEW_CONTACTS]).await?;
+    assert_eq!(Vec::from_iter(ada.permissions().await?), [VIEW_CONTACTS]);
+
+    ada.sync_roles(std::slice::from_ref(&sales)).await?;
+    ada.remove_role(&sales).await?;
+    assert_eq!(Vec::from_iter(ada.permissions().await?), [VIEW_CONTACTS]);
+
+    ada.assign_role(&sales).await?;
+    robot
+        .sync_access(std::slice::from_ref(&sales), &[VIEW_CONTACTS])
+        .await?;
+    sales.delete_as(&admin).await?;
+    assert!(ada.roles().await?.is_empty());
+    assert_eq!(Vec::from_iter(ada.direct_permissions().await?), [VIEW_CONTACTS]);
+    assert_eq!(Vec::from_iter(robot.direct_permissions().await?), [VIEW_CONTACTS]);
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
 async fn granting_twice_keeps_a_single_entry(_app: Application) -> laravel::Result<()> {
     let user = User::named("Ada").await?;
     let sales = create!(Role { name: "Sales" }).await?;
