@@ -355,6 +355,9 @@ These change what they are told to. Where a person decides, check first that the
 permission they don't hold, `may_change` tells whether they may change an account at all, and `held_beyond` what stands
 in the way. The package's own routes do this already.
 
+A request remembers what a holder holds, so asking again costs no query. Where you decide under a lock, call
+`forget_permissions_of(&user)` once you hold it: a permission taken since the request began then counts.
+
 The permissions of a [switched-off](#2-register-the-provider) group count here too, on both sides: they grant nothing
 now, but again once the group is on. So only who holds one, through a role or directly, gives a role that stores it,
 deletes such a role or changes someone who holds it. The forms show them ticked and locked under "Switched off".

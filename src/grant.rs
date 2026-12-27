@@ -167,6 +167,38 @@ pub async fn read_permissions_of(tables: HolderTables, ids: &[i64]) -> laravel::
     holdings::remember(tables, ids).await
 }
 
+/// Forgets what the request remembers of the permissions `holder` holds, so the next question reads them again.
+///
+/// For a decision made under a lock: a permission may have been taken between the request's first question, such as
+/// [`RequirePermission`](crate::RequirePermission)'s, and the moment the lock is held. Take the lock, call this, then
+/// ask. Whether they are a [super admin](HasPermissions::is_super_admin) is `holder`'s own to say: for that, read them
+/// again under the lock. The methods that give and take permissions forget by themselves.
+///
+/// ```no_run
+/// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/doctests/holder.rs"));
+/// # use laravel::db;
+/// # use laravel_rust_permissions::{Permission, text};
+/// # pub const VIEW_CONTACTS: Permission = Permission::new("crm.contacts.view", text!("View contacts"));
+/// use laravel_rust_permissions::{HasPermissions, forget_permissions_of};
+///
+/// # async fn example(user: User) -> laravel::Result<()> {
+/// db::transaction(async |_| {
+///     // Lock what the decision is about first, then:
+///     forget_permissions_of(&user).await;
+///     if !user.has_permission(&VIEW_CONTACTS).await? {
+///         return Err(laravel::abort(403));
+///     }
+///     Ok(())
+/// })
+/// .await?;
+/// # Ok(())
+/// # }
+/// # fn main() {}
+/// ```
+pub async fn forget_permissions_of(holder: &impl HasPermissions) {
+    holdings::forget(holdings::key(holder)).await;
+}
+
 /// The permissions of the [`Catalog`] that `account` holds and `by` doesn't, in the order the interface lists them: why
 /// `by` may not [change](may_change) it.
 ///

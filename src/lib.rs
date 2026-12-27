@@ -66,7 +66,10 @@ use crate::user::HolderKinds;
 pub use ability::HeldPermission;
 pub use access::Access;
 pub use catalog::{Catalog, PermissionGroup};
-pub use grant::{ensure_may_grant, ensure_may_grant_to, held_beyond, is_same_holder, may_change, read_permissions_of};
+pub use grant::{
+    ensure_may_grant, ensure_may_grant_to, forget_permissions_of, held_beyond, is_same_holder, may_change,
+    read_permissions_of,
+};
 pub use kept::KeptForSelf;
 pub use laravel_rust_support::{MenuItem, Text, text};
 pub use menu::menu;

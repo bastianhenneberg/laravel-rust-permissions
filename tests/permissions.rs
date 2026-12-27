@@ -1,13 +1,15 @@
 mod common;
 
 use common::{DELETE_CONTACTS, MANAGE_ROLES, ROBOT_TABLES, Robot, User, VIEW_CONTACTS};
+use laravel::db;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use laravel_rust_permissions::{
-    HasPermissions, HolderTables, Permission, Role, held_beyond, may_change, read_permissions_of, text,
+    HasPermissions, HolderTables, Permission, Role, forget_permissions_of, held_beyond, may_change,
+    read_permissions_of, text,
 };
 use std::collections::{BTreeSet, HashSet};
 
@@ -390,4 +392,31 @@ fn two_permissions_with_one_name_are_one_whatever_their_labels() {
     assert_eq!(BTreeSet::from([labeled, relabeled]).len(), 1);
     assert_eq!(HashSet::from([labeled, relabeled]).len(), 1);
     assert_ne!(labeled, Permission::new("crm.contacts.delete", text!("View contacts")));
+}
+
+/// As another request does it, which this one doesn't hear of.
+async fn given_elsewhere(user: &User) -> laravel::Result<()> {
+    db::table("user_permissions")
+        .insert(db::values! { user_id: user.id, permission: VIEW_CONTACTS.name() })
+        .await?;
+
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn a_holder_s_permissions_are_read_again_once_forgotten(_app: Application) -> laravel::Result<()> {
+    let ada = User::named("Ada").await?;
+    let bob = User::named("Bob").await?;
+    assert!(!ada.has_permission(&VIEW_CONTACTS).await?);
+    assert!(!bob.has_permission(&VIEW_CONTACTS).await?);
+    given_elsewhere(&ada).await?;
+    given_elsewhere(&bob).await?;
+    assert!(!ada.has_permission(&VIEW_CONTACTS).await?, "remembered for the request");
+
+    forget_permissions_of(&ada).await;
+
+    assert!(ada.has_permission(&VIEW_CONTACTS).await?);
+    assert!(!bob.has_permission(&VIEW_CONTACTS).await?, "only Ada's are forgotten");
+
+    Ok(())
 }
