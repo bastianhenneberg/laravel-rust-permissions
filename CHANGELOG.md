@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.14.0 – 2026-12-27
+
+The package runs on laravel-rust 0.7.
+
+### Upgrading
+
+See [UPGRADING.md](UPGRADING.md): upgrade the application to laravel-rust 0.7 in the same step. Nothing in your code
+changes for this package, there is no migration, and no table or route parameter gets another name.
+
+### Changed
+
+- **Breaking:** the package needs `laravel-rust` 0.7, with `ui` `laravel-rust-wayfinder` 0.6, and its `MenuItem` and
+  `Text` are those of `laravel-rust-support` 0.3.
+
+### Added
+
+- `forget_permissions_of` forgets what the request remembers of a holder's permissions, for a decision made under a
+  lock: a permission taken since the request began then counts.
+
 ## 0.13.1 – 2026-12-26
 
 ### Fixed

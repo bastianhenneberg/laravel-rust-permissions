@@ -6,6 +6,19 @@ After `cargo update`, run `laravel permissions:ui` with `ui`, so the pages in `r
 From 0.2.2 on, two roles whose names look alike, saved before, both stay, but neither can be saved under its name any
 more: saving fails with `NAME_TAKEN`, even to change only what it grants. Rename one of the two, and both save again.
 
+## From 0.13 to 0.14
+
+Upgrade the application to laravel-rust 0.7 first, as its `docs/upgrade.md` describes for 0.6 and 0.7, and raise this
+dependency to `0.14` in the same step. With `ui`, raise `laravel-rust-wayfinder` to `0.6` too, run
+`laravel permissions:ui`, then `laravel wayfinder:generate`. There is no migration.
+
+The new plurals and singulars of laravel-rust 0.6 change nothing here: the tables stay `roles`, `role_permissions`,
+`user_roles` and `user_permissions`, and the routes' parameter stays `{role}`. A holder of yours whose table's name
+changes, such as a model `Medium`, keeps it with `#[model(table = "…")]`.
+
+An application that collects the menu entries of several of this author's packages in one list raises them in the same
+step: `MenuItem` is one type only where they use the same `laravel-rust-support`, here 0.3.
+
 ## From 0.12 to 0.13
 
 Raise the version to `0.13`. With `ui`, run `laravel permissions:ui`, then `laravel wayfinder:generate`, as after every
