@@ -75,6 +75,8 @@ laravel-rust = { version = "0.7.0", default-features = false, features = [
 serde_json = "1"
 # Comes with the framework already: a test reads what `RequirePermission` logs.
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
+# The framework's runtime (MIT), which comes with it: a test's second change starts once the first says that it holds.
+tokio = { version = "1", features = ["sync"] }
 
 # Lint set of the Pragmatic Rust Guidelines (M-STATIC-VERIFICATION), plus the rules of AGENTS.md.
 [lints.rust]

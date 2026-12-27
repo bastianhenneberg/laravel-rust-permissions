@@ -19,6 +19,7 @@ use laravel_rust_permissions::events::{RoleUpdated, RolesChanged};
 use laravel_rust_permissions::{
     HasPermissions, Permission, PermissionsServiceProvider, Role, ensure_may_grant, ensure_may_grant_to,
 };
+use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
 #[derive(Clone, Copy)]
 enum Change {
@@ -66,12 +67,12 @@ async fn committing() -> laravel::Result<Option<Application>> {
 /// How long the first change holds its transaction at most, waiting for the second to queue up behind it.
 const PATIENCE: Duration = Duration::from_secs(5);
 
-/// How long the second change waits before it starts, so that it comes while the first holds.
-const UNTIL_HELD: Duration = Duration::from_millis(150);
-
-/// Holds the caller's transaction until another connection to this database waits for a lock, and says whether one
-/// came within [`PATIENCE`]: a change that came only once the first was done would meet nothing and prove nothing.
-async fn until_someone_waits() -> laravel::Result<bool> {
+/// Says through `held` that the caller's transaction holds what it took, then keeps it open until another connection
+/// to this database waits for a lock, and says whether one came within [`PATIENCE`]: a change that came only once the
+/// first was done would meet nothing and prove nothing. The second change starts at `held`, or once the first has
+/// failed and dropped it.
+async fn until_someone_waits(held: &UnboundedSender<()>) -> laravel::Result<bool> {
+    held.send(())?;
     let holding = Instant::now();
     while holding.elapsed() < PATIENCE {
         if waiting_for_a_lock().await? > 0 {
@@ -129,17 +130,18 @@ async fn race(first: Change, second: Change) -> laravel::Result<Raced> {
     let events = event::fake();
     Role::query().filter(Role::name.eq(RACING)).delete().await?;
     let role = create!(Role { name: RACING }).await?;
+    let (held, mut holding) = unbounded_channel();
     let open = task::spawn({
         let role = role.clone();
         async move {
             Box::pin(db::transaction(async |_| {
                 first.make(&role).await?;
-                until_someone_waits().await
+                until_someone_waits(&held).await
             }))
             .await
         }
     });
-    task::sleep(UNTIL_HELD).await;
+    holding.recv().await;
 
     let answer = task::spawn({
         let role = role.clone();
@@ -277,17 +279,18 @@ async fn race_for_holder(first: HolderChange, second: HolderChange) -> laravel::
         create!(Role { name }).await?;
     }
     let holder = User::named(RACING).await?;
+    let (held, mut holding) = unbounded_channel();
     let open = task::spawn({
         let holder = holder.clone();
         async move {
             Box::pin(db::transaction(async |_| {
                 first.make(&holder).await?;
-                until_someone_waits().await
+                until_someone_waits(&held).await
             }))
             .await
         }
     });
-    task::sleep(UNTIL_HELD).await;
+    holding.recv().await;
 
     let answer = task::spawn({
         let holder = holder.clone();
@@ -540,12 +543,13 @@ async fn sync_after_reading(meanwhile: [HolderChange; 2]) -> laravel::Result<Syn
     };
     let given = holding(&[HOLDING[1]]).await?;
 
+    let (held, mut holding) = unbounded_channel();
     let syncing = task::spawn({
         let holder = holder.clone();
         async move {
             Box::pin(db::transaction(async |_| {
                 ensure_may_grant_to(&admin, &holder, &given, &[VIEW_CONTACTS]).await?;
-                let met = until_someone_waits().await?;
+                let met = until_someone_waits(&held).await?;
                 holder.sync_roles(&given).await?;
                 holder.sync_permissions(&[VIEW_CONTACTS]).await?;
                 Ok(met)
@@ -553,7 +557,7 @@ async fn sync_after_reading(meanwhile: [HolderChange; 2]) -> laravel::Result<Syn
             .await
         }
     });
-    task::sleep(UNTIL_HELD).await;
+    holding.recv().await;
     for change in meanwhile {
         change.make(&holder).await?;
     }
@@ -662,17 +666,18 @@ async fn keep_a_role_taken_away_meanwhile(super_admin: bool) -> laravel::Result<
     admin.sync_roles(std::slice::from_ref(&viewing)).await?;
     let events = event::fake();
 
+    let (held, mut holding) = unbounded_channel();
     let taking = task::spawn({
         let (holder, deleting) = (holder.clone(), deleting.clone());
         async move {
             Box::pin(db::transaction(async |_| {
                 holder.remove_role(&deleting).await?;
-                until_someone_waits().await
+                until_someone_waits(&held).await
             }))
             .await
         }
     });
-    task::sleep(UNTIL_HELD).await;
+    holding.recv().await;
     let answer = Box::pin(db::transaction(async |_| {
         ensure_may_grant_to(&admin, &holder, &both, &[]).await?;
         holder.sync_roles(&both).await
@@ -775,17 +780,18 @@ async fn a_role_checked_for_giving_gains_no_permission_before_it_is_given(_app: 
                 ..User::named("Racing admin").await?
             };
 
+            let (held, mut holding) = unbounded_channel();
             let checking = task::spawn({
                 let roles = roles.clone();
                 async move {
                     Box::pin(db::transaction(async |_| {
                         ensure_may_grant(&admin, &roles, &[]).await?;
-                        until_someone_waits().await
+                        until_someone_waits(&held).await
                     }))
                     .await
                 }
             });
-            task::sleep(UNTIL_HELD).await;
+            holding.recv().await;
             let granted = roles[1].grant(&DELETE_CONTACTS).await;
             let met = checking.await??;
 
@@ -827,17 +833,18 @@ async fn giving_a_role_to_a_user_deleted_meanwhile_answers_not_found(_app: Appli
             let role = create!(Role { name: HOLDING[0] }).await?;
             let holder = User::named(RACING).await?;
 
+            let (held, mut holding) = unbounded_channel();
             let deleting = task::spawn({
                 let holder = holder.clone();
                 async move {
                     Box::pin(db::transaction(async |_| {
                         User::query().filter(User::id.eq(holder.id)).delete().await?;
-                        until_someone_waits().await
+                        until_someone_waits(&held).await
                     }))
                     .await
                 }
             });
-            task::sleep(UNTIL_HELD).await;
+            holding.recv().await;
             let given = holder.assign_role(&role).await;
             let met = deleting.await??;
 
