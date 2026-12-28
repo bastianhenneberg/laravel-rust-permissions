@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.14.1 – 2026-12-28
+
+### Documentation
+
+- The guide says that permission checks don't take a token's scopes into account, and how to ask for both with the
+  framework's `RequireScopes`.
+- The guide says what `laravel feature:purge` does to the switch of the routes: without names it switches them on again.
+
 ## 0.14.0 – 2026-12-27
 
 The package runs on laravel-rust 0.7.
