@@ -35,6 +35,38 @@ async fn a_user_with_the_permission_gets_through(app: Application) -> laravel::R
     Ok(())
 }
 
+/// The guide says so: a permission is the user's, whatever token they call with.
+#[laravel::test(app = common::create)]
+async fn the_scopes_of_a_token_count_only_where_the_route_asks_for_them(app: Application) -> laravel::Result<()> {
+    let user = User::named("Ada").await?;
+    user.give_permission(&VIEW_CONTACTS).await?;
+
+    app.get("/contacts")
+        .acting_as(&user)
+        .with_scopes(["invoices:read"])
+        .await
+        .assert_ok();
+    app.get("/contacts/scoped")
+        .acting_as(&user)
+        .with_scopes(["invoices:read"])
+        .await
+        .assert_forbidden();
+    app.get("/contacts/scoped")
+        .acting_as(&user)
+        .with_scopes(["contacts:read"])
+        .await
+        .assert_ok();
+    // A session has every scope, and no scope stands in for the permission.
+    app.get("/contacts/scoped").acting_as(&user).await.assert_ok();
+    app.get("/contacts/scoped")
+        .acting_as(&User::named("Bob").await?)
+        .with_scopes(["contacts:read"])
+        .await
+        .assert_forbidden();
+
+    Ok(())
+}
+
 #[laravel::test(app = common::create)]
 async fn any_needs_one_and_all_needs_every_permission(app: Application) -> laravel::Result<()> {
     let user = User::named("Ada").await?;

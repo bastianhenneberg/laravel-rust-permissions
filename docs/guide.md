@@ -239,6 +239,11 @@ laravel::feature::deactivate(laravel_rust_permissions::administration).await?;
 # fn main() {}
 ```
 
+`laravel feature:purge` without names deletes the stored value of every flag, this one's too. The flag is then back at
+its default, so pages that were switched off answer again. To clean up in a deployment, run
+`laravel feature:purge --except-defined`, which deletes only the flags the application no longer defines, or keep this
+one with `--except permissions`.
+
 `laravel_rust_permissions::menu().await?` lists the package's pages for your menu, with their label key, link and flag,
 as `laravel_rust_support::MenuItem`, the type this author's packages list their pages with, and none while the package
 is switched off. Show them to whom `may_manage_roles` says yes.
@@ -327,6 +332,33 @@ user.can(VIEW_CONTACTS, ()).await?;
 # }
 # fn main() {}
 ```
+
+**A token's scopes don't narrow a permission.** Every check here asks what the user may do, not what the token they call
+with was given: a token meant only for reading deletes contacts as long as its owner may. On a route that takes tokens,
+ask for the scope as well, with the framework's `RequireScopes`:
+
+```rust,no_run
+# include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/doctests/holder.rs"));
+# pub const DELETE_CONTACTS: laravel_rust_permissions::Permission =
+#     laravel_rust_permissions::Permission::new(
+#         "crm.contacts.delete",
+#         laravel_rust_permissions::text!("Delete contacts"),
+#     );
+# use laravel::auth::{Authenticate, RequireScopes};
+# use laravel_rust_permissions::RequirePermission;
+# async fn destroy() {}
+# fn routes(route: &mut laravel::routing::Router) {
+route
+    .delete("/contacts/{contact}", destroy)
+    .middleware(Authenticate)
+    .middleware(RequirePermission::<User>::new(DELETE_CONTACTS))
+    .middleware(RequireScopes::all(["contacts:delete"]));
+# }
+# fn main() {}
+```
+
+In a policy, `user.token_can("contacts:delete")` beside the permission does the same. Someone signed in with a session
+has every scope, so one route serves both.
 
 Why `RequirePermission` refused is logged at `DEBUG` under the target `laravel_rust_permissions`: the holder's key, the
 permissions the route asks for and whether it needs all of them. A log level of `info` or above, as in production,

@@ -199,6 +199,26 @@ async fn switched_off_the_routes_are_missing_and_checks_still_work(app: Applicat
     Ok(())
 }
 
+/// The guide says so.
+#[laravel::test(app = common::create)]
+async fn purging_every_flag_switches_the_routes_on_again(app: Application) -> laravel::Result<()> {
+    let ada = manager().await?;
+    let roles = async || app.get("/admin/roles").header(JSON.0, JSON.1).acting_as(&ada).await;
+    feature::deactivate(administration).await?;
+
+    app.command("feature:purge --except-defined").await.assert_successful();
+    roles().await.assert_not_found();
+    app.command("feature:purge --except permissions")
+        .await
+        .assert_successful();
+    roles().await.assert_not_found();
+
+    app.command("feature:purge").await.assert_successful();
+    roles().await.assert_ok();
+
+    Ok(())
+}
+
 #[laravel::test(app = common::create)]
 async fn the_menu_names_the_roles_page_where_it_is_mounted(_app: Application) -> laravel::Result<()> {
     let [roles] = laravel_rust_permissions::menu().await?.try_into().expect("one page");

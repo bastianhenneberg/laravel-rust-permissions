@@ -1,4 +1,4 @@
-use laravel::auth::{Authenticatable, RememberToken};
+use laravel::auth::{Authenticatable, RememberToken, RequireScopes};
 use laravel::foundation::ApplicationBuilder;
 use laravel::hash::{self, Password, PasswordHash};
 #[cfg(feature = "ui")]
@@ -156,6 +156,10 @@ pub fn configure_without_refresh(permissions: PermissionsServiceProvider) -> App
                 route
                     .get("/contacts", async || "contacts")
                     .middleware(RequirePermission::<User>::new(VIEW_CONTACTS));
+                route
+                    .get("/contacts/scoped", async || "scoped")
+                    .middleware(RequirePermission::<User>::new(VIEW_CONTACTS))
+                    .middleware(RequireScopes::all(["contacts:read"]));
                 route
                     .get("/contacts/either", async || "either")
                     .middleware(RequirePermission::<User>::any([VIEW_CONTACTS, DELETE_CONTACTS]));
