@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.14.2 – 2026-12-29
+
+### Upgrading
+
+Raise the version and run `laravel permissions:ui`; nothing in your code changes, and there is no migration. A form of
+your own for roles gains the same by sending `name_seen` and `permissions_seen`, what it showed when it was opened;
+without them a role is saved as before.
+
+### Fixed
+
+- Two people who change a role at the same time no longer undo each other's changes. The form sends what its sender
+  changed, and what it showed when it was opened: a permission somebody else gave or took meanwhile stays given or
+  taken. Before, the form that was saved last put every permission back to what it had shown.
+
 ## 0.14.1 – 2026-12-28
 
 ### Documentation
