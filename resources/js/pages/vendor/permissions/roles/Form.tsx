@@ -38,6 +38,8 @@ export default function Form({
             : refusal;
     const deletePasswordError = page.props.errors.current_password;
     const locked = role?.is_system ?? false;
+    // Kept as the form showed it: a refused save brings what the role is by then.
+    const [shown] = useState({ name: oneLine(role?.name ?? ''), permissions: granted });
 
     useEffect(() => {
         setLayoutProps({
@@ -64,9 +66,15 @@ export default function Form({
 
             <InertiaForm
                 action={action}
-                method={role ? 'put' : 'post'}
-                // A browser sends no unticked checkbox, the server needs the list even when it's empty.
-                transform={(data) => ({ ...data, permissions: data.permissions ?? [] })}
+                method={role ? 'patch' : 'post'}
+                transform={({ permissions, ...data }) => {
+                    // A browser sends no unticked checkbox, the server needs the list even when it's empty.
+                    const ticked = Array.isArray(permissions) ? permissions.map(String) : [];
+
+                    return role
+                        ? { ...data, name_seen: shown.name, ...changedPermissions(ticked, shown.permissions) }
+                        : { ...data, permissions: ticked };
+                }}
                 className="flex flex-col gap-8"
             >
                 {({ errors, processing }) => (
@@ -170,6 +178,16 @@ export default function Form({
         </>
     );
 }
+
+// Only a changed list, with the one it is compared to: what someone else gave or took meanwhile stays.
+function changedPermissions(ticked: string[], shown: string[]) {
+    const unchanged = ticked.length === shown.length && ticked.every((permission) => shown.includes(permission));
+
+    return unchanged ? {} : { permissions: ticked, permissions_seen: shown };
+}
+
+// An input drops the line breaks of its value: compared with them, an untouched name would look changed.
+const oneLine = (value: string) => value.replace(/[\r\n]/g, '');
 
 // A second click confirms, so no browser dialog interrupts the page. The password, where the role asks for one,
 // comes from the form's field: typing it in between keeps the question standing, and leaving the field for anything

@@ -13,10 +13,10 @@ mod common;
 use std::io::Write;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use common::{MANAGE_ROLES, ROBOT_TABLES, User, VIEW_CONTACTS, catalog};
+use common::{DELETE_CONTACTS, MANAGE_ROLES, ROBOT_TABLES, User, VIEW_CONTACTS, catalog};
 use laravel::db::{self, Driver, col};
 use laravel::hash::Password;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use laravel::validation::{InvalidInput, Sometimes};
 use laravel_rust_permissions::{
@@ -591,6 +591,49 @@ fn deleting_while_the_password_is_checked() -> Application {
             .other_holders([ROBOT_TABLES]),
     )
     .create()
+}
+
+/// Another administrator renames "Support" and takes viewing contacts from it while the password is checked.
+struct ChangedMeanwhile;
+
+impl PasswordConfirmation for ChangedMeanwhile {
+    async fn confirm(&self, _request: &Request, _password: &Password) -> laravel::Result<()> {
+        let mut support = Role::query().filter(Role::name.eq("Support")).first_or_fail().await?;
+        support.revoke(&VIEW_CONTACTS).await?;
+        update!(support { name: "Help desk" }).await?;
+
+        Ok(())
+    }
+}
+
+fn changing_while_the_password_is_checked() -> Application {
+    common::configure_with(PermissionsServiceProvider::new::<User>(catalog()).confirm_passwords_with(ChangedMeanwhile))
+        .create()
+}
+
+#[laravel::test(app = changing_while_the_password_is_checked)]
+async fn what_the_form_changes_applies_to_the_role_under_the_lock(app: Application) -> laravel::Result<()> {
+    let ada = admin().await?;
+    ada.give_permission(&DELETE_CONTACTS).await?;
+    let support = create!(Role { name: "Support" }).await?;
+    support.grant(&VIEW_CONTACTS).await?;
+
+    app.patch(format!("/admin/roles/{}", support.id))
+        .acting_as(&ada)
+        .json(json!({
+            "name": "Support",
+            "name_seen": "Support",
+            "permissions": ["crm.contacts.view", "crm.contacts.delete"],
+            "permissions_seen": ["crm.contacts.view"],
+            "current_password": "secret",
+        }))
+        .await;
+
+    let support = Role::find_or_fail(support.id).await?;
+    assert_eq!(support.name, "Help desk");
+    assert_eq!(support.permissions().await?, [DELETE_CONTACTS]);
+
+    Ok(())
 }
 
 #[laravel::test(app = deleting_while_the_password_is_checked)]

@@ -462,13 +462,18 @@ from there.
 | POST | `/roles` | back to the list | 201 with the role |
 | GET | `/roles/{role}` | – | the role with its permissions |
 | GET | `/roles/{role}/edit` | the form | – |
-| PUT | `/roles/{role}` | back to the list | the role |
+| PUT, PATCH | `/roles/{role}` | back to the list | the role |
 | DELETE | `/roles/{role}` | back to the list | 204 |
 
 `POST` and `PUT` take a whole role: `name` and `permissions`, the names of the permissions it grants, `[]` for none.
 `PATCH` takes `name` and, when they change, `permissions`: a role whose `permissions` it leaves out keeps them.
 `permissions` left out of `POST` or `PUT`, or `null` anywhere, fails with `PERMISSIONS_AS_LIST`. The package's form
 sends `[]` when every box is unticked, as a browser sends no unticked checkbox.
+
+A form that was open for a while also sends what it showed, as `name_seen` and `permissions_seen`: then only what its
+sender added, took away or renamed changes, and what someone else changed meanwhile stays. The package's form saves with
+`PATCH` and both of them, and leaves `permissions` out when no box changed. Without them, what is sent replaces what the
+role is.
 
 A client that asks for JSON (`Accept: application/json`) always gets JSON. Errors come as 422 with the messages by
 field: `GRANT_EXCEEDS_OWN`, `TAKING_EXCEEDS_OWN`, `KEPT_FOR_SELF`, `NAME_TAKEN`, `SYSTEM_ROLE_LOCKED`, `UNDECLARED`,

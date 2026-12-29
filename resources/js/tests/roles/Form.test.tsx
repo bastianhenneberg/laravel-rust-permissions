@@ -233,15 +233,64 @@ describe.each(['de', 'en'])('roles/Form (%s)', (locale) => {
         expect(vi.mocked(router).delete.mock.calls).toHaveLength(1);
     });
 
-    it('sends the permissions as a list, empty once every box is unticked', async () => {
-        vi.mocked(router).put.mockClear();
+    it('sends a changed list with the one it showed, empty once every box is unticked', async () => {
+        vi.mocked(router).patch.mockClear();
         renderForm({ id: 5, name: 'Editor', is_system: false });
 
         await userEvent.click(screen.getByRole('checkbox', { name: 'View users' }));
         await userEvent.click(screen.getByRole('button', { name: t('save') }));
 
-        const [url, data] = vi.mocked(router).put.mock.calls[0];
-        expect([url, data]).toEqual(['/permissions/roles/1', { name: 'Editor', permissions: [] }]);
+        const [url, data] = vi.mocked(router).patch.mock.calls[0];
+        expect([url, data]).toEqual([
+            '/permissions/roles/1',
+            { name: 'Editor', name_seen: 'Editor', permissions: [], permissions_seen: ['users.view'] },
+        ]);
+    });
+
+    it('leaves the permissions out when only the name changes', async () => {
+        vi.mocked(router).patch.mockClear();
+        renderForm({ id: 5, name: 'Editor', is_system: false });
+
+        await userEvent.type(screen.getByLabelText(t('name')), 's');
+        await userEvent.click(screen.getByRole('button', { name: t('save') }));
+
+        expect(vi.mocked(router).patch.mock.calls[0][1]).toEqual({ name: 'Editors', name_seen: 'Editor' });
+    });
+
+    it('compares with what it showed when it opened, whatever the page brings after a refused save', async () => {
+        vi.mocked(router).patch.mockClear();
+        const page = (granted: string[]) => (
+            <Form
+                role={{ id: 5, name: 'Editor', is_system: false, created_at: '', updated_at: '' }}
+                held={false}
+                granted={granted}
+                not_held={[]}
+                switched_off={[]}
+                groups={groups}
+                action="/permissions/roles/5"
+                back="/permissions/roles"
+            />
+        );
+        vi.mocked(usePage).mockReturnValue({
+            url: '/permissions/roles/5/edit',
+            props: { locale, errors: {} },
+        } as unknown as ReturnType<typeof usePage>);
+        const { rerender } = render(page(['users.view']), { wrapper: Ui });
+
+        rerender(page([]));
+        await userEvent.click(screen.getByRole('button', { name: t('save') }));
+
+        expect(vi.mocked(router).patch.mock.calls[0][1]).toEqual({ name: 'Editor', name_seen: 'Editor' });
+    });
+
+    it('sends a new role whole', async () => {
+        vi.mocked(router).post.mockClear();
+        renderForm(null);
+
+        await userEvent.type(screen.getByLabelText(t('name')), 'Editor');
+        await userEvent.click(screen.getByRole('button', { name: t('save') }));
+
+        expect(vi.mocked(router).post.mock.calls[0][1]).toEqual({ name: 'Editor', permissions: ['users.view'] });
     });
 
     it('asks no password of a system role, held or not', () => {

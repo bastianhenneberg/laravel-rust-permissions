@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use common::{DELETE_CONTACTS, MANAGE_ROLES, User, VIEW_CONTACTS};
 use laravel::db::{self, col};
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use laravel_rust_permissions::{
     GRANT_EXCEEDS_OWN, HasPermissions, KEPT_FOR_SELF, KeptForSelf, NAME_TAKEN, PERMISSIONS_AS_LIST, Permission, Role,
@@ -281,6 +281,72 @@ async fn a_role_keeps_its_name_and_unticking_everything_clears_it(app: Applicati
         Vec::from_iter(Role::find_or_fail(sales.id).await?.permissions().await?),
         Vec::<Permission>::new()
     );
+
+    Ok(())
+}
+
+/// Two people have the form open: what one changed isn't undone by the other, who saw the role before.
+#[laravel::test(app = common::create)]
+async fn a_form_opened_earlier_changes_only_what_its_sender_changed(app: Application) -> laravel::Result<()> {
+    let manager = manager().await?;
+    manager.give_permission(&VIEW_CONTACTS).await?;
+    manager.give_permission(&DELETE_CONTACTS).await?;
+    let sales = create!(Role { name: "Sales" }).await?;
+    let path = format!("/admin/roles/{}", sales.id);
+    let save = async |body| {
+        app.patch(&path)
+            .acting_as(&manager)
+            .json(body)
+            .header(PAGE.0, PAGE.1)
+            .header(INERTIA.0, INERTIA.1)
+            .await
+            .assert_redirect_to("/admin/roles");
+        let role = Role::find_or_fail(sales.id).await?;
+        let granted = Vec::from_iter(role.permissions().await?);
+        Ok::<_, laravel::Error>((role.name, granted))
+    };
+
+    // The form showed "Sales" with viewing; meanwhile viewing was taken away and the role renamed.
+    let mut renamed = Role::find_or_fail(sales.id).await?;
+    update!(renamed { name: "Field sales" }).await?;
+    let adds_deleting = json!({
+        "name": "Sales",
+        "name_seen": "Sales",
+        "permissions": ["crm.contacts.view", "crm.contacts.delete"],
+        "permissions_seen": ["crm.contacts.view"],
+    });
+    assert_eq!(
+        save(adds_deleting).await?,
+        ("Field sales".to_owned(), vec![DELETE_CONTACTS])
+    );
+
+    // It showed nothing granted; meanwhile deleting was given.
+    let adds_viewing = json!({
+        "name": "Support",
+        "name_seen": "Sales",
+        "permissions": ["crm.contacts.view"],
+        "permissions_seen": [],
+    });
+    assert_eq!(
+        save(adds_viewing).await?,
+        ("Support".to_owned(), vec![DELETE_CONTACTS, VIEW_CONTACTS])
+    );
+
+    // It showed both and takes one away, which stays away; without what it showed, the list replaces all.
+    let takes_viewing = json!({
+        "name": "Support",
+        "permissions": ["crm.contacts.delete"],
+        "permissions_seen": ["crm.contacts.delete", "crm.contacts.view"],
+    });
+    assert_eq!(save(takes_viewing).await?.1, [DELETE_CONTACTS]);
+    let replaces = json!({ "name": "Support", "permissions": ["crm.contacts.view"] });
+    assert_eq!(save(replaces).await?.1, [VIEW_CONTACTS]);
+
+    app.patch(&path)
+        .acting_as(&manager)
+        .json(json!({ "name": "Support", "permissions": [], "permissions_seen": null }))
+        .await
+        .assert_invalid(&["permissions_seen"]);
 
     Ok(())
 }

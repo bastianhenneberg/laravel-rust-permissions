@@ -16,7 +16,7 @@
 )]
 
 use std::cmp::Reverse;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use laravel::db::{self, col};
 use laravel::hash::Password;
@@ -318,6 +318,9 @@ pub async fn edit(catalog: Inject<Catalog>, role: Role, request: Request) -> lar
 /// `PUT /roles/{role}`: rename the role and replace its permissions, which it needs, `[]` for none; `PATCH`, the
 /// same, but a role whose `permissions` are left out keeps them.
 ///
+/// A form also sends what it showed when it opened, as `name_seen` and `permissions_seen`: then only what differs from
+/// that changes, and what someone else changed meanwhile stays.
+///
 /// Undone when it would take a [kept permission](crate::PermissionsServiceProvider::keep_for_self) from the
 /// person saving it, refused for a system role. Changing the permissions of a role someone holds needs
 /// `current_password` ([`confirm_passwords_with`](crate::PermissionsServiceProvider::confirm_passwords_with)); one
@@ -325,6 +328,7 @@ pub async fn edit(catalog: Inject<Catalog>, role: Role, request: Request) -> lar
 pub async fn update(mut role: Role, input: ValidRequest<RoleForm>) -> laravel::Result<Response> {
     let (form, request) = input.into_parts();
     let (changes, current_password) = form.into_parts();
+    let seen: RoleSeen = request.validate().await?;
     if request.method() == laravel::http::Method::PUT && changes.permissions.is_missing() {
         invalid!(permissions => lang::get!(PERMISSIONS_AS_LIST));
     }
@@ -338,7 +342,8 @@ pub async fn update(mut role: Role, input: ValidRequest<RoleForm>) -> laravel::R
     let passwords = laravel::resolve::<Passwords>().await?;
     // A password is looked at before the transaction, so a wrong guess the application counts isn't undone with it.
     let now = role.permissions().await?;
-    let password_checked = current_password.is_some() || role.changes_access(&changes.onto(&now), &now).await?;
+    let password_checked =
+        current_password.is_some() || role.changes_access(&seen.onto(&role, &changes, &now), &now).await?;
     if password_checked {
         passwords.confirm(&request, current_password.as_ref()).await?;
     }
@@ -346,7 +351,7 @@ pub async fn update(mut role: Role, input: ValidRequest<RoleForm>) -> laravel::R
     db::transaction(async |_| {
         role.lock_for_change().await?;
         let before = role.permissions().await?;
-        let input = changes.onto(&before);
+        let input = seen.onto(&role, &changes, &before);
         // ...and asked again under the lock: someone given the role meanwhile gains what nobody confirmed.
         if !password_checked && role.changes_access(&input, &before).await? {
             passwords.require()?;
@@ -395,6 +400,34 @@ impl RoleForm {
         } = self;
 
         (RoleChanges { name, permissions }, current_password)
+    }
+}
+
+/// What the form showed when it opened, sent beside [`RoleForm`]: what someone else changed since isn't the sender's
+/// change. Left out, what is sent counts as it stands.
+#[laravel::input]
+#[validate(authenticated)]
+struct RoleSeen {
+    name_seen: Option<String>,
+    #[validate(Listed, distinct)]
+    permissions_seen: Sometimes<Vec<String>>,
+}
+
+impl RoleSeen {
+    /// `role`, granting `before` now, with what `changes` changes of what its sender saw.
+    fn onto(&self, role: &Role, changes: &RoleChanges, before: &[Permission]) -> RoleInput {
+        let mut input = changes.onto(before);
+        if self.name_seen.as_ref() == Some(&input.name) {
+            input.name.clone_from(&role.name);
+        }
+        if let (Sometimes::Present(sent), Sometimes::Present(seen)) = (&changes.permissions, &self.permissions_seen) {
+            let mut now: BTreeSet<String> = before.iter().map(|permission| permission.name().to_owned()).collect();
+            now.retain(|name| sent.contains(name) || !seen.contains(name));
+            now.extend(sent.iter().filter(|name| !seen.contains(name)).cloned());
+            input.permissions = now.into_iter().collect();
+        }
+
+        input
     }
 }
 
