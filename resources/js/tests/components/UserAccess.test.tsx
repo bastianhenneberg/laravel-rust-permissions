@@ -88,6 +88,21 @@ describe.each(['de', 'en'])('UserAccess (%s)', (locale) => {
         expect(screen.getByRole('checkbox', { name: 'Manage users' }).hasAttribute('aria-describedby')).toBe(false);
     });
 
+    // A long name without spaces pushed the form past the edge of a phone.
+    it('breaks a long name of a role, and of a permission switched off', () => {
+        vi.mocked(usePage).mockReturnValue({ props: { locale, errors: {} } } as unknown as ReturnType<typeof usePage>);
+        render(
+            <UserAccess
+                access={{ ...access, switched_off: [{ name: 'invoices.send', label: 'Send invoices' }] }}
+                errors={{}}
+            />,
+        );
+
+        for (const name of ['Sales', 'Send invoices']) {
+            expect(screen.getByRole('checkbox', { name }).closest('label')?.className).toContain('wrap-anywhere');
+        }
+    });
+
     it('shows the permissions of switched-off modules given directly, ticked and locked', () => {
         vi.mocked(usePage).mockReturnValue({ props: { locale, errors: {} } } as unknown as ReturnType<typeof usePage>);
         render(

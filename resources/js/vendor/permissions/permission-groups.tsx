@@ -31,7 +31,7 @@ export function PermissionGroups({
 
 export function Choice({ children }: { children: ReactNode }) {
     return (
-        <label className="-mx-2 flex cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-accent has-disabled:cursor-default has-disabled:hover:bg-transparent">
+        <label className="-mx-2 flex cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 text-sm wrap-anywhere hover:bg-accent has-disabled:cursor-default has-disabled:hover:bg-transparent">
             {children}
         </label>
     );

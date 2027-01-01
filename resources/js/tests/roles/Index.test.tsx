@@ -68,6 +68,24 @@ describe.each(['de', 'en'])('roles/Index (%s)', (locale) => {
         expect(screen.getByText(`${t('count_one', 1)} · ${switchedOff}`)).toBeTruthy();
     });
 
+    // A long name without spaces pushed the number of permissions past the edge of a phone.
+    it('breaks a long name rather than widen the table, and keeps a width for ordinary ones', () => {
+        renderIndex([
+            {
+                id: 2,
+                name: 'Vertrieb',
+                is_system: false,
+                permissions: 1,
+                switched_off: 0,
+                href: '/permissions/roles/2/edit',
+            },
+        ]);
+
+        const link = screen.getByRole('link', { name: 'Vertrieb' });
+        expect(link.className).toContain('wrap-anywhere');
+        expect(link.parentElement?.className).toContain('min-w-36');
+    });
+
     // WCAG 1.4.11: a focus ring needs 3:1 against the page, which --ring has only when it is drawn solid.
     it('rings a focused role in the solid color of the focus ring', () => {
         renderIndex([

@@ -52,6 +52,13 @@ describe.each(['de', 'en'])('roles/Form (%s)', (locale) => {
         expect(screen.queryByRole('button', { name: t('delete') })).toBeNull();
     });
 
+    // A long name without spaces pushed the page past the edge of a phone.
+    it('breaks a long name of the role in the title', () => {
+        renderForm({ id: 4, name: 'Billing', is_system: false });
+
+        expect(screen.getByRole('heading', { level: 1, name: /Billing/ }).className).toContain('wrap-anywhere');
+    });
+
     it('shows what the role stores of switched-off modules, ticked and locked, and never sends it', () => {
         const switchedOff = (key: string) => messages[locale][`permissions.switched_off.${key}` as MessageKey];
         renderForm({ id: 4, name: 'Billing', is_system: false }, false, {}, [

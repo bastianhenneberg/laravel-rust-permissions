@@ -25,11 +25,11 @@ export default function Index({ roles, query, create }: PageProps<'vendor/permis
             header: t('permissions.roles.name'),
             sortable: true,
             cell: (role) => (
-                <div className="flex items-center gap-2">
+                <div className="flex min-w-36 flex-wrap items-center gap-x-2 gap-y-1">
                     {/* The link covers the whole row, so any cell opens the role... */}
                     <Link
                         href={role.href}
-                        className="font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring focus-visible:after:ring-inset"
+                        className="min-w-0 font-medium wrap-anywhere outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring focus-visible:after:ring-inset"
                     >
                         {role.name}
                     </Link>
