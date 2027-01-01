@@ -636,6 +636,30 @@ async fn what_the_form_changes_applies_to_the_role_under_the_lock(app: Applicati
     Ok(())
 }
 
+/// Someone else already took away what the sender only left as it was: nobody gains or loses anything, so no password.
+#[laravel::test(app = common::create)]
+async fn a_form_that_changes_nothing_by_now_needs_no_password(app: Application) -> laravel::Result<()> {
+    let ada = admin().await?;
+    let support = create!(Role { name: "Support" }).await?;
+    ada.assign_role(&support).await?;
+    let save = async |seen| {
+        app.patch(format!("/admin/roles/{}", support.id))
+            .acting_as(&ada)
+            .json(json!({
+                "name": "Support",
+                "permissions": ["crm.contacts.view"],
+                "permissions_seen": seen,
+            }))
+            .await
+    };
+
+    save(json!([])).await.assert_invalid(&["current_password"]);
+    save(json!(["crm.contacts.view"])).await.assert_ok();
+    assert_eq!(support.permissions().await?, []);
+
+    Ok(())
+}
+
 #[laravel::test(app = deleting_while_the_password_is_checked)]
 async fn a_role_deleted_before_the_lock_is_not_found(app: Application) -> laravel::Result<()> {
     let ada = admin().await?;
