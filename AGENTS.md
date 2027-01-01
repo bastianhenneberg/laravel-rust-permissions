@@ -28,7 +28,8 @@ a headless core, the optional `ui` feature with the pages, one switch, the same 
 - Package: `cargo package --locked --features laravel-rust/database-postgres` (builds the crate on its own, as
   crates.io will)
 - Pages: `npm ci`, then `npm run types:check`, `npm run check` and `npm test`
-- Features: `scripts/check-features.sh` lints the library with every combination of them, as CI's job Features does.
+- Features: `scripts/check-features.sh` lints the library and its tests with every combination of them, as CI's job
+  Features does.
 - Dependencies: `cargo deny check`; `scripts/deny-like-ci.sh` runs it as CI does (needs Docker). `npm audit` for
   the checks' own npm packages.
 - CI's Rust: `scripts/rust-like-ci.sh` runs the Rust, Core alone and Features jobs with the Rust CI pins
