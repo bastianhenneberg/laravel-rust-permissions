@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.14.3 – 2027-01-02
+
+### Upgrading
+
+Raise the version and run `laravel permissions:ui`; nothing in your code changes, and there is no migration.
+
+### Fixed
+
+- A long name of a role without spaces breaks. Before, it pushed the title of the role's form, the roles of an account
+  and, in the list of roles, the number of permissions past the edge of a phone's screen.
+
 ## 0.14.2 – 2026-12-29
 
 ### Upgrading
